@@ -1,0 +1,14 @@
+{
+  "name": "stacksmiths-last-librarian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stacksmiths: The Last Librarian - a no-login library-skills mission for grades 6-8.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "roster-report": "node scripts/roster-report.mjs",
+    "e2e": "node scripts/e2e-playthrough.mjs"
+  }
+}

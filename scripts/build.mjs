@@ -1,0 +1,44 @@
+// Build a single self-contained HTML file (works from file://, offline, on a
+// Chromebook). esbuild is used at build time only: `npx esbuild` is fetched on
+// demand, and nothing from npm ships in the output.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+const OUT = 'dist';
+mkdirSync(OUT, { recursive: true });
+
+const dataUri = (file, type) => `data:${type};base64,${readFileSync(file).toString('base64')}`;
+
+// 1. Bundle JS into one IIFE.
+const js = execFileSync('npx', ['--yes', 'esbuild@0.24.0', 'src/main.js', '--bundle', '--format=iife', '--minify', '--target=es2020', '--legal-comments=none'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+// 2. Inline fonts and art referenced from CSS.
+let css = readFileSync('styles/main.css', 'utf8');
+css = css.replace(/url\('\.\.\/assets\/fonts\/([^']+)\.woff2'\)/g, (_, n) => `url('${dataUri(`assets/fonts/${n}.woff2`, 'font/woff2')}')`);
+css = css.replace(/url\('\.\.\/assets\/art\/([^']+)\.webp'\)/g, (_, n) => `url('${dataUri(`assets/art/${n}.webp`, 'image/webp')}')`);
+
+// 3. Art map for <img> tags rendered by views.js.
+const art = {};
+for (const f of readdirSync('assets/art').filter((f) => f.endsWith('.webp'))) art[basename(f, '.webp')] = dataUri(join('assets/art', f), 'image/webp');
+
+const safe = (s) => s.replace(/<\/script/gi, '<\\/script');
+const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stacksmiths: The Last Librarian</title>
+<meta name="theme-color" content="#16392F">
+<style>${css}</style>
+</head>
+<body>
+<div id="app"><noscript>Stacksmiths needs JavaScript turned on to run.</noscript></div>
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<script>window.__STACKSMITHS_ART__=${JSON.stringify(art)};</script>
+<script>${safe(js)}</script>
+</body>
+</html>
+`;
+writeFileSync(join(OUT, 'stacksmiths-standalone.html'), html);
+console.log(`Wrote ${OUT}/stacksmiths-standalone.html (${(html.length / 1024 / 1024).toFixed(2)} MB)`);
