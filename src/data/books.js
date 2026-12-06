@@ -32,17 +32,36 @@ const add = (b) => { BOOKS[b.id] = b; return b; };
   book('f-tor', 'The Paper Kingdom', 'Elsie Torres', ['FIC', 'TOR'], C.teal, 3, 'Fold a crown and you might have to rule something.'),
 ].forEach((b) => add({ ...b, shelfRange: FPT }));
 
-// ---- Set 1 return cart: titles deliberately start with misleading letters ----
+// ---- Set 1 return cart (Fiction Level 1): 5 books, titles start with misleading letters ----
 [
   book('f-riv', 'Owls of Blackwater', 'Marisol Rivera', ['FIC', 'RIV'], C.forest, 2, 'The owls of Blackwater keep the town\u2019s secrets. One of them just told.'),
   book('f-pin', 'The Saltwater Clock', 'Theo Pinkney', ['FIC', 'PIN'], C.navy, 2, 'A clock that runs on tides, and a town that runs on the clock.'),
   book('f-san', 'Rook and Ribbon', 'Dara Santos', ['FIC', 'SAN'], C.mustard, 1, 'A chess piece goes missing. Then the chess club does.'),
   book('f-tan', 'A Map for Moths', 'Kenji Tanabe', ['FIC', 'TAN'], C.plum, 3, 'Moths fly toward light. These ones fly toward the truth.'),
-  book('f-smy', 'Thunder Under Glass', 'Juniper Smythe', ['FIC', 'SMY'], C.rust, 2, 'Someone has bottled a thunderstorm, and the cork is loose.'),
   book('f-pac', 'The Last Lighthouse Cat', 'Odessa Pace', ['FIC', 'PAC'], C.slate, 1, 'The keeper retired. The cat did not.'),
 ].forEach((b) => add({ ...b, shelfRange: FPT, availability: 'in_returns' }));
 
-// ---- Set 2: Fiction M-N anchors ----
+// ---- Fiction Level 2: Near-Matches (Fiction M-S) ----
+const FMS = 'Fiction M-S, Bay 1';
+[
+  book('n-mac', 'Kites Over Kestrel Street', 'Fiona MacLeod', ['FIC', 'MAC'], C.teal, 2, 'Every kite on Kestrel Street is tied to a wish.'),
+  book('n-mae', 'The Paper Lanterns', 'Jun Maeda', ['FIC', 'MAE'], C.olive, 1, 'Every lantern floats to a different rooftop.'),
+  book('n-mca', 'Harbor Fog', 'Cora McAllister', ['FIC', 'MCA'], C.navy, 2, 'The ferry horn sounds twice when the tide is wrong.'),
+  book('n-mcc', 'The Brass Compass', 'Liam McCarthy', ['FIC', 'MCC'], C.oxblood, 3, 'It never points north. It points to whatever you lost.'),
+  book('n-sal2', 'A Field Guide to Ghosts', 'Priya Salgado', ['FIC', 'SAL'], C.slate, 1, 'Rule one: ghosts hate being categorized.'),
+  book('n-smi', 'Sparrow Code', 'Leo Smith', ['FIC', 'SMI'], C.berry, 2, 'The sparrows outside the window are spelling something.'),
+  book('n-sto2', 'Under the Ninth Bridge', 'June Stokes', ['FIC', 'STO'], C.plum, 2, 'Eight bridges cross the river. Nobody talks about the ninth.'),
+].forEach((b) => add({ ...b, shelfRange: FMS }));
+
+[
+  book('n-mab', 'Silver Bells', 'Toby Mabry', ['FIC', 'MAB'], C.mustard, 2, 'A bell rings in the attic whenever a train is late.'),
+  book('n-mad', 'The Glass Meadow', 'Nia Maddox', ['FIC', 'MAD'], C.forest, 1, 'Dewdrops freeze into tiny lenses at dawn.'),
+  book('n-mcb', "Crow's Nest", 'Sam McBride', ['FIC', 'MCB'], C.rust, 2, 'A lookout tower with a drawer full of maps.'),
+  book('n-sau', 'River of Paper', 'Elena Saucedo', ['FIC', 'SAU'], C.teal, 3, 'Folded boats carry notes down the canal.'),
+  book('f-smy', 'Thunder Under Glass', 'Juniper Smythe', ['FIC', 'SMY'], C.rust, 2, 'Someone has bottled a thunderstorm, and the cork is loose.'),
+].forEach((b) => add({ ...b, shelfRange: FMS, availability: 'in_returns' }));
+
+// ---- Set 2: Fiction M-N anchors (used by catalog lookup) ----
 [
   book('f2-mac', 'Kites Over Kestrel Street', 'Fiona MacLeod', ['FIC', 'MAC'], C.teal, 2, 'Every kite on Kestrel Street is tied to a wish.'),
   book('f2-mil', 'The Bell Diver', 'Gus Miller', ['FIC', 'MIL'], C.oxblood, 3, 'Under the lake, the old church bell still rings.'),
@@ -51,7 +70,7 @@ const add = (b) => { BOOKS[b.id] = b; return b; };
   book('f2-nor', 'The Thousand-Step Stair', 'Hana Norberg', ['FIC', 'NOR'], C.navy, 3, 'Count the steps wrong and you end up somewhere else.'),
 ].forEach((b) => add({ ...b, shelfRange: FMN }));
 
-// ---- Set 2 mixed cart ----
+// ---- Section sorting cart (bridges Fiction Wing and Dewey Wing) ----
 [
   book('m-mon', 'The Fox Who Kept Time', 'Aaron Monk', ['FIC', 'MON'], C.rust, 2, 'A fox steals the town clock and refuses to give it back.', { shelfRange: FMN }),
   book('m-mor', 'Clockwork Tide', 'Ines Moreno', ['FIC', 'MOR'], C.slate, 2, 'The tide machine is broken. The ocean has noticed.', { shelfRange: FMN }),
@@ -63,7 +82,7 @@ const add = (b) => { BOOKS[b.id] = b; return b; };
   book('m-ald', 'Small Mammals of the Night Meadow', 'Nora Aldane', ['599.34', 'ALD'], C.forest, 2, 'Who is out there after dark? A field guide with flashlight tips.', { shelfRange: 'Nonfiction 500s' }),
 ].forEach((b) => add({ ...b, availability: 'in_returns' }));
 
-// ---- Set 3: misplaced-book audit, Fiction K-L (two LEE books: identical codes) ----
+// ---- Fiction Level 3: misplaced-book audit, Fiction K-L (5 culprits; two LEE books) ----
 [
   book('a-kan', 'The Salt Road', 'Ravi Kandel', ['FIC', 'KAN'], C.mustard, 2, 'A caravan crosses a desert made of salt and stories.'),
   book('a-kel', 'Hollow Pines', 'Maeve Kelly', ['FIC', 'KEL'], C.forest, 2, 'The pines are hollow. Something lives inside.'),
@@ -79,7 +98,45 @@ const add = (b) => { BOOKS[b.id] = b; return b; };
   book('a-lyn', 'Cinder & Sage', 'Jo Lynch', ['FIC', 'LYN'], C.forest, 2, 'Two rival bakers, one magic oven.'),
 ].forEach((b) => add({ ...b, shelfRange: FKL }));
 
-// ---- Optional advanced audit: Dewey 500s (decimals compared digit by digit) ----
+// ---- Dewey Level 1: Hundreds & Tens (Nonfiction 100-900) ----
+const NF_ALL = 'Nonfiction 100-900';
+[
+  book('dw1-150', 'How We Notice Things', 'Clara Baxter', ['150', 'BAX'], C.navy, 2, 'Everyday puzzles about memory and attention.'),
+  book('dw1-398', 'Folktales of the Coast', 'Min Cho', ['398', 'CHO'], C.plum, 2, 'Stories told around harbor fires.'),
+  book('dw1-520', 'Maps of the Night Sky', 'Mateo Diaz', ['520', 'DIA'], C.teal, 3, 'How to spot planets without a telescope.'),
+  book('dw1-629', 'Gliders & Kites', 'Sora Eme', ['629', 'EME'], C.rust, 2, 'Paper wings that actually stay up.'),
+  book('dw1-796', 'Backyard Relay Games', 'Jude Fox', ['796', 'FOX'], C.olive, 1, 'Field games you can mark with chalk.'),
+  book('dw1-932', 'Pyramids & River Boats', 'Lin Gao', ['932', 'GAO'], C.mustard, 2, 'Builders along the Nile.'),
+].forEach((b) => add({ ...b, shelfRange: NF_ALL }));
+
+[
+  book('dw1-133', 'Legends of the Lighthouse', 'Tess Hart', ['133', 'HAR'], C.slate, 2, 'Strange sightings and how people explained them.'),
+  book('dw1-310', 'By the Numbers', 'Kofi Ike', ['310', 'IKE'], C.forest, 1, 'Town counts, weather logs, and charts.'),
+  book('dw1-551', 'Volcanoes & Faults', 'Mei Jin', ['551', 'JIN'], C.oxblood, 2, 'Why mountains rumble and islands rise.'),
+  book('dw1-741', 'Drawing Comics', 'Bea Koa', ['741', 'KOA'], C.berry, 1, 'Panel layouts, ink brushes, and pacing.'),
+  book('dw1-973', 'Letters from a Harbor', 'Otis Lum', ['973', 'LUM'], C.navy, 2, 'Postcards from a century of coastal towns.'),
+].forEach((b) => add({ ...b, shelfRange: NF_ALL, availability: 'in_returns' }));
+
+// ---- Dewey Level 2: Decimal Traps (Nonfiction 599s) ----
+const NF_599 = 'Nonfiction 599s';
+[
+  book('dw2-599', 'Mammals Near Home', 'Zoe Ada', ['599', 'ADA'], C.olive, 2, 'Tracks you can find after a rain.'),
+  book('dw2-5992', 'Pouched Animals', 'Eli Ben', ['599.2', 'BEN'], C.teal, 2, 'From opossums to tree kangaroos.'),
+  book('dw2-59932', 'Squirrels & Chipmunks', 'Hana Chu', ['599.32', 'CHU'], C.mustard, 1, 'Acorn stashes and winter naps.'),
+  book('dw2-5995', 'Dolphins & Porpoises', 'Leo Del', ['599.5', 'DEL'], C.navy, 2, 'Clicks, whistles, and pods.'),
+  book('dw2-5998', 'Monkeys of the Cloud Forest', 'Nora Eck', ['599.8', 'ECK'], C.plum, 2, 'Life high in the mossy canopy.'),
+  book('dw2-59995', 'Fossil Footprints', 'Sam Far', ['599.95', 'FAR'], C.slate, 3, 'Clues pressed into ancient mud.'),
+].forEach((b) => add({ ...b, shelfRange: NF_599 }));
+
+[
+  book('dw2-5991', 'Otters of the Coast', 'Tessa Gib', ['599.1', 'GIB'], C.forest, 2, 'Seaweed beds and shell cracking.'),
+  book('dw2-5993', 'Mice, Voles, and More', 'Sam Davies', ['599.3', 'DAV'], C.plum, 1, 'Tiny tunnels under the meadow.'),
+  book('dw2-59934', 'Small Mammals of the Night Meadow', 'Nora Aldane', ['599.34', 'ALD'], C.forest, 2, 'Who is out there after dark?'),
+  book('dw2-59975', 'Big Cats', 'Max Hull', ['599.75', 'HUL'], C.oxblood, 2, 'Stealth, sprints, and territories.'),
+  book('dw2-5999', 'Primates of the Canopy', 'Noor Ives', ['599.9', 'IVE'], C.olive, 2, 'Hands built for high branches.'),
+].forEach((b) => add({ ...b, shelfRange: NF_599, availability: 'in_returns' }));
+
+// ---- Dewey Level 3: Dewey 500s audit (decimals compared digit by digit) ----
 [
   book('d-arn', 'Life in a Tide Pool', 'Ezra Arnaud', ['591.5', 'ARN'], C.teal, 2, ''),
   book('d-nur', 'Snails, Slugs, and Shells', 'Ida Nurmi', ['594', 'NUR'], C.olive, 1, ''),
@@ -106,32 +163,71 @@ export const DEWEY_AUDIT_IDS = ['d-arn', 'd-nur', 'd-bel', 'd-cos', 'd-kir', 'd-
 export const SETS = {
   fiction: {
     id: 'fiction',
+    wing: 'Fiction Wing \u00b7 Level 1 of 3',
     title: 'The Return Cart',
-    skill: 'Fiction order',
+    skill: 'Fiction order (first letters)',
     shelfName: 'Fiction P\u2013T',
     anchors: ['f-par', 'f-pel', 'f-pri', 'f-qui', 'f-rey', 'f-rob', 'f-sal', 'f-sim', 'f-sto', 'f-tal', 'f-tor'],
-    cart: ['f-riv', 'f-pin', 'f-san', 'f-tan', 'f-smy', 'f-pac'],
+    cart: ['f-riv', 'f-pin', 'f-san', 'f-tan', 'f-pac'],
     tutorialBook: 'f-riv',
     rewardChoices: ['plot', 'guard'],
   },
-  mixed: {
-    id: 'mixed',
-    title: 'The Mixed Cart',
-    skill: 'Section sorting, then fiction order',
-    shelfName: 'Fiction M\u2013N',
-    sortCart: ['m-oka', 'm-mon', 'm-hal', 'm-mor', 'm-ald', 'm-fie', 'm-nak', 'm-och'],
-    bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
-    anchors: ['f2-mac', 'f2-mil', 'f2-mur', 'f2-nas', 'f2-nor'],
-    rewardChoices: ['route', 'index'],
+  fiction2: {
+    id: 'fiction2',
+    wing: 'Fiction Wing \u00b7 Level 2 of 3',
+    title: 'Near-Match Shelves',
+    skill: 'Fiction order (tricky near-matches)',
+    shelfName: 'Fiction M\u2013S',
+    anchors: ['n-mac', 'n-mae', 'n-mca', 'n-mcc', 'n-sal2', 'n-smi', 'n-sto2'],
+    cart: ['n-mcb', 'n-mab', 'f-smy', 'n-mad', 'n-sau'],
   },
   audit: {
     id: 'audit',
-    title: 'The Shelf Audit',
-    skill: 'Misplaced-book audit (no hints)',
+    wing: 'Fiction Wing \u00b7 Level 3 of 3',
+    title: 'Fiction Shelf Audit',
+    skill: 'Near-match audit (no hints)',
     shelfName: 'Fiction K\u2013L',
-    order: ['a-lyn', 'a-kan', 'a-lev', 'a-kel', 'a-kow', 'a-lan', 'a-lee1', 'a-lee2', 'a-lin', 'a-lop', 'a-kim', 'a-luc'],
-    culprits: ['a-lyn', 'a-lev', 'a-kim'],
+    order: ['a-lyn', 'a-kel', 'a-lev', 'a-kow', 'a-kan', 'a-lan', 'a-lee1', 'a-lee2', 'a-lop', 'a-lin', 'a-kim', 'a-luc'],
+    culprits: ['a-kan', 'a-kim', 'a-lev', 'a-lop', 'a-lyn'],
     explainBook: 'a-kim',
+    rewardChoices: ['route', 'index'],
+  },
+  mixed: {
+    id: 'mixed',
+    wing: 'Dewey Wing \u00b7 Entrance',
+    title: 'The Mixed Cart',
+    skill: 'Section sorting',
+    shelfName: 'Sections',
+    sortCart: ['m-oka', 'm-mon', 'm-hal', 'm-mor', 'm-ald', 'm-fie', 'm-nak', 'm-och'],
+    bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
+  },
+  dewey1: {
+    id: 'dewey1',
+    wing: 'Dewey Wing \u00b7 Level 1 of 3',
+    title: 'Hundreds & Tens',
+    skill: 'Dewey decimal order (whole numbers)',
+    shelfName: 'Nonfiction 100\u2013900',
+    anchors: ['dw1-150', 'dw1-398', 'dw1-520', 'dw1-629', 'dw1-796', 'dw1-932'],
+    cart: ['dw1-551', 'dw1-133', 'dw1-973', 'dw1-310', 'dw1-741'],
+  },
+  dewey2: {
+    id: 'dewey2',
+    wing: 'Dewey Wing \u00b7 Level 2 of 3',
+    title: 'Decimal Traps',
+    skill: 'Dewey decimal order (digit by digit)',
+    shelfName: 'Nonfiction 599s',
+    anchors: ['dw2-599', 'dw2-5992', 'dw2-59932', 'dw2-5995', 'dw2-5998', 'dw2-59995'],
+    cart: ['dw2-59934', 'dw2-5991', 'dw2-5999', 'dw2-5993', 'dw2-59975'],
+  },
+  dewey3: {
+    id: 'dewey3',
+    wing: 'Dewey Wing \u00b7 Level 3 of 3',
+    title: 'Dewey Shelf Audit',
+    skill: 'Dewey decimal audit (no hints)',
+    shelfName: 'Nonfiction 500s',
+    order: ['d-ive', 'd-arn', 'd-bel', 'd-dav', 'd-kir', 'd-lam', 'd-nur', 'd-ald', 'd-gra', 'd-hul', 'd-cos', 'd-fin'],
+    culprits: ['d-nur', 'd-cos', 'd-dav', 'd-fin', 'd-ive'],
+    explainBook: 'd-dav',
     rewardChoices: ['rescue', 'repair'],
   },
 };

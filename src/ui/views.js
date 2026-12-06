@@ -21,7 +21,7 @@ export function renderApp(app) {
   let main;
   if (step === 'title') main = titleView(app);
   else if (step === 'cold') main = coldView(app);
-  else if (step === 'fiction' || step.startsWith('mixed:') || step === 'audit') main = splitView(app);
+  else if (['fiction', 'fiction2', 'audit', 'dewey1', 'dewey2', 'dewey3'].includes(step) || step.startsWith('mixed:')) main = splitView(app);
   else if (step.startsWith('reward:')) main = rewardView(app, step.split(':')[1]);
   else if (step.startsWith('duel-intro:')) main = duelIntroView(app, Number(step.split(':')[1]));
   else if (step.startsWith('duel:') || step === 'lab') main = duelView(app);
@@ -43,26 +43,23 @@ export function renderApp(app) {
 function objectiveFor(app) {
   const s = app.data.step;
   const d = app.data;
-  if (s === 'fiction') {
-    const sh = d.shelves.fiction;
-    const placed = sh ? SETS.fiction.cart.filter((id) => sh.order.includes(id)).length : 0;
-    return { text: `<strong>The Return Cart.</strong> Shelve the returns on Fiction P\u2013T by author label.`, count: `${placed} of ${SETS.fiction.cart.length} placed` };
+  if (s === 'fiction' || s === 'fiction2' || s === 'dewey1' || s === 'dewey2') {
+    const set = SETS[s];
+    const sh = d.shelves[s];
+    const placed = sh ? set.cart.filter((id) => sh.order.includes(id)).length : 0;
+    return { text: `<strong>${esc(set.wing)}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${placed} of ${set.cart.length} placed` };
   }
-  if (s === 'mixed:request') return { text: '<strong>The Mixed Cart.</strong> Help a student find a book with the catalog.', count: 'Lookup' };
+  if (s === 'mixed:request') return { text: '<strong>Dewey Wing \u00b7 Entrance.</strong> Help a student find a book with the catalog.', count: 'Lookup' };
   if (s === 'mixed:sort') {
     const n = Object.keys(d.sort.placed).length;
-    return { text: '<strong>The Mixed Cart.</strong> Sort every book into its section first.', count: `${n} of ${SETS.mixed.sortCart.length} sorted` };
+    return { text: '<strong>Dewey Wing \u00b7 The Mixed Cart.</strong> Sort every book into its section first.', count: `${n} of ${SETS.mixed.sortCart.length} sorted` };
   }
-  if (s === 'mixed:shelf') {
-    const sh = d.shelves.mixed;
-    const placed = sh ? sh.eligible.filter((id) => sh.order.includes(id)).length : 0;
-    return { text: '<strong>The Mixed Cart.</strong> Shelve the fiction books on Fiction M\u2013N.', count: `${placed} of ${sh?.eligible.length ?? 3} placed` };
-  }
-  if (s === 'audit') {
-    const sh = d.shelves.audit;
-    // Never reveal correctness during the audit: count moves, not fixes.
-    const moved = (d.flags.auditTouched || []).length;
-    return { text: `<strong>The Shelf Audit.</strong> Find and fix the ${sh?.eligible.length ?? 3} misplaced books. No hints.`, count: `${moved} book${moved === 1 ? '' : 's'} moved` };
+  if (s === 'audit' || s === 'dewey3') {
+    const set = SETS[s];
+    const sh = d.shelves[s];
+    // Never reveal correctness during an audit: count moves, not fixes.
+    const moved = (d.flags[`${s}Touched`] || []).length;
+    return { text: `<strong>${esc(set.wing)}: ${esc(set.title)}.</strong> Find and fix the ${sh?.eligible.length ?? 5} misplaced books. No hints.`, count: `${moved} book${moved === 1 ? '' : 's'} moved` };
   }
   if (s.startsWith('duel') || s === 'lab') return { text: '<strong>Duel.</strong> Read the forecast, preview your move, then commit.', count: null };
   return { text: '', count: null };
@@ -71,11 +68,12 @@ function objectiveFor(app) {
 function topbar(app) {
   const o = objectiveFor(app);
   const snd = app.data.settings.sound;
+  const showCat = ['fiction', 'fiction2', 'audit', 'mixed:request', 'mixed:sort', 'dewey1', 'dewey2', 'dewey3'].includes(app.data.step);
   return `<header class="topbar no-print">
     <h1>Stacksmiths</h1>
     <div class="objective">${o.text}</div>
     ${o.count ? `<span class="count-pill" aria-live="polite">${esc(o.count)}</span>` : ''}
-    ${['fiction', 'mixed:request', 'mixed:sort', 'mixed:shelf', 'audit'].includes(app.data.step) ? `<button class="btn btn-ghost" data-act="modal" data-modal="catalog" data-key="open-catalog">${icon('search')}<span>Catalog</span></button>` : ''}
+    ${showCat ? `<button class="btn btn-ghost" data-act="modal" data-modal="catalog" data-key="open-catalog">${icon('search')}<span>Catalog</span></button>` : ''}
     <button class="btn btn-ghost" data-act="toggle-sound" data-key="toggle-sound" aria-pressed="${snd}" aria-label="Sound ${snd ? 'on' : 'off'}">${icon(snd ? 'soundOn' : 'soundOff')}</button>
     <button class="btn btn-ghost" data-act="modal" data-modal="settings" data-key="open-settings" aria-label="Settings">${icon('gear')}</button>
   </header>`;
@@ -151,9 +149,11 @@ function libraryPane(app) {
 function lensHTML(app, id) {
   if (!id) return '';
   const b = app.books[id];
+  const sId = app.activeSetId();
+  const isAudit = sId === 'audit' || sId === 'dewey3';
   return `<div class="lens ${app.data.settings.magnifier ? 'big' : ''}" aria-hidden="true">
     <div class="lens-label">${labelHTML(b.callNumber)}</div>
-    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div style="font-size:.88rem">Holding this book. Choose a gap${app.activeSetId() !== 'audit' ? ', or send it back to the cart' : ''}. Esc puts it down.</div></div>
+    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div style="font-size:.88rem">Holding this book. Choose a gap${!isAudit ? ', or send it back to the cart' : ''}. Esc puts it down.</div></div>
   </div>`;
 }
 
@@ -163,7 +163,8 @@ function shelfPane(app) {
   const shelf = app.data.shelves[setId];
   const locked = Boolean(app.data.ledger.sets[setId]);
   const held = app.ui.held;
-  const audit = setId === 'audit';
+  const audit = setId === 'audit' || setId === 'dewey3';
+  const isDewey = setId.startsWith('dewey');
   const anchors = new Set(liveAnchors(shelf));
   const books = app.books;
   const coach = coachHTML(app, setId);
@@ -177,7 +178,7 @@ function shelfPane(app) {
   // shelf with gaps when holding
   const base = held ? orderWithout(shelf, held) : shelf.order;
   const parts = [];
-  const sign = esc(set.shelfName || (setId === 'audit' ? 'Audit shelf' : 'Shelf'));
+  const sign = esc(set.shelfName || (audit ? 'Audit shelf' : 'Shelf'));
   base.forEach((id, i) => {
     if (held && !locked) parts.push(gapHTML(app, base, i));
     const b = books[id];
@@ -192,13 +193,14 @@ function shelfPane(app) {
   const quiz = app.ui.quiz ? quizHTML(app.ui.quiz) : '';
   const lantern = setId === 'fiction' && app.data.flags.lantern === 'open' ? requestBlock(app, 'lantern', false) : '';
   const placedAll = audit || shelf.cart.length === 0;
+  const orderHint = audit ? 'Read left to right, top shelf first' : isDewey ? 'Left to right, lowest to highest' : 'Left to right, A to Z';
   return `<div class="pane-inner">
-    <h2 class="section-title" tabindex="-1">${esc(set.title)}</h2>
+    <h2 class="section-title" tabindex="-1">${esc(set.wing ? `${set.wing}: ${set.title}` : set.title)}</h2>
     ${coach}
     ${cart}
     ${lensHTML(app, held)}
     <div class="bookcase ${locked ? 'locked' : ''}">
-      <div class="bookcase-head"><span class="shelf-sign">${sign}</span><span style="font-size:.9rem">${audit ? 'Read left to right, top shelf first' : 'Left to right, A to Z'}</span></div>
+      <div class="bookcase-head"><span class="shelf-sign">${sign}</span><span style="font-size:.9rem">${orderHint}</span></div>
       <div class="shelf-row" role="group" aria-label="${sign} shelf, ${base.length} books">${parts.join('')}</div>
     </div>
     ${feedbackHTML(app.ui.feedback)}
@@ -235,8 +237,10 @@ function coachHTML(app, setId) {
     if (!f.coachPlaced) return `<div class="coach">${icon('info')}<div>RIV starts with R, like REY and ROB. Compare the <b>second</b> letter: I comes after E and before O. Choose the outlined gap between <b>FIC / REY</b> and <b>FIC / ROB</b>.</div></div>`;
     return '';
   }
-  if (setId === 'mixed') return `<div class="vale-card"><b>Mrs. Vale:</b> Two of these share a gap. Compare their third letters.</div>`;
-  if (setId === 'audit') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.audit)}</div>`;
+  if (setId === 'fiction2') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.nearMatch)}</div>`;
+  if (setId === 'audit' || setId === 'dewey3') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.audit)}</div>`;
+  if (setId === 'dewey1') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.deweyWhole)}</div>`;
+  if (setId === 'dewey2') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.deweyDecimal)}</div>`;
   return '';
 }
 

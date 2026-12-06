@@ -95,24 +95,22 @@ export class App {
   ensureShelf(setId) {
     const d = this.data;
     if (d.shelves[setId]) return d.shelves[setId];
-    if (setId === 'fiction') {
-      d.shelves.fiction = createShelfState({ shelf: SETS.fiction.anchors, cart: SETS.fiction.cart });
-    } else if (setId === 'mixed') {
-      const fic = SETS.mixed.sortCart.filter((id) => sectionOf(BOOKS[id].callNumber, this.config) === 'fiction');
-      d.shelves.mixed = createShelfState({ shelf: SETS.mixed.anchors, cart: fic });
-    } else if (setId === 'audit') {
+    if (setId === 'fiction' || setId === 'fiction2' || setId === 'dewey1' || setId === 'dewey2') {
+      d.shelves[setId] = createShelfState({ shelf: SETS[setId].anchors, cart: SETS[setId].cart });
+    } else if (setId === 'audit' || setId === 'dewey3') {
       const src = d.teacher.auditSource;
-      let order = SETS.audit.order;
-      let culprits = SETS.audit.culprits;
-      if (src === 'dewey' || (src === 'custom' && d.teacher.customRecords?.length >= 8)) {
+      let order = SETS[setId].order;
+      let culprits = SETS[setId].culprits;
+      if (setId === 'audit' && (src === 'dewey' || (src === 'custom' && d.teacher.customRecords?.length >= 8))) {
         const ids = src === 'dewey' ? DEWEY_AUDIT_IDS : d.teacher.customRecords.map((r) => r.id);
         const sameSection = src === 'dewey' ? ids : this.largestSection(ids);
-        const a = makeAudit(sameSection, this.books, this.config, d.teacher.seed || 11, 3);
+        const a = makeAudit(sameSection, this.books, this.config, d.teacher.seed || 11, 5);
         order = a.order;
         culprits = a.culprits;
       }
-      d.shelves.audit = createShelfState({ shelf: order, cart: [], anchors: order.filter((id) => !culprits.includes(id)), eligible: culprits });
-      d.flags.auditCulprits = culprits;
+      d.shelves[setId] = createShelfState({ shelf: order, cart: [], anchors: order.filter((id) => !culprits.includes(id)), eligible: culprits });
+      d.flags[`${setId}Culprits`] = culprits;
+      if (setId === 'audit') d.flags.auditCulprits = culprits;
     }
     return d.shelves[setId];
   }
@@ -128,9 +126,7 @@ export class App {
 
   activeSetId() {
     const s = this.data.step;
-    if (s === 'fiction') return 'fiction';
-    if (s === 'mixed:shelf') return 'mixed';
-    if (s === 'audit') return 'audit';
+    if (['fiction', 'fiction2', 'audit', 'dewey1', 'dewey2', 'dewey3'].includes(s)) return s;
     return null;
   }
 
@@ -218,9 +214,7 @@ export class App {
     this.ui.highlight = [];
     this.ui.quiz = null;
     this.ui.focusMain = true;
-    if (step === 'fiction') this.ensureShelf('fiction');
-    if (step === 'mixed:shelf') this.ensureShelf('mixed');
-    if (step === 'audit') this.ensureShelf('audit');
+    if (['fiction', 'fiction2', 'audit', 'dewey1', 'dewey2', 'dewey3'].includes(step)) this.ensureShelf(step);
     window.scrollTo?.(0, 0);
   }
 
@@ -250,8 +244,9 @@ export class App {
     const id = ds.id;
     const setId = this.activeSetId();
     if (!setId || this.data.ledger.sets[setId]) return;
+    const audit = setId === 'audit' || setId === 'dewey3';
     const shelf = this.data.shelves[setId];
-    if (setId !== 'audit' && liveAnchors(shelf).includes(id)) return;
+    if (!audit && liveAnchors(shelf).includes(id)) return;
     if (this.ui.held === id) { this.ui.held = null; this.announce('Put down.'); return; }
     this.ui.held = id;
     this.ui.feedback = null;
@@ -266,6 +261,7 @@ export class App {
     const setId = this.activeSetId();
     const id = this.ui.held;
     if (!setId || !id) return;
+    const audit = setId === 'audit' || setId === 'dewey3';
     const gap = Number(ds.gap);
     const before = this.data.shelves[setId];
     const wasEligibleCorrect = before.eligible.includes(id) && isPlacementCorrect(before, id, this.books, this.config);
@@ -277,18 +273,18 @@ export class App {
     const ok = shelf.eligible.includes(id) ? isPlacementCorrect(shelf, id, this.books, this.config) : null;
     if (ok !== null && !wasEligibleCorrect) this.data.stats.order[ok ? 'right' : 'wrong'] += 1;
     const had = Boolean(this.data.ledger.echoes[id]);
-    // The audit gives no feedback until Check Shelf, so its echoes wait too.
-    if (setId !== 'audit') this.collectEchoes(setId);
-    else if (!(this.data.flags.auditTouched || []).includes(id)) this.data.flags.auditTouched = [...(this.data.flags.auditTouched || []), id];
+    // Audits give no feedback until Check Shelf, so their echoes wait too.
+    if (!audit) this.collectEchoes(setId);
+    else if (!(this.data.flags[`${setId}Touched`] || []).includes(id)) {
+      this.data.flags[`${setId}Touched`] = [...(this.data.flags[`${setId}Touched`] || []), id];
+    }
     const left = shelf.order[shelf.order.indexOf(id) - 1];
     const right = shelf.order[shelf.order.indexOf(id) + 1];
     const where = `between ${left ? formatCallNumber(this.books[left].callNumber) : 'the start'} and ${right ? formatCallNumber(this.books[right].callNumber) : 'the end'}`;
-    if (ok === true) {
+    if (ok === true && !audit) {
       this.ui.feedback = { kind: 'success', text: had ? `${formatCallNumber(b.callNumber)} is ${where}. (Its echo was already sent.)` : `${formatCallNumber(b.callNumber)} fits ${where}. An echo copy is on its way to the workshop.` };
-    } else if (ok === false) {
-      this.ui.feedback = setId === 'audit'
-        ? { kind: 'info', text: `Placed ${where}.` }
-        : { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}, and no echo came. Compare its label with both neighbors, or ask for a hint.` };
+    } else if (ok === false && !audit) {
+      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}, and no echo came. Compare its label with both neighbors, or ask for a hint.` };
     } else {
       this.ui.feedback = { kind: 'info', text: `Placed ${where}.` };
     }
@@ -310,7 +306,7 @@ export class App {
   on_unshelve() {
     const setId = this.activeSetId();
     const id = this.ui.held;
-    if (!setId || !id || setId === 'audit') return;
+    if (!setId || !id || setId === 'audit' || setId === 'dewey3') return;
     this.data.shelves[setId] = returnToCart(this.data.shelves[setId], id);
     this.ui.held = null;
     this.announce('Back on the cart.');
@@ -318,7 +314,7 @@ export class App {
 
   on_hint() {
     const setId = this.activeSetId();
-    if (!setId || setId === 'audit') return;
+    if (!setId || setId === 'audit' || setId === 'dewey3') return;
     const shelf = this.data.shelves[setId];
     const id = this.ui.held || shelf.cart[0] || shelf.eligible.find((x) => !isPlacementCorrect(shelf, x, this.books, this.config));
     if (!id) { this.ui.feedback = { kind: 'info', text: 'Every book is placed. Use Check Shelf.' }; return; }
@@ -334,16 +330,18 @@ export class App {
   on_check_shelf() {
     const setId = this.activeSetId();
     if (!setId) return;
+    const audit = setId === 'audit' || setId === 'dewey3';
     if (setId === 'fiction' && this.data.flags.lantern === 'open') {
       this.ui.feedback = { kind: 'info', text: 'Answer the note from the patron first.' };
       return;
     }
     const shelf = this.data.shelves[setId];
     const res = checkShelf(shelf, this.books, this.config);
-    if (!res.ok && setId === 'audit') {
+    if (!res.ok && audit) {
       // No hints on an audit: say how many are still wrong, never which ones.
       const left = shelf.eligible.filter((id) => !isPlacementCorrect(shelf, id, this.books, this.config)).length || 1;
-      this.ui.feedback = { kind: 'error', text: `${left} book${left === 1 ? ' is' : 's are'} still out of place. Read the labels left to right and look for one that breaks the A to Z run.` };
+      const tip = setId === 'dewey3' ? 'Compare the Dewey decimals digit by digit after the point.' : 'Read the labels left to right and look for one that breaks the A to Z run.';
+      this.ui.feedback = { kind: 'error', text: `${left} book${left === 1 ? ' is' : 's are'} still out of place. ${tip}` };
       this.ui.highlight = [];
       this.ui.problem = null;
       play('soft');
@@ -360,9 +358,10 @@ export class App {
     }
     this.ui.problem = null;
     this.ui.highlight = [];
-    if (setId === 'audit' && !this.data.flags.auditExplained) {
-      const target = this.data.flags.auditCulprits?.includes(SETS.audit.explainBook) ? SETS.audit.explainBook : this.data.flags.auditCulprits?.[0];
-      this.ui.quiz = { kind: 'audit', bookId: target, ...explainQuiz(shelf, target, this.books, this.config) };
+    if (audit && !this.data.flags[`${setId}Explained`]) {
+      const culprits = this.data.flags[`${setId}Culprits`];
+      const target = culprits?.includes(SETS[setId].explainBook) ? SETS[setId].explainBook : culprits?.[0];
+      this.ui.quiz = { kind: setId, bookId: target, ...explainQuiz(shelf, target, this.books, this.config) };
       this.ui.feedback = { kind: 'success', text: 'The shelf reads in order. One last thing: explain one placement.' };
       return;
     }
@@ -370,12 +369,21 @@ export class App {
   }
 
   completeSet(setId) {
-    if (setId === 'audit') this.collectEchoes('audit');
+    if (setId === 'audit' || setId === 'dewey3') this.collectEchoes(setId);
     const r = lockSet(this.data.ledger, setId);
     this.data.ledger = r.ledger;
     play('chime');
-    this.announce('Set mastered. Choose a power kit.');
-    this.go(`reward:${setId}`);
+    if (SETS[setId]?.rewardChoices) {
+      this.announce('Set mastered. Choose a power kit.');
+      this.go(`reward:${setId}`);
+      return;
+    }
+    const next = { fiction2: 'audit', dewey1: 'dewey2', dewey2: 'dewey3' }[setId];
+    if (next) {
+      this.announce(`${SETS[setId].title} complete. Moving to ${SETS[next].title}.`);
+      this.go(next);
+      this.ui.feedback = { kind: 'success', text: `${SETS[setId].title} complete! Next: ${SETS[next].title}.` };
+    }
   }
 
   on_quiz(ds) {
@@ -386,17 +394,23 @@ export class App {
     this.data.stats.explain[opt.correct ? 'right' : 'wrong'] += 1;
     if (!opt.correct) {
       q.wrong = ds.id;
-      this.ui.feedback = { kind: 'error', text: opt.id === 'title' ? 'Fiction is filed by the author label, not the title.' : opt.id === 'color' ? 'Spine colors are just covers. The label decides.' : 'Look again: which letter is the first one that differs from the neighbors?' };
+      this.ui.feedback = {
+        kind: 'error',
+        text: opt.id === 'title' ? 'Call numbers file by author or Dewey number, not the title.'
+          : opt.id === 'color' ? 'Spine colors are just covers. The label decides.'
+          : q.kind === 'dewey3' ? 'Compare the decimal digits one at a time after the point, not as whole numbers.'
+          : 'Look again: which letter is the first one that differs from the neighbors?',
+      };
       return;
     }
     if (q.kind === 'tutorial') {
       this.data.flags.tutorialQuiz = true;
       this.ui.quiz = null;
       this.ui.feedback = { kind: 'success', text: 'Exactly. The first letter that differs decides. You have the rest of the cart.' };
-    } else if (q.kind === 'audit') {
-      this.data.flags.auditExplained = true;
+    } else if (q.kind === 'audit' || q.kind === 'dewey3') {
+      this.data.flags[`${q.kind}Explained`] = true;
       this.ui.quiz = null;
-      this.completeSet('audit');
+      this.completeSet(q.kind);
     }
   }
 
@@ -442,9 +456,9 @@ export class App {
     this.ui.held = null;
     play('click');
     const name = this.config.sectionNames[ds.bin];
-    if (ok && correct !== 'fiction') this.giveEcho('mixed', id);
+    if (ok) this.giveEcho('mixed', id);
     this.ui.feedback = ok
-      ? { kind: 'success', text: `${formatCallNumber(BOOKS[id].callNumber)} goes to ${name}.${correct === 'fiction' ? ' Fiction books get shelved next, so their echoes come then.' : ''}` }
+      ? { kind: 'success', text: `${formatCallNumber(BOOKS[id].callNumber)} goes to ${name}.` }
       : { kind: 'error', text: `${formatCallNumber(BOOKS[id].callNumber)} is in ${name}, and no echo came. Read the first line of the spine.` };
     this.announce(this.ui.feedback.text);
     this.ui.restoreKey = `pick-sort:${id}`;
@@ -464,8 +478,8 @@ export class App {
     }
     this.data.sort.locked = true;
     play('chime');
-    this.go('mixed:shelf');
-    this.ui.feedback = { kind: 'success', text: 'Sorted. Now shelve the three fiction books on Fiction M\u2013N.' };
+    this.go('dewey1');
+    this.ui.feedback = { kind: 'success', text: 'Sorted! Now step into the Dewey Decimal Wing: Hundreds & Tens.' };
   }
 
   // ---------- rewards ----------
@@ -479,8 +493,8 @@ export class App {
     play('chime');
     this.announce(`${KIT_BY_ID[ds.kit].name} kit added to your Stacksmith's move deck.`);
     if (setId === 'fiction') this.go('duel-intro:1');
-    else if (setId === 'mixed') { this.go('audit'); this.ui.feedback = { kind: 'info', text: 'No hints on this shelf. Find the three misplaced books and move them.' }; }
-    else if (setId === 'audit') this.go('loadout');
+    else if (setId === 'audit') this.go('mixed:request');
+    else if (setId === 'dewey3') this.go('loadout');
   }
 
   // ---------- workshop ----------
@@ -587,7 +601,7 @@ export class App {
     if (d?.lab) { this.go('title'); return; }
     this.go(d.n === 1 ? 'end:1' : 'end:2');
   }
-  on_after_end1() { this.go('mixed:request'); }
+  on_after_end1() { this.go('fiction2'); }
 
   // ---------- Duel Lab (all builds) ----------
   on_lab() { this.ui.lab = this.ui.lab || { body: 'atlas-glider', kit: 'plot', scenario: 'gap', script: 'v1' }; this.ui.modal = null; this.startLab(); }

@@ -140,7 +140,7 @@ async function checkFits(page, name) {
   const placedAfterReload = await page.evaluate(() => globalThis.__stacksmiths.data.shelves.fiction.order.length);
   log(`reload mid-mission: step=${await step(page)}, shelf has ${placedAfterReload} books`);
   if (await step(page) !== 'fiction' || placedAfterReload !== 14) errors.push('resume after reload failed');
-  await shelveAll(page, 'fiction', ['f-tan', 'f-smy', 'f-pac']);
+  await shelveAll(page, 'fiction', ['f-tan', 'f-pac']);
   await checkFits(page, '1366x768 full shelf');
   await press(page, 'pick:f-riv');
   await checkFits(page, '1366x768 full shelf, holding a book');
@@ -154,7 +154,33 @@ async function checkFits(page, name) {
   await playDuel(page, 1);
   await shot(page, '06-end1');
   await press(page, 'after-end1');
-  // Fern request: look it up in the catalog, then answer.
+
+  // Fiction Wing Level 2: Near-Matches
+  if (await step(page) !== 'fiction2') throw new Error(`expected fiction2, got ${await step(page)}`);
+  await shelveAll(page, 'fiction2', ['n-mcb', 'n-mab', 'f-smy', 'n-mad', 'n-sau']);
+  await press(page, 'check-shelf');
+
+  // Fiction Wing Level 3: No-Hint Fiction Audit (5 misplaced)
+  if (await step(page) !== 'audit') throw new Error(`expected audit, got ${await step(page)}`);
+  const hintBtn = await page.$('[data-key="hint"]');
+  log(`audit shelf: hint button ${hintBtn ? 'PRESENT (should not be)' : 'absent'}`);
+  if (hintBtn) errors.push('audit shows a hint button');
+  const culprits = await page.evaluate(() => globalThis.__stacksmiths.data.flags.auditCulprits);
+  await press(page, 'check-shelf');
+  const auditMsg = await page.evaluate(() => globalThis.__stacksmiths.ui.feedback?.text || '');
+  if (/FIC \//.test(auditMsg)) errors.push(`audit check names a book: ${auditMsg}`);
+  const echoesBefore = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
+  await shelveAll(page, 'audit', culprits);
+  const echoesAfter = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
+  log(`audit: check before fixing says "${auditMsg}"; echoes during fixing ${echoesBefore} -> ${echoesAfter}`);
+  if (echoesAfter !== echoesBefore) errors.push('audit leaked correctness through early echoes');
+  await press(page, 'check-shelf');
+  await shot(page, '09a-audit-explain');
+  await press(page, 'quiz:letter');
+  await press(page, 'choose-kit:route');
+
+  // Dewey Wing Entrance: Fern catalog lookup + Section Sort
+  if (await step(page) !== 'mixed:request') throw new Error(`expected mixed:request, got ${await step(page)}`);
   await press(page, 'req-catalog-fern');
   await page.fill('[data-input="query"]', 'Nasser');
   await page.waitForTimeout(100);
@@ -170,28 +196,26 @@ async function checkFits(page, name) {
   for (const [id, bin] of sortCart) { await press(page, `pick-sort:${id}`); await press(page, `bin:${bin}`); }
   await shot(page, '08-sorted');
   await press(page, 'check-sort');
-  const fic = sortCart.filter(([, b]) => b === 'fiction').map(([id]) => id);
-  await shelveAll(page, 'mixed', fic);
+
+  // Dewey Wing Level 1: Hundreds & Tens (5)
+  if (await step(page) !== 'dewey1') throw new Error(`expected dewey1, got ${await step(page)}`);
+  await shelveAll(page, 'dewey1', ['dw1-551', 'dw1-133', 'dw1-973', 'dw1-310', 'dw1-741']);
   await press(page, 'check-shelf');
-  await press(page, 'choose-kit:route');
-  if (await step(page) !== 'audit') throw new Error(`expected audit, got ${await step(page)}`);
-  const hintBtn = await page.$('[data-key="hint"]');
-  log(`audit shelf: hint button ${hintBtn ? 'PRESENT (should not be)' : 'absent'}`);
-  if (hintBtn) errors.push('audit shows a hint button');
-  const culprits = await page.evaluate(() => globalThis.__stacksmiths.data.flags.auditCulprits);
-  // No-hint audit: Check Shelf must not name a book, and no echo may arrive early.
+
+  // Dewey Wing Level 2: Decimal Traps (5)
+  if (await step(page) !== 'dewey2') throw new Error(`expected dewey2, got ${await step(page)}`);
+  await shelveAll(page, 'dewey2', ['dw2-59934', 'dw2-5991', 'dw2-5999', 'dw2-5993', 'dw2-59975']);
   await press(page, 'check-shelf');
-  const auditMsg = await page.evaluate(() => globalThis.__stacksmiths.ui.feedback?.text || '');
-  if (/FIC \//.test(auditMsg)) errors.push(`audit check names a book: ${auditMsg}`);
-  const echoesBefore = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
-  await shelveAll(page, 'audit', culprits);
-  const echoesAfter = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
-  log(`audit: check before fixing says "${auditMsg}"; echoes during fixing ${echoesBefore} -> ${echoesAfter}`);
-  if (echoesAfter !== echoesBefore) errors.push('audit leaked correctness through early echoes');
+
+  // Dewey Wing Level 3: Dewey Audit (5 misplaced, no hints)
+  if (await step(page) !== 'dewey3') throw new Error(`expected dewey3, got ${await step(page)}`);
+  if (await page.$('[data-key="hint"]')) errors.push('dewey3 audit shows a hint button');
+  const d3Culprits = await page.evaluate(() => globalThis.__stacksmiths.data.flags.dewey3Culprits);
+  await shelveAll(page, 'dewey3', d3Culprits);
   await press(page, 'check-shelf');
-  await shot(page, '09a-audit-explain');
   await press(page, 'quiz:letter');
   await press(page, 'choose-kit:rescue');
+
   if (await step(page) !== 'loadout') throw new Error(`expected loadout, got ${await step(page)}`);
   await press(page, 'loadout:route');
   await shot(page, '09b-loadout');

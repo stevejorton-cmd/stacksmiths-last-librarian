@@ -48,6 +48,9 @@ export const VALE_CARDS = {
   mixed: 'Card 8: Mixed carts are worse. Sort by section first. A graphic novel on the fiction shelf is just as lost as a missing one.',
   audit: 'Card 9: No hints on this one. Read the shelf like a sentence. When a word is out of place, you\u2019ll feel it.',
   loadout: 'Card 10: Three kits, one slot. Leaving one behind is not a mistake. It is a plan.',
+  nearMatch: 'Card 11: When the first two letters match, keep reading left to right. MAC comes before MAE, and SMI comes before SMY.',
+  deweyWhole: 'Card 12: Nonfiction files by Dewey number first, then author. Read 100s, 300s, 500s left to right.',
+  deweyDecimal: 'Card 13: Dewey decimals are not whole numbers. Compare one digit at a time after the point: 599.3 comes before 599.34.',
 };
 
 export const DUEL_INTRO = {
@@ -68,8 +71,8 @@ export const DUEL_INTRO = {
 export const ENDINGS = {
   chapter1: {
     title: 'The Floor Plan',
-    body: 'The return stamp thunks down on the desk. In the catalog, Owls of Blackwater flips back to ON SHELF. The bottom drawer clicks and slides out a folded floor plan. Two more wings are marked in Mrs. Vale\u2019s handwriting: the Reading Room, where every section has been mixed together, and the Archive, where books have gone missing entirely.',
-    action: 'Continue: the mixed cart',
+    body: 'The return stamp thunks down on the desk. In the catalog, Owls of Blackwater flips back to ON SHELF. The bottom drawer clicks and slides out a folded floor plan. Two wings are marked in Mrs. Vale\u2019s handwriting: deeper into the Fiction Wing, and the Dewey Decimal Wing.',
+    action: 'Continue: Fiction near-matches',
   },
   chapter2: {
     title: 'Open Again',

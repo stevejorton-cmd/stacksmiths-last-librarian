@@ -21,20 +21,28 @@ is saved in the browser on the device only.
 | Builds | 2 × 6 = 12 reachable; a student owns up to 2 × 3 per run | **all 60** (10 × 6) |
 | Duel boards | gap board (Dog-Ear v1), choke board (Dog-Ear v2 reshelves the stamp) | gap, choke, contested × v1/v2 |
 
-Mission flow (about 15–20 minutes):
+Mission flow (30 book placements across two wings, about 15–20 minutes):
 
 1. Cold open (3 panels; can be skipped).
-2. **The Return Cart**: shelve 6 fiction returns on Fiction P–T. Includes a
-   guided first book (FIC / RIV), a "why did it go there?" check, and a
-   patron note answered from the catalog (checked out → place a hold).
+2. **Fiction Wing — Level 1 (The Return Cart)**: shelve 5 returns on
+   Fiction P–T, including a guided first book (`FIC / RIV`), a "why did it
+   go there?" check, and a patron note answered from the catalog.
 3. Workshop: choose a body, snap echoes onto the legs, then take a test step.
 4. Check Shelf → choose a kit (Plot or Guard) → **Duel 1**.
-5. **The Mixed Cart**: a catalog lookup (two copies, only one on the shelf),
-   then sort 8 books into Fiction / Graphic Novels / Biography / Nonfiction,
-   then shelve the 3 fiction books → choose Route or Index.
-6. **The Shelf Audit** (no hints): find and fix 3 misplaced books, then
-   explain one placement → choose Rescue or Repair.
-7. Loadout (3 kits, 1 slot) → **Duel 2** → ending.
+5. **Fiction Wing — Level 2 (Near-Match Shelves)**: shelve 5 tricky
+   near-matches (`MAC`, `MAE`, `MCA`, `MCB`, `SMI`, `SMY`, `SAL`, `SAU`).
+6. **Fiction Wing — Level 3 (Fiction Shelf Audit, no hints)**: find and fix
+   5 misplaced books, explain one placement → choose Route or Index.
+7. **Dewey Wing — Entrance**: catalog lookup (two copies, only one on
+   shelf), then sort 8 books into Fiction / Graphic Novels / Biography /
+   Nonfiction.
+8. **Dewey Wing — Level 1 (Hundreds & Tens)**: shelve 5 nonfiction books
+   from 100–900.
+9. **Dewey Wing — Level 2 (Decimal Traps)**: shelve 5 books in the 599s
+   comparing decimals digit by digit (`599.3` < `599.34`).
+10. **Dewey Wing — Level 3 (Dewey Shelf Audit, no hints)**: find and fix 5
+    misplaced Dewey books, explain one placement → choose Rescue or Repair.
+11. Loadout (3 kits, 1 slot) → **Duel 2** → ending.
 
 ## Run it
 

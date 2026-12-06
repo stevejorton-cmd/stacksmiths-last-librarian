@@ -148,13 +148,28 @@ test('generated audits are deterministic for a seed and use real misplacements',
   for (const c of a.culprits) assert.equal(isPlacementCorrect(s, c, BOOKS), false);
 });
 
-test('mixed cart contains every section, and its fiction books shelve on M-N', () => {
+test('mixed cart contains every section', () => {
   const secs = new Set(SETS.mixed.sortCart.map((id) => sectionOf(BOOKS[id].callNumber)));
   assert.deepEqual([...secs].sort(), ['biography', 'fiction', 'graphic', 'nonfiction']);
-  const fic = SETS.mixed.sortCart.filter((id) => sectionOf(BOOKS[id].callNumber) === 'fiction');
-  let s = createShelfState({ shelf: SETS.mixed.anchors, cart: fic });
-  for (const id of fic) { const g = gapFor(s, id); assert.ok(g >= 0, id); s = placeBook(s, id, g); }
-  assert.equal(checkShelf(s, BOOKS).ok, true);
+});
+
+test('two-wing progression has 30 book placements: 15 Fiction + 15 Dewey', () => {
+  const fictionCount = SETS.fiction.cart.length + SETS.fiction2.cart.length + SETS.audit.culprits.length;
+  const deweyCount = SETS.dewey1.cart.length + SETS.dewey2.cart.length + SETS.dewey3.culprits.length;
+  assert.equal(fictionCount, 15);
+  assert.equal(deweyCount, 15);
+  assert.equal(fictionCount + deweyCount, 30);
+
+  for (const id of ['fiction', 'fiction2', 'dewey1', 'dewey2']) {
+    let s = createShelfState({ shelf: SETS[id].anchors, cart: SETS[id].cart });
+    for (const b of SETS[id].cart) { const g = gapFor(s, b); assert.ok(g >= 0, `${id}/${b}`); s = placeBook(s, b, g); }
+    assert.equal(checkShelf(s, BOOKS).ok, true, id);
+  }
+  const D3 = SETS.dewey3;
+  let d3 = createShelfState({ shelf: D3.order, cart: [], anchors: D3.order.filter((x) => !D3.culprits.includes(x)), eligible: D3.culprits });
+  for (const c of D3.culprits) assert.equal(isPlacementCorrect(d3, c, BOOKS), false, c);
+  for (const c of D3.culprits) d3 = placeBook(d3, c, gapFor(d3, c));
+  assert.equal(checkShelf(d3, BOOKS).ok, true);
 });
 
 // ---------------------------------------------------------------- rewards
@@ -189,8 +204,9 @@ test('sanitizeLedger drops forged or malformed entries', () => {
   assert.deepEqual(L.choices, { fiction: 'plot' });
 });
 
-test('every set offers two different kits and the three sets cover all six', () => {
-  const all = Object.values(SETS).flatMap((s) => s.rewardChoices);
+test('reward-bearing sets offer two different kits each and cover all six', () => {
+  const all = Object.values(SETS).flatMap((s) => s.rewardChoices || []);
+  assert.equal(all.length, 6);
   assert.equal(new Set(all).size, 6);
 });
 
