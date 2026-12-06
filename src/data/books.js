@@ -131,7 +131,7 @@ const NF_ALL = 'Nonfiction 000-999';
   book('dw1-423', 'Word Origins', 'Eli Vance', ['423', 'VAN'], C.berry, 1, 'Where everyday words came from.'),
   book('dw1-520', 'Maps of the Night Sky', 'Mateo Diaz', ['520', 'DIA'], C.teal, 3, 'How to spot planets without a telescope.'),
   book('dw1-629', 'Gliders & Kites', 'Sora Eme', ['629', 'EME'], C.rust, 2, 'Paper wings that actually stay up.'),
-  book('dw1-796', 'Backyard Relay Games', 'Jude Fox', ['796', 'FOX'], C.olive, 1, 'Field games you can mark with chalk.'),
+  book('dw1-796', 'Backyard Relay Races', 'Jude Fox', ['796', 'FOX'], C.olive, 1, 'Field relays you can mark with chalk.'),
   book('dw1-811', 'Poems for Rainy Days', 'Nia Cole', ['811', 'COL'], C.oxblood, 2, 'Short verses for quiet afternoons.'),
   book('dw1-932', 'Pyramids & River Boats', 'Lin Gao', ['932', 'GAO'], C.mustard, 2, 'Builders along the Nile.'),
 ].forEach((b) => add({ ...b, shelfRange: NF_ALL }));

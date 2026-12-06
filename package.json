@@ -9,6 +9,7 @@
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
     "roster-report": "node scripts/roster-report.mjs",
-    "e2e": "node scripts/e2e-playthrough.mjs"
+    "e2e": "node scripts/e2e-playthrough.mjs",
+    "verify:neon": "node scripts/verify-neon-pass.mjs"
   }
 }

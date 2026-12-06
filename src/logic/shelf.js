@@ -93,18 +93,38 @@ export function anchorNeighbors(state, bookId) {
   return { left, right };
 }
 
-/**
- * Is this book between the right pair of already-shelved neighbors?
- * Judged against live anchors only, so a student's other wrong placements
- * can't make a right answer look wrong or a wrong answer look right.
- */
-export function isPlacementCorrect(state, bookId, books, config = DEFAULT_CONFIG) {
+/** Does `bookId` sit between the right pair of live anchors? */
+function withinAnchors(state, bookId, books, config) {
   if (!state.order.includes(bookId)) return false;
   const get = byId(books);
   const b = get(bookId);
   const { left, right } = anchorNeighbors(state, bookId);
   if (left && compareInSection(get(left), b, config) > 0) return false;
   if (right && compareInSection(b, get(right), config) > 0) return false;
+  return true;
+}
+
+/**
+ * Is this book placed correctly?
+ * Checked against its live anchor neighbors AND against any other book sitting
+ * in that same anchor gap that also belongs in that gap. Truly misplaced books
+ * from elsewhere on the shelf are ignored so they never mask a right answer.
+ */
+export function isPlacementCorrect(state, bookId, books, config = DEFAULT_CONFIG) {
+  if (!withinAnchors(state, bookId, books, config)) return false;
+  const get = byId(books);
+  const b = get(bookId);
+  const idx = state.order.indexOf(bookId);
+  const { left, right } = anchorNeighbors(state, bookId);
+  const start = left ? state.order.indexOf(left) + 1 : 0;
+  const end = right ? state.order.indexOf(right) : state.order.length;
+  for (let i = start; i < end; i++) {
+    if (i === idx) continue;
+    const peerId = state.order[i];
+    if (!withinAnchors(state, peerId, books, config)) continue;
+    if (i < idx && compareInSection(get(peerId), b, config) > 0) return false;
+    if (i > idx && compareInSection(b, get(peerId), config) > 0) return false;
+  }
   return true;
 }
 

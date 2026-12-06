@@ -20,7 +20,11 @@ function heightClass(id) {
 
 export function labelHTML(callNumber) {
   return parseCallNumber(callNumber)
-    .map((l, i) => `<span class="${i === 0 && isDewey(l) ? 'dewey' : ''}">${esc(l)}</span>`)
+    .map((l, i) => {
+      const dew = i === 0 && isDewey(l);
+      const cls = dew ? (l.length >= 5 ? 'dewey dewey-long' : 'dewey') : '';
+      return `<span class="${cls}">${esc(l)}</span>`;
+    })
     .join('');
 }
 
@@ -33,7 +37,9 @@ export function bookAria(b) {
  * still readable by screen readers.
  */
 export function spineHTML(b, { act, pressed, extraClass = '', interactive = true, mark, key, label } = {}) {
-  const cls = `spine t${b.thickness || 2} ${heightClass(b.id)} ${extraClass}`;
+  const first = parseCallNumber(b.callNumber)[0] || '';
+  const dewCls = isDewey(first) ? 'is-dewey' : '';
+  const cls = `spine t${b.thickness || 2} ${heightClass(b.id)} ${dewCls} ${extraClass}`.trim();
   const inner = `<span class="spine-label" aria-hidden="true">${labelHTML(b.callNumber)}</span>${mark === 'ok' ? `<span class="mark ok" aria-hidden="true">${icon('check')}</span>` : ''}`;
   const style = `--c:${b.color}`;
   if (!interactive) {

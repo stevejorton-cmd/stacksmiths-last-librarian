@@ -89,6 +89,25 @@ test('placement is judged against fixed anchors, and a full correct shelf passes
   assert.equal(checkShelf(s, BOOKS).ok, true);
 });
 
+test('two books sharing an anchor gap must be in order with each other, while misplaced outsiders are ignored', () => {
+  let s = fictionShelf();
+  // Both PIN and POW belong between PEL (idx 1) and PRI (idx 2).
+  s = placeBook(s, 'f-pin', 2); // PEL, PIN, PRI
+  assert.equal(isPlacementCorrect(s, 'f-pin', BOOKS), true);
+  // Put POW BEFORE PIN (wrong peer order!) -> neither is in valid relative order.
+  s = placeBook(s, 'f-pow', 2); // PEL, POW, PIN, PRI
+  assert.equal(isPlacementCorrect(s, 'f-pow', BOOKS), false);
+  // Put POW AFTER PIN -> both correct!
+  s = placeBook(s, 'f-pow', 3); // PEL, PIN, POW, PRI
+  assert.equal(isPlacementCorrect(s, 'f-pin', BOOKS), true);
+  assert.equal(isPlacementCorrect(s, 'f-pow', BOOKS), true);
+  // Drop an unrelated misplaced book (TUC) between PEL and PIN -> PIN stays correct!
+  s = placeBook(s, 'f-tuc', 2); // PEL, TUC, PIN, POW, PRI
+  assert.equal(isPlacementCorrect(s, 'f-tuc', BOOKS), false);
+  assert.equal(isPlacementCorrect(s, 'f-pin', BOOKS), true);
+  assert.equal(isPlacementCorrect(s, 'f-pow', BOOKS), true);
+});
+
 test('a wrong placement gets one explained problem naming the deciding letter', () => {
   let s = fictionShelf();
   for (const id of SETS.fiction.cart) s = placeBook(s, id, gapFor(s, id));

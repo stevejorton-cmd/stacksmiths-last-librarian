@@ -76,7 +76,13 @@ export class App {
     const riv = this.data.shelves.fiction;
     const rivShelved = riv && isPlacementCorrect(riv, 'f-riv', BOOKS, this.config);
     overrides['f-riv'] = rivShelved ? 'on_shelf' : 'unfindable';
-    for (const id of SETS.fiction.cart) if (id !== 'f-riv' && riv && isPlacementCorrect(riv, id, BOOKS, this.config)) overrides[id] = 'on_shelf';
+    for (const setId of ['fiction', 'fiction2', 'dewey1', 'dewey2']) {
+      const sh = this.data.shelves[setId];
+      if (!sh) continue;
+      for (const id of SETS[setId].cart) {
+        if (id !== 'f-riv' && isPlacementCorrect(sh, id, BOOKS, this.config)) overrides[id] = 'on_shelf';
+      }
+    }
     return catalogRecords(overrides);
   }
 
@@ -84,7 +90,11 @@ export class App {
     const out = {};
     for (const id of Object.keys(this.data.ledger.echoes)) {
       const b = this.books[id];
-      if (b) out[id] = { id, color: b.color, thickness: b.thickness, label: formatCallNumber(b.callNumber) };
+      if (b) {
+        const lines = parseCallNumber(b.callNumber);
+        const short = /^\d/.test(lines[0] || '') ? lines[0] : (lines[1] || lines[0] || '');
+        out[id] = { id, color: b.color, thickness: b.thickness, label: formatCallNumber(b.callNumber), short };
+      }
     }
     return out;
   }
@@ -143,6 +153,7 @@ export class App {
     if (!r.awarded) return;
     this.data.ledger = r.ledger;
     this.ui.flights.push(bookId);
+    this.ui.echoPulse = true;
     play('chime');
     const n = this.ownedEchoes().length;
     this.announce(`Echo copy of ${formatCallNumber(this.books[bookId].callNumber)} arrived in the workshop. ${n} echo${n === 1 ? '' : 'es'} total.`);
@@ -155,9 +166,11 @@ export class App {
   // ---------- events ----------
   bind() {
     this.root.addEventListener('click', (e) => {
+      if (e.target.hasAttribute?.('data-modal-root')) { this.closeModal(); return; }
       const t = e.target.closest('[data-act]');
       if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return;
       e.preventDefault();
+      this.ui.fromPointer = e.detail > 0;
       this.act(t.dataset.act, t.dataset, t);
     });
     this.root.addEventListener('input', (e) => {
@@ -269,6 +282,7 @@ export class App {
     this.data.shelves[setId] = placeBook(before, id, gap);
     const shelf = this.data.shelves[setId];
     this.ui.held = null;
+    this.ui.justPlaced = id;
     play('click');
     const b = this.books[id];
     const ok = shelf.eligible.includes(id) ? isPlacementCorrect(shelf, id, this.books, this.config) : null;
@@ -293,6 +307,7 @@ export class App {
     if (setId === 'fiction' && id === SETS.fiction.tutorialBook && ok && !this.data.flags.tutorialQuiz) {
       this.data.flags.coachPlaced = true;
       this.ui.quiz = { kind: 'tutorial', ...explainQuiz(shelf, id, this.books, this.config) };
+      this.ui.focusQuiz = true;
     }
     if (setId === 'fiction') this.maybeRequest();
     this.ui.restoreKey = `pick:${id}`;
@@ -363,6 +378,7 @@ export class App {
       const culprits = this.data.flags[`${setId}Culprits`];
       const target = culprits?.includes(SETS[setId].explainBook) ? SETS[setId].explainBook : culprits?.[0];
       this.ui.quiz = { kind: setId, bookId: target, ...explainQuiz(shelf, target, this.books, this.config) };
+      this.ui.focusQuiz = true;
       this.ui.feedback = { kind: 'success', text: 'The shelf reads in order. One last thing: explain one placement.' };
       return;
     }
@@ -552,7 +568,23 @@ export class App {
     this.go(`duel:${n}`);
     this.announce(`Duel begins. ${intro.body}`);
   }
-  on_duel_group(ds) { if (this.ui.duel) { this.ui.duel.group = ds.group; this.ui.duel.option = null; this.ui.focusFirstOption = true; } }
+  on_duel_group(ds) {
+    const d = this.ui.duel;
+    if (!d) return;
+    d.group = ds.group;
+    d.option = null;
+    d.preview = null;
+    const opts = listOptions(d.state).filter((o) => o.group === ds.group);
+    if (opts.length === 1) {
+      d.option = 0;
+      const res = takeTurn(d.state, opts[0].action);
+      d.preview = { label: opts[0].label, events: res.events, status: res.state.status };
+      this.announce(`Preview: ${res.events.join(' ')}`);
+      this.ui.focusConfirm = true;
+    } else {
+      this.ui.focusFirstOption = true;
+    }
+  }
   on_duel_option(ds) {
     const d = this.ui.duel;
     if (!d) return;
@@ -633,6 +665,10 @@ export class App {
       const data = importSave(text);
       this.data = { ...freshData(), ...data };
       this.data.ledger = sanitizeLedger(this.data.ledger, new Set(Object.keys(BOOKS)), SET_IDS);
+      this.data.step = resumable(this.data.step);
+      this.rebuildCustomBooks();
+      setSound(this.data.settings.sound);
+      this.ui.modal = null;
       this.ui.notice = 'Progress imported.';
       this.save();
     } catch (e) {
@@ -671,21 +707,26 @@ export class App {
     this.ui.restoreKey = null;
     document.documentElement.classList.toggle('reduce-motion', Boolean(this.data.settings.reduceMotion));
     this.root.innerHTML = renderApp(this);
+    this.ui.justPlaced = null;
+    this.ui.echoPulse = false;
     // Focus management: keep focus on the same control, or move it sensibly.
     let target = null;
+    let preventScroll = false;
     const pick = (s) => this.root.querySelector(s);
-    if (this.ui.focusFirstGap) { target = pick('.gap'); this.ui.focusFirstGap = false; }
+    if (this.ui.focusQuiz) { target = pick('[data-act="quiz"]'); this.ui.focusQuiz = false; }
+    else if (this.ui.focusFirstGap) { target = pick('.gap'); this.ui.focusFirstGap = false; }
     else if (this.ui.focusFirstBin) { target = pick('.bin-head:not([disabled])'); this.ui.focusFirstBin = false; }
     else if (this.ui.focusFirstSnap) { target = pick('.snap.target') || pick('.snap'); this.ui.focusFirstSnap = false; }
-    else if (this.ui.focusFirstOption) { target = pick('.option-list .btn'); this.ui.focusFirstOption = false; }
-    else if (this.ui.focusConfirm) { target = pick('[data-act="duel-confirm"]'); this.ui.focusConfirm = false; }
+    else if (this.ui.focusFirstOption) { target = pick('.option-list .btn'); this.ui.focusFirstOption = false; preventScroll = Boolean(this.ui.fromPointer); }
+    else if (this.ui.focusConfirm) { target = pick('[data-act="duel-confirm"]'); this.ui.focusConfirm = false; preventScroll = Boolean(this.ui.fromPointer); }
     else if (this.ui.modal && !this.root.querySelector('.modal')?.contains(active)) { target = pick('.modal [data-autofocus]') || pick('.modal h2'); }
     else if (key) { target = this.root.querySelector(`[data-key="${CSS.escape(key)}"]`); }
     if (!target && this.ui.focusMain) target = pick('#main h2, #main [data-autofocus]');
     this.ui.focusMain = false;
+    this.ui.fromPointer = false;
     if (target) {
       if (target.tagName === 'H2' && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-      target.focus({ preventScroll: false });
+      target.focus({ preventScroll });
       if (sel && 'setSelectionRange' in target && target.dataset.key === key) { try { target.setSelectionRange(sel[0], sel[1]); } catch { /* ignore */ } }
     }
     this.flyEchoes();

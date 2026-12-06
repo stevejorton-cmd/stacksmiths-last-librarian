@@ -106,11 +106,11 @@ function titleView(app) {
 function coldView(app) {
   const c = COLD_OPEN[app.ui.cold];
   let extra = '';
-  if (c.note) extra += `<div class="door-note" role="note"><strong>${esc(c.note.heading)}</strong>${c.note.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>`;
+  if (c.note) extra += `<div class="door-note note-drop" role="note"><strong>${esc(c.note.heading)}</strong>${c.note.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>`;
   if (c.record) extra += `<div class="catalog-screen" role="group" aria-label="Catalog screen"><div>${esc(c.record.title)} | ${esc(c.record.author)} | ${esc(c.record.call)}</div><div>Status: <s>${esc(c.record.from)}</s> <span class="status bad">${esc(c.record.to)}</span></div></div>`;
   if (c.recording) extra += `<div class="recording"><img src="${art(c.portrait)}" alt="Mrs. Vale, the librarian, wrapped in a blanket with a mug of tea."><blockquote>${c.recording.map((l) => `<p>${esc(l)}</p>`).join('')}<p class="speaker">${esc(c.speaker)}. Transcript shown; no audio needed.</p></blockquote></div>`;
   return `<section class="scene" style="background-image:url('${art(c.art)}')">
-    <div class="panel">
+    <div class="panel ${c.id === 'drawer' ? 'drawer-open' : ''}">
       <h2>${esc(c.title)}</h2>
       ${c.note ? extra : ''}
       <p>${esc(c.body)}</p>
@@ -185,7 +185,11 @@ function shelfPane(app) {
     const isAnchor = anchors.has(id);
     const interactive = !locked && (audit || !isAnchor);
     const placedOk = !audit && shelf.eligible.includes(id) && app.data.ledger.echoes[id];
-    const cls = [app.ui.highlight.includes(id) ? 'neighbor-hint' : '', app.ui.problem === id ? 'problem' : ''].join(' ');
+    const cls = [
+      app.ui.highlight.includes(id) ? 'neighbor-hint' : '',
+      app.ui.problem === id ? 'problem' : '',
+      app.ui.justPlaced === id ? 'just-placed' : '',
+    ].filter(Boolean).join(' ');
     parts.push(spineHTML(b, { act: 'pick', pressed: held === id, interactive, extraClass: cls, mark: placedOk ? 'ok' : null, key: `pick:${id}`, label: `${bookAria(b)}${isAnchor && !audit ? '. Already shelved.' : ''}${placedOk ? '. Echo sent.' : ''}` }));
   });
   if (held && !locked) parts.push(gapHTML(app, base, base.length));
@@ -197,6 +201,8 @@ function shelfPane(app) {
   return `<div class="pane-inner">
     <h2 class="section-title" tabindex="-1">${esc(set.wing ? `${set.wing}: ${set.title}` : set.title)}</h2>
     ${coach}
+    ${quiz}
+    ${lantern}
     ${cart}
     ${lensHTML(app, held)}
     <div class="bookcase ${locked ? 'locked' : ''}">
@@ -204,8 +210,6 @@ function shelfPane(app) {
       <div class="shelf-row" role="group" aria-label="${sign} shelf, ${base.length} books">${parts.join('')}</div>
     </div>
     ${feedbackHTML(app.ui.feedback)}
-    ${quiz}
-    ${lantern}
     <div class="actions">
       ${held && !audit ? `<button class="btn btn-small" data-act="unshelve" data-key="unshelve">${icon('undo')}Back to cart</button>` : ''}
       ${!audit ? `<button class="btn btn-small" data-act="hint" data-key="hint">${icon('hint')}Hint</button>` : '<span style="font-size:.9rem">No hints on an audit.</span>'}
@@ -298,6 +302,7 @@ function creatureSVG(app, ws, pieces) {
     for (const snap of body.snaps) {
       // connector line to core
       shapes.push(`<line x1="100" y1="125" x2="${snap.x}" y2="${snap.y}" stroke="rgba(228,182,79,.45)" stroke-width="3" stroke-dasharray="4 4"/>`);
+      const legCls = snap.id === 'legL' ? 'leg-l' : snap.id === 'legR' ? 'leg-r' : '';
       (ws.parts[snap.id] || []).forEach((id, k) => {
         const p = pieces[id];
         if (!p) return;
@@ -305,11 +310,11 @@ function creatureSVG(app, ws, pieces) {
         const w = 12 + p.thickness * 6;
         const h = 40;
         const off = k * 10;
-        shapes.push(`<g transform="translate(${snap.x + off * (rot ? 0 : 1)} ${snap.y - off * (rot ? 1 : 0)}) rotate(${rot})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="2" fill="${p.color}" stroke="#FAF1DF" stroke-width="2"/><rect x="${-w / 2 + 3}" y="${h / 2 - 12}" width="${w - 6}" height="8" fill="#FAF1DF" opacity=".85"/></g>`);
+        shapes.push(`<g class="${legCls}" transform="translate(${snap.x + off * (rot ? 0 : 1)} ${snap.y - off * (rot ? 1 : 0)}) rotate(${rot})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="2" fill="${p.color}" stroke="#FAF1DF" stroke-width="2"/><rect x="${-w / 2 + 3}" y="${h / 2 - 12}" width="${w - 6}" height="8" fill="#FAF1DF" opacity=".85"/></g>`);
       });
     }
     // lamp head glow if head filled
-    if ((ws.parts.head || []).length) shapes.push('<circle cx="100" cy="40" r="7" fill="#ffe7a3" opacity=".9"/>');
+    if ((ws.parts.head || []).length) shapes.push('<circle class="lamp-glow" cx="100" cy="40" r="8" fill="#ffe7a3" opacity=".92"/>');
   }
   return `<svg class="creature ${app.ui.walking ? 'walking' : ''}" viewBox="0 0 200 250" role="img" aria-label="${esc(describeCreature(ws, pieces))}">${shapes.join('')}</svg>`;
 }
@@ -347,13 +352,12 @@ function workshopPane(app) {
     return `<button class="snap ${n ? 'filled' : ''} ${can ? 'target' : ''}" style="left:${(s.x / 200) * 100}%;top:${(s.y / 250) * 100}%" data-act="snap" data-snap="${s.id}" data-key="snap:${s.id}" aria-label="${esc(s.label)} snap point, ${n} of ${WS.MAX_STACK} pieces${can ? '. Place here' : ''}">${n ? '' : '+'}</button>`;
   }).join('') : '';
   return `<div class="pane-inner">
-    <div class="ws-head"><h2>Workshop</h2><span class="echo-count" aria-label="${owned.length} echo copies">${owned.length} echo${owned.length === 1 ? '' : 'es'}</span></div>
+    <div class="ws-head"><h2>Workshop</h2><span class="echo-count ${app.ui.echoPulse ? 'pulse' : ''}" aria-label="${owned.length} echo copies">${owned.length} echo${owned.length === 1 ? '' : 'es'}</span></div>
     ${!owned.length && !ws.body ? '<p class="ws-msg">Correctly shelved books stay on the shelf and send an echo copy here. Wrong placements send nothing.</p>' : ''}
     ${bodyCards}
     ${ws.body ? `<div class="build-tag" style="background:rgba(0,0,0,.4);color:var(--paper)"><b>${esc(BODY_BY_ID[ws.body].name)}:</b> ${esc(BODY_BY_ID[ws.body].short)} <button class="btn btn-ghost btn-small" data-act="change-body" data-key="change-body" style="margin-left:6px">${chooseBody ? 'Done' : 'Change body'}</button></div>` : ''}
     ${ws.body ? `<div class="bench">${creatureSVG(app, ws, pieces)}${snaps}</div>` : ''}
     ${msg ? `<p class="ws-msg" role="status">${esc(msg)}</p>` : ''}
-    ${owned.length ? `<div><div style="font-weight:700;margin-bottom:4px">Echo tray</div><div class="tray" role="group" aria-label="Echo tray">${tray.length ? tray.map((id) => `<button class="echo-piece" style="--c:${pieces[id].color}" data-act="pick-echo" data-id="${id}" data-key="echo:${id}" aria-pressed="${held === id}" aria-label="Echo of ${esc(pieces[id].label)}"></button>`).join('') : '<span class="tray-empty">All echoes are on the creature.</span>'}</div></div>` : ''}
     ${ws.body ? `<div class="btn-row">
       <button class="btn btn-small" data-act="rotate" data-key="rotate" ${held ? '' : 'aria-disabled="true"'}>${icon('rotate')}Rotate</button>
       <button class="btn btn-small" data-act="remove-part" data-key="remove-part" ${held && WS.whereIs(ws, held) ? '' : 'aria-disabled="true"'}>${icon('remove')}Remove</button>
@@ -361,6 +365,7 @@ function workshopPane(app) {
       <button class="btn btn-brass btn-small" data-act="test-step" data-key="test-step" ${WS.canWalk(ws) ? '' : 'aria-disabled="true"'}>${icon('walk')}Test step</button>
     </div>
     <div class="balance">${esc(bal.text)}<div class="balance-bar" aria-hidden="true"><span style="left:${pos}%"></span></div></div>` : ''}
+    ${owned.length ? `<div><div style="font-weight:700;margin-bottom:4px">Echo tray <span style="font-weight:500;opacity:.9">(${tray.length} waiting)</span></div><div class="tray" role="group" aria-label="Echo tray">${tray.length ? tray.map((id) => `<button class="echo-piece" style="--c:${pieces[id].color}" data-act="pick-echo" data-id="${id}" data-key="echo:${id}" aria-pressed="${held === id}" title="${esc(pieces[id].label)}" aria-label="Echo of ${esc(pieces[id].label)}"><span class="echo-tag" aria-hidden="true">${esc(pieces[id].short)}</span></button>`).join('') : '<span class="tray-empty">All echoes are on the creature.</span>'}</div></div>` : ''}
   </div>`;
 }
 
@@ -423,8 +428,8 @@ function duelIntroView(app, n) {
   const sc = SCENARIOS[intro.scenario];
   return `<section class="scene" style="background-image:url('${art('duel-arena')}');align-items:center">
     <div class="panel" style="max-width:900px">
-      <div style="display:grid;grid-template-columns:160px 1fr;gap:16px;align-items:start">
-        <img src="${art('scramble-dog-ear')}" alt="Dog-Ear, a lopsided creature of mismatched books with one big eye and loose paper ribbons." style="border-radius:12px;border:3px solid var(--wood)">
+      <div class="duel-intro-head">
+        <img src="${art('scramble-dog-ear')}" alt="Dog-Ear, a lopsided creature of mismatched books with one big eye and loose paper ribbons.">
         <div>
           <h2 tabindex="-1">${esc(intro.title)}</h2>
           <p>${esc(intro.body)}</p>
@@ -434,7 +439,7 @@ function duelIntroView(app, n) {
       </div>
       <h3 style="margin:14px 0 6px">Your Stacksmith</h3>
       <div class="body-choice">${STARTER_BODIES.map((id) => `<button class="body-card" data-act="body" data-body="${id}" data-key="intro-body:${id}" aria-pressed="${ws.body === id}"><h3>${esc(BODY_BY_ID[id].name)}</h3><p>${esc(BODY_BY_ID[id].rule)}</p></button>`).join('')}</div>
-      <p style="margin-top:8px">Equipped kit: <b>${esc(KIT_BY_ID[app.data.loadout]?.name || 'none')}</b> (${KIT_BY_ID[app.data.loadout]?.moves.map((m) => esc(m.name)).join(', ') || ''}). Always available: Step, Shove, Wait.</p>
+      <p class="kit-snap" style="margin-top:8px">Equipped kit: <b>${esc(KIT_BY_ID[app.data.loadout]?.name || 'none')}</b> (${KIT_BY_ID[app.data.loadout]?.moves.map((m) => esc(m.name)).join(', ') || ''}). Always available: Step, Shove, Wait.</p>
       ${feedbackHTML(app.ui.feedback)}
       <div class="btn-row"><button class="btn btn-primary" data-act="begin-duel" data-n="${n}" data-key="begin-duel">${icon('play')}Begin duel</button></div>
     </div>
@@ -443,7 +448,22 @@ function duelIntroView(app, n) {
 
 const TILE_CLASS = { '#': 't-wall', _: 't-gap', n: 't-narrow', L: 't-ledge', b: 't-barrier', m: 't-marked', '.': '' };
 const TILE_NAME = { '#': 'shelf', _: 'gap', n: 'narrow slot', L: 'ledge', b: 'low barrier', m: 'marked shelf', '.': 'floor' };
+const TILE_LEGEND = {
+  _: ['t-gap', 'Gap (push out / Glider crosses)'],
+  '#': ['t-wall', 'Shelf wall'],
+  m: ['t-marked', 'Marked shelf (Open Shortcut)'],
+  b: ['t-barrier', 'Low barrier (Hopper jumps)'],
+  L: ['t-ledge', 'Ledge (Spider climbs)'],
+  n: ['t-narrow', 'Narrow slot (Pocket Reader)'],
+};
 const ARROW_ROT = { N: -90, E: 0, S: 90, W: 180 };
+
+function boardLegend(s) {
+  const present = new Set();
+  for (const row of s.rows) for (const ch of row) if (TILE_LEGEND[ch]) present.add(ch);
+  if (!present.size) return '';
+  return `<div class="board-legend" aria-label="Board tiles">${[...present].map((ch) => `<span class="legend-item"><i class="legend-swatch ${TILE_LEGEND[ch][0]}" aria-hidden="true"></i>${esc(TILE_LEGEND[ch][1])}</span>`).join('')}</div>`;
+}
 
 function duelView(app) {
   const d = app.ui.duel;
@@ -499,7 +519,7 @@ function duelView(app) {
   }
   const lab = d.lab ? labControls(app) : '';
   return `<div class="duel">
-    <div class="arena"><div class="board" style="grid-template-columns:repeat(${s.w},1fr)" role="group" aria-label="Duel board, ${s.w} by ${s.h}. Row 1 is the far side.">${cells.join('')}</div></div>
+    <div class="arena"><div class="arena-inner"><div class="board" style="grid-template-columns:repeat(${s.w},1fr)" role="group" aria-label="Duel board, ${s.w} by ${s.h}. Row 1 is the far side.">${cells.join('')}</div>${boardLegend(s)}</div></div>
     <div class="duel-panel">
       ${lab}
       <h2 class="section-title" tabindex="-1">${d.lab ? 'Duel Lab' : esc(DUEL_INTRO[d.n].title)}</h2>
@@ -519,7 +539,7 @@ function duelView(app) {
 function labControls(app) {
   const L = app.ui.lab;
   const sel = (name, items, val) => `<label class="field" style="margin:0"><span>${name[0].toUpperCase() + name.slice(1)}</span><select data-input="lab" name="${name}" data-key="lab-${name}">${items.map(([v, t]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-  return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+  return `<div class="lab-grid">
     ${sel('body', BODIES.map((b) => [b.id, b.name]), L.body)}
     ${sel('kit', KITS.map((k) => [k.id, k.name]), L.kit)}
     ${sel('scenario', Object.values(SCENARIOS).map((s) => [s.id, `${s.name} (${s.kind})`]), L.scenario)}
@@ -529,17 +549,16 @@ function labControls(app) {
 
 // ============================================================ endings & loadout
 function floorPlan() {
-  return `<svg class="floorplan" viewBox="0 0 520 220" role="img" aria-label="Floor plan: the restored Fiction wing in the middle, with the Reading Room on the left and the Archive on the right, both marked as trouble.">
-    <rect x="10" y="20" width="160" height="180" fill="#f1e4c8" stroke="#242019" stroke-width="3"/>
-    <rect x="180" y="20" width="160" height="180" fill="#d7ead9" stroke="#242019" stroke-width="3"/>
-    <rect x="350" y="20" width="160" height="180" fill="#f1e4c8" stroke="#242019" stroke-width="3"/>
-    <path d="M30 60h120M30 90h120M30 120h120M370 60h120M370 90h120M370 120h120" stroke="#9C2B31" stroke-width="3" stroke-dasharray="6 6"/>
-    <path d="M200 60h120M200 90h120M200 120h120" stroke="#176447" stroke-width="4"/>
-    <text x="90" y="170" text-anchor="middle" font-family="Lexend, sans-serif" font-size="17" font-weight="700" fill="#242019">Reading Room</text>
-    <text x="260" y="170" text-anchor="middle" font-family="Lexend, sans-serif" font-size="17" font-weight="700" fill="#16392F">Fiction (restored)</text>
-    <text x="430" y="170" text-anchor="middle" font-family="Lexend, sans-serif" font-size="17" font-weight="700" fill="#242019">Archive</text>
-    <text x="90" y="192" text-anchor="middle" font-family="Lexend, sans-serif" font-size="13" fill="#9C2B31">sections mixed</text>
-    <text x="430" y="192" text-anchor="middle" font-family="Lexend, sans-serif" font-size="13" fill="#9C2B31">books missing</text>
+  return `<svg class="floorplan" viewBox="0 0 520 220" role="img" aria-label="Floor plan: the Fiction Wing on the left (Return Cart restored, Near-Matches and Audit still tangled) and the Dewey Decimal Wing on the right (000 to 999 and decimal shelves tangled).">
+    <rect x="16" y="20" width="236" height="180" rx="6" fill="#d7ead9" stroke="#242019" stroke-width="3"/>
+    <rect x="268" y="20" width="236" height="180" rx="6" fill="#f1e4c8" stroke="#242019" stroke-width="3"/>
+    <path d="M40 58h188" stroke="#176447" stroke-width="5"/>
+    <path d="M40 90h188M40 122h188" stroke="#9C2B31" stroke-width="3" stroke-dasharray="6 6"/>
+    <path d="M292 58h188M292 90h188M292 122h188" stroke="#9C2B31" stroke-width="3" stroke-dasharray="6 6"/>
+    <text x="134" y="168" text-anchor="middle" font-family="Lexend, sans-serif" font-size="17" font-weight="700" fill="#16392F">Fiction Wing</text>
+    <text x="134" y="190" text-anchor="middle" font-family="Lexend, sans-serif" font-size="13" fill="#242019">Level 1 done · Near-Matches next</text>
+    <text x="386" y="168" text-anchor="middle" font-family="Lexend, sans-serif" font-size="17" font-weight="700" fill="#242019">Dewey Decimal Wing</text>
+    <text x="386" y="190" text-anchor="middle" font-family="Lexend, sans-serif" font-size="13" fill="#9C2B31">000–999 &amp; decimals tangled</text>
   </svg>`;
 }
 
@@ -559,7 +578,7 @@ function end2View(app) {
     <div class="panel"><h2 tabindex="-1">${esc(e.title)}</h2><p>${esc(e.body)}</p>
       <p style="font-size:1.2rem;font-family:var(--display);color:var(--forest)">${esc(e.patron)}</p>
       <p>${esc(e.after)}</p>
-      <p style="font-size:.92rem">Mission complete. Section choices: ${st.section.right} right, ${st.section.wrong} to fix. Shelf placements: ${st.order.right} right first time, ${st.order.wrong} moved.</p>
+      <p style="font-size:.92rem">Mission complete. Section choices: ${st.section.right} right, ${st.section.wrong} to fix. Shelf placements: ${st.order.right} right, ${st.order.wrong} to fix.</p>
       <div class="btn-row"><button class="btn btn-primary" data-act="lab" data-key="lab">Open the Duel Lab</button><button class="btn" data-act="title" data-key="to-title">Title screen</button></div>
     </div></section>`;
 }
@@ -646,9 +665,9 @@ function teacherModal(app) {
       <fieldset style="border:2px solid var(--forest);border-radius:8px"><legend>Identical call numbers</legend><div class="radio-row">
         <label><input type="radio" name="tb" value="none" data-input="tiebreak" ${app.data.teacher.tieBreak === 'none' ? 'checked' : ''}>Either order is fine (default)</label>
         <label><input type="radio" name="tb" value="title" data-input="tiebreak" ${app.data.teacher.tieBreak === 'title' ? 'checked' : ''}>Break ties by title (ignoring A, An, The)</label></div></fieldset>
-      <fieldset style="border:2px solid var(--forest);border-radius:8px;margin-top:8px"><legend>Shelf audit source</legend><div class="radio-row">
+      <fieldset style="border:2px solid var(--forest);border-radius:8px;margin-top:8px"><legend>Fiction Wing audit source</legend><div class="radio-row">
         <label><input type="radio" name="as" value="fiction" data-input="auditsrc" ${app.data.teacher.auditSource === 'fiction' ? 'checked' : ''}>Sample fiction (default)</label>
-        <label><input type="radio" name="as" value="dewey" data-input="auditsrc" ${app.data.teacher.auditSource === 'dewey' ? 'checked' : ''}>Advanced: Dewey 500s</label>
+        <label><input type="radio" name="as" value="dewey" data-input="auditsrc" ${app.data.teacher.auditSource === 'dewey' ? 'checked' : ''}>Extra Dewey 500s practice</label>
         <label><input type="radio" name="as" value="custom" data-input="auditsrc" ${app.data.teacher.auditSource === 'custom' ? 'checked' : ''} ${app.data.teacher.customRecords?.length >= 8 ? '' : 'disabled'}>Your imported catalog (8+ records)</label></div></fieldset>`;
   } else if (t === 'csv') {
     const c = app.ui.csv;
@@ -664,6 +683,7 @@ function teacherModal(app) {
   } else if (t === 'progress') {
     const st = app.data.stats;
     const ledger = app.data.ledger;
+    const mastered = Object.keys(ledger.sets).map((id) => SETS[id]?.title || id).join(', ');
     body = `<p>This session, on this device only. Nothing is sent anywhere.</p>
       <table class="data-table"><tr><th>Skill</th><th>Right</th><th>To fix</th></tr>
       <tr><td>Section choices (which section)</td><td>${st.section.right}</td><td>${st.section.wrong}</td></tr>
@@ -671,7 +691,7 @@ function teacherModal(app) {
       <tr><td>Catalog lookups</td><td>${st.lookups.right}</td><td>${st.lookups.wrong}</td></tr>
       <tr><td>Explanations</td><td>${st.explain.right}</td><td>${st.explain.wrong}</td></tr>
       <tr><td>Hints used</td><td colspan="2">${st.hints}</td></tr>
-      <tr><td>Sets mastered</td><td colspan="2">${Object.keys(ledger.sets).join(', ') || 'none yet'}</td></tr></table>
+      <tr><td>Sets mastered</td><td colspan="2">${esc(mastered || 'none yet')}</td></tr></table>
       <div class="btn-row" style="margin-top:10px"><button class="btn" data-act="export" data-key="export">${icon('download')}Export progress file</button>
       <label class="btn">${icon('upload')}Import progress file<input type="file" accept=".json,application/json" data-input="savefile" class="sr-only"></label>
       <button class="btn" data-act="reset" data-key="reset" style="border-color:var(--error);color:var(--error)">${icon('remove')}Erase progress</button></div>`;
