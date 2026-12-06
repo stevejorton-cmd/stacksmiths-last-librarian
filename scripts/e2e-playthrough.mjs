@@ -140,7 +140,7 @@ async function checkFits(page, name) {
   const placedAfterReload = await page.evaluate(() => globalThis.__stacksmiths.data.shelves.fiction.order.length);
   log(`reload mid-mission: step=${await step(page)}, shelf has ${placedAfterReload} books`);
   if (await step(page) !== 'fiction' || placedAfterReload !== 14) errors.push('resume after reload failed');
-  await shelveAll(page, 'fiction', ['f-tan', 'f-pac']);
+  await shelveAll(page, 'fiction', ['f-tan', 'f-pac', 'f-pek', 'f-pow', 'f-ree', 'f-she', 'f-tuc']);
   await checkFits(page, '1366x768 full shelf');
   await press(page, 'pick:f-riv');
   await checkFits(page, '1366x768 full shelf, holding a book');
@@ -155,12 +155,13 @@ async function checkFits(page, name) {
   await shot(page, '06-end1');
   await press(page, 'after-end1');
 
-  // Fiction Wing Level 2: Near-Matches
+  // Fiction Wing Level 2: Near-Matches (10 books)
   if (await step(page) !== 'fiction2') throw new Error(`expected fiction2, got ${await step(page)}`);
-  await shelveAll(page, 'fiction2', ['n-mcb', 'n-mab', 'f-smy', 'n-mad', 'n-sau']);
+  const f2Cart = await page.evaluate(() => [...globalThis.__stacksmiths.data.shelves.fiction2.cart]);
+  await shelveAll(page, 'fiction2', f2Cart);
   await press(page, 'check-shelf');
 
-  // Fiction Wing Level 3: No-Hint Fiction Audit (5 misplaced)
+  // Fiction Wing Level 3: No-Hint Fiction Audit (10 misplaced)
   if (await step(page) !== 'audit') throw new Error(`expected audit, got ${await step(page)}`);
   const hintBtn = await page.$('[data-key="hint"]');
   log(`audit shelf: hint button ${hintBtn ? 'PRESENT (should not be)' : 'absent'}`);
@@ -197,17 +198,19 @@ async function checkFits(page, name) {
   await shot(page, '08-sorted');
   await press(page, 'check-sort');
 
-  // Dewey Wing Level 1: Hundreds & Tens (5)
+  // Dewey Wing Level 1: Hundreds & Tens (10)
   if (await step(page) !== 'dewey1') throw new Error(`expected dewey1, got ${await step(page)}`);
-  await shelveAll(page, 'dewey1', ['dw1-551', 'dw1-133', 'dw1-973', 'dw1-310', 'dw1-741']);
+  const d1Cart = await page.evaluate(() => [...globalThis.__stacksmiths.data.shelves.dewey1.cart]);
+  await shelveAll(page, 'dewey1', d1Cart);
   await press(page, 'check-shelf');
 
-  // Dewey Wing Level 2: Decimal Traps (5)
+  // Dewey Wing Level 2: Decimal Traps (10)
   if (await step(page) !== 'dewey2') throw new Error(`expected dewey2, got ${await step(page)}`);
-  await shelveAll(page, 'dewey2', ['dw2-59934', 'dw2-5991', 'dw2-5999', 'dw2-5993', 'dw2-59975']);
+  const d2Cart = await page.evaluate(() => [...globalThis.__stacksmiths.data.shelves.dewey2.cart]);
+  await shelveAll(page, 'dewey2', d2Cart);
   await press(page, 'check-shelf');
 
-  // Dewey Wing Level 3: Dewey Audit (5 misplaced, no hints)
+  // Dewey Wing Level 3: Dewey Audit (10 misplaced, no hints)
   if (await step(page) !== 'dewey3') throw new Error(`expected dewey3, got ${await step(page)}`);
   if (await page.$('[data-key="hint"]')) errors.push('dewey3 audit shows a hint button');
   const d3Culprits = await page.evaluate(() => globalThis.__stacksmiths.data.flags.dewey3Culprits);

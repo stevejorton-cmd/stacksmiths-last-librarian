@@ -104,7 +104,8 @@ export class App {
       if (setId === 'audit' && (src === 'dewey' || (src === 'custom' && d.teacher.customRecords?.length >= 8))) {
         const ids = src === 'dewey' ? DEWEY_AUDIT_IDS : d.teacher.customRecords.map((r) => r.id);
         const sameSection = src === 'dewey' ? ids : this.largestSection(ids);
-        const a = makeAudit(sameSection, this.books, this.config, d.teacher.seed || 11, 5);
+        const count = Math.min(10, Math.floor((sameSection.length - 2) / 2));
+        const a = makeAudit(sameSection, this.books, this.config, d.teacher.seed || 11, count);
         order = a.order;
         culprits = a.culprits;
       }

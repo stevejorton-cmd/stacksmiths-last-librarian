@@ -153,12 +153,12 @@ test('mixed cart contains every section', () => {
   assert.deepEqual([...secs].sort(), ['biography', 'fiction', 'graphic', 'nonfiction']);
 });
 
-test('two-wing progression has 30 book placements: 15 Fiction + 15 Dewey', () => {
+test('two-wing progression has 30 book placements per wing: 30 Fiction + 30 Dewey', () => {
   const fictionCount = SETS.fiction.cart.length + SETS.fiction2.cart.length + SETS.audit.culprits.length;
   const deweyCount = SETS.dewey1.cart.length + SETS.dewey2.cart.length + SETS.dewey3.culprits.length;
-  assert.equal(fictionCount, 15);
-  assert.equal(deweyCount, 15);
-  assert.equal(fictionCount + deweyCount, 30);
+  assert.equal(fictionCount, 30);
+  assert.equal(deweyCount, 30);
+  assert.equal(fictionCount + deweyCount, 60);
 
   for (const id of ['fiction', 'fiction2', 'dewey1', 'dewey2']) {
     let s = createShelfState({ shelf: SETS[id].anchors, cart: SETS[id].cart });
