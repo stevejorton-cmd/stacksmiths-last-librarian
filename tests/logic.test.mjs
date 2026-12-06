@@ -167,7 +167,15 @@ test('generated audits are deterministic for a seed and use real misplacements',
   for (const c of a.culprits) assert.equal(isPlacementCorrect(s, c, BOOKS), false);
 });
 
-test('mixed cart contains every section', () => {
+test('mixed cart progresses 3 -> 5 -> 7 books and every book matches an available bin', () => {
+  const stages = SETS.mixed.sortStages;
+  assert.deepEqual(stages.map((s) => s.cart.length), [3, 5, 7]);
+  for (const st of stages) {
+    for (const id of st.cart) {
+      const sec = sectionOf(BOOKS[id].callNumber);
+      assert.ok(st.bins.includes(sec), `${id} (${sec}) must be in stage bins ${st.bins}`);
+    }
+  }
   const secs = new Set(SETS.mixed.sortCart.map((id) => sectionOf(BOOKS[id].callNumber)));
   assert.deepEqual([...secs].sort(), ['biography', 'fiction', 'graphic', 'nonfiction']);
 });

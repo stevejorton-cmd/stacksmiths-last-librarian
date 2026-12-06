@@ -34,8 +34,8 @@ Mission flow (30 book placements per wing, 60 total across both rounds):
 6. **Fiction Wing — Level 3 (Fiction Shelf Audit, no hints)**: find and fix
    10 misplaced books, explain one placement → choose Route or Index.
 7. **Dewey Wing — Entrance**: catalog lookup (two copies, only one on
-   shelf), then sort 8 books into Fiction / Graphic Novels / Biography /
-   Nonfiction.
+   shelf), then 3 progressive section-sorting rounds (**3 books → 5 books →
+   7 books**) introducing Fiction, Graphic Novels, Nonfiction, and Biography.
 8. **Dewey Wing — Level 1 (Hundreds & Tens)**: shelve 10 nonfiction books
    across 000–999.
 9. **Dewey Wing — Level 2 (Decimal Traps)**: shelve 10 books in the 599s

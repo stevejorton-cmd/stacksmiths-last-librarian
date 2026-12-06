@@ -25,7 +25,7 @@ function freshData() {
     step: 'title',
     ledger: createLedger(),
     shelves: {},
-    sort: { placed: {}, locked: false },
+    sort: { stage: 0, placed: {}, locked: false },
     workshop: WS.createWorkshop(null),
     kits: [],
     loadout: null,
@@ -453,6 +453,11 @@ export class App {
   }
 
   // ---------- mixed cart sorting ----------
+  sortStage() {
+    const stages = SETS.mixed.sortStages;
+    const idx = Math.min(stages.length - 1, Math.max(0, this.data.sort.stage || 0));
+    return { idx, total: stages.length, ...stages[idx] };
+  }
   on_pick_sort(ds) {
     if (this.data.sort.locked) return;
     this.ui.held = this.ui.held === ds.id ? null : ds.id;
@@ -481,7 +486,8 @@ export class App {
     this.ui.restoreKey = `pick-sort:${id}`;
   }
   on_check_sort() {
-    const cart = SETS.mixed.sortCart;
+    const st = this.sortStage();
+    const cart = st.cart;
     const unplaced = cart.filter((id) => !this.data.sort.placed[id]);
     if (unplaced.length) { this.ui.feedback = { kind: 'error', text: `${unplaced.length} book${unplaced.length > 1 ? 's are' : ' is'} still on the cart.` }; return; }
     const wrong = cart.find((id) => this.data.sort.placed[id] !== sectionOf(BOOKS[id].callNumber, this.config));
@@ -493,10 +499,20 @@ export class App {
       this.ui.highlight = [wrong];
       return;
     }
-    this.data.sort.locked = true;
+    this.ui.highlight = [];
+    this.ui.held = null;
     play('chime');
+    if (st.idx + 1 < st.total) {
+      this.data.sort.stage = st.idx + 1;
+      const next = this.sortStage();
+      this.ui.focusMain = true;
+      this.ui.feedback = { kind: 'success', text: `Round ${st.idx + 1} sorted! Next up: ${next.label}.` };
+      this.announce(this.ui.feedback.text);
+      return;
+    }
+    this.data.sort.locked = true;
     this.go('dewey1');
-    this.ui.feedback = { kind: 'success', text: 'Sorted! Now step into the Dewey Decimal Wing: Hundreds & Tens.' };
+    this.ui.feedback = { kind: 'success', text: 'All three mixed carts sorted! Now step into the Dewey Decimal Wing: Hundreds & Tens.' };
   }
 
   // ---------- rewards ----------

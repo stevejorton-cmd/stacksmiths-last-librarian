@@ -180,7 +180,7 @@ async function checkFits(page, name) {
   await press(page, 'quiz:letter');
   await press(page, 'choose-kit:route');
 
-  // Dewey Wing Entrance: Fern catalog lookup + Section Sort
+  // Dewey Wing Entrance: Fern catalog lookup + 3-stage Section Sort (3 -> 5 -> 7 books)
   if (await step(page) !== 'mixed:request') throw new Error(`expected mixed:request, got ${await step(page)}`);
   await press(page, 'req-catalog-fern');
   await page.fill('[data-input="query"]', 'Nasser');
@@ -189,14 +189,16 @@ async function checkFits(page, name) {
   await page.keyboard.press('Escape');
   await press(page, 'req:fern:copy1');
   if (await step(page) !== 'mixed:sort') throw new Error(`fern -> ${await step(page)}`);
-  const sortCart = await page.evaluate(async () => {
+  const sortStages = await page.evaluate(async () => {
     const { SETS, BOOKS } = await import('/src/data/books.js');
     const { sectionOf } = await import('/src/logic/callnumber.js');
-    return SETS.mixed.sortCart.map((id) => [id, sectionOf(BOOKS[id].callNumber)]);
+    return SETS.mixed.sortStages.map((st) => st.cart.map((id) => [id, sectionOf(BOOKS[id].callNumber)]));
   });
-  for (const [id, bin] of sortCart) { await press(page, `pick-sort:${id}`); await press(page, `bin:${bin}`); }
-  await shot(page, '08-sorted');
-  await press(page, 'check-sort');
+  for (let s = 0; s < sortStages.length; s++) {
+    for (const [id, bin] of sortStages[s]) { await press(page, `pick-sort:${id}`); await press(page, `bin:${bin}`); }
+    if (s === 0) await shot(page, '08-sorted');
+    await press(page, 'check-sort');
+  }
 
   // Dewey Wing Level 1: Hundreds & Tens (10)
   if (await step(page) !== 'dewey1') throw new Error(`expected dewey1, got ${await step(page)}`);

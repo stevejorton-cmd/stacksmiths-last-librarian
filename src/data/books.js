@@ -84,16 +84,23 @@ const FMS = 'Fiction M-S, Bay 1';
   book('f2-nor', 'The Thousand-Step Stair', 'Hana Norberg', ['FIC', 'NOR'], C.navy, 3, 'Count the steps wrong and you end up somewhere else.'),
 ].forEach((b) => add({ ...b, shelfRange: FMN }));
 
-// ---- Section sorting cart (bridges Fiction Wing and Dewey Wing) ----
+// ---- Section sorting cart (3 progressive rounds: 3, 5, 7 books) ----
 [
   book('m-mon', 'The Fox Who Kept Time', 'Aaron Monk', ['FIC', 'MON'], C.rust, 2, 'A fox steals the town clock and refuses to give it back.', { shelfRange: FMN }),
   book('m-mor', 'Clockwork Tide', 'Ines Moreno', ['FIC', 'MOR'], C.slate, 2, 'The tide machine is broken. The ocean has noticed.', { shelfRange: FMN }),
   book('m-nak', 'Echo Hollow', 'Ren Nakamura', ['FIC', 'NAK'], C.plum, 1, 'Shout into Echo Hollow and it answers with someone else\u2019s voice.', { shelfRange: FMN }),
+  book('m-rey2', 'Lanterns Over Low Tide', 'Tomas Reyes', ['FIC', 'REY'], C.navy, 2, 'A boatman lights a trail across the foggy bay.', { shelfRange: FPT }),
   book('m-oka', 'Skyline Sprinters', 'Mei Okada', ['GN', 'OKA'], C.teal, 1, 'A rooftop relay team races the city at sunrise. Graphic novel.', { shelfRange: 'Graphic Novels' }),
   book('m-fie', 'The Moonlit Brigade', 'Sam Fields', ['GN', 'FIE'], C.navy, 1, 'Five kids and one very brave lamp patrol the night. Graphic novel.', { shelfRange: 'Graphic Novels' }),
+  book('m-sol', 'Starlight Sketchbook', 'Lina Solis', ['GN', 'SOL'], C.berry, 2, 'Every comic she draws in the margins comes true. Graphic novel.', { shelfRange: 'Graphic Novels' }),
+  book('m-kim2', 'Paper Robot Club', 'Minji Kim', ['GN', 'KIM'], C.mustard, 1, 'Four builders enter a cardboard derby. Graphic novel.', { shelfRange: 'Graphic Novels' }),
   book('m-hal', 'Wren Halloway: Keeper of the Light', 'Pat Dunn', ['BIO', 'HAL'], C.mustard, 2, 'The life of a lighthouse keeper who never missed a night.', { shelfRange: 'Biography' }),
   book('m-och', 'Tide Machines: The Story of Ada Ochoa', 'Lou Brandt', ['BIO', 'OCH'], C.olive, 2, 'How a girl who loved puddles grew up to build tide machines.', { shelfRange: 'Biography' }),
+  book('m-pat', 'Asha Patel: Mapping the Stars', 'Owen Cho', ['BIO', 'PAT'], C.oxblood, 2, 'How a stargazer charted southern skies from her rooftop.', { shelfRange: 'Biography' }),
   book('m-ald', 'Small Mammals of the Night Meadow', 'Nora Aldane', ['599.34', 'ALD'], C.forest, 2, 'Who is out there after dark? A field guide with flashlight tips.', { shelfRange: 'Nonfiction 500s' }),
+  book('m-ben', 'Owls and Their Calls', 'Eli Bennett', ['598.2', 'BEN'], C.slate, 2, 'How to tell a barn owl from a barred owl after dusk.', { shelfRange: 'Nonfiction 500s' }),
+  book('m-cho', 'Folktales of the Harbor', 'Min Cho', ['398', 'CHO'], C.plum, 2, 'Stories told around harbor fires across five continents.', { shelfRange: 'Nonfiction 300s' }),
+  book('m-dia', 'Maps of the Night Sky', 'Mateo Diaz', ['520', 'DIA'], C.teal, 2, 'Spot constellations and planets without a telescope.', { shelfRange: 'Nonfiction 500s' }),
 ].forEach((b) => add({ ...b, availability: 'in_returns' }));
 
 // ---- Fiction Level 3: misplaced-book audit, Fiction K-L (10 culprits + 11 anchors; two LEE books) ----
@@ -248,7 +255,27 @@ export const SETS = {
     title: 'The Mixed Cart',
     skill: 'Section sorting',
     shelfName: 'Sections',
-    sortCart: ['m-oka', 'm-mon', 'm-hal', 'm-mor', 'm-ald', 'm-fie', 'm-nak', 'm-och'],
+    sortStages: [
+      {
+        label: 'Round 1 of 3 (3 books)',
+        coach: 'Start simple: just 3 books and 3 sections. Look only at the top line of each spine (FIC, GN, or a number), then tap its section.',
+        bins: ['fiction', 'graphic', 'nonfiction'],
+        cart: ['m-mon', 'm-oka', 'm-ald'],
+      },
+      {
+        label: 'Round 2 of 3 (5 books)',
+        coach: 'Now 5 books \u2014 and a new section: Biography (BIO). Remember, BIO files by the person the book is about.',
+        bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
+        cart: ['m-hal', 'm-mor', 'm-fie', 'm-och', 'm-ben'],
+      },
+      {
+        label: 'Round 3 of 3 (7 books)',
+        coach: 'Last mixed cart: 7 books across all four sections. Read the top line of each spine carefully.',
+        bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
+        cart: ['m-nak', 'm-sol', 'm-cho', 'm-pat', 'm-rey2', 'm-dia', 'm-kim2'],
+      },
+    ],
+    sortCart: ['m-mon', 'm-oka', 'm-ald', 'm-hal', 'm-mor', 'm-fie', 'm-och', 'm-ben', 'm-nak', 'm-sol', 'm-cho', 'm-pat', 'm-rey2', 'm-dia', 'm-kim2'],
     bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
   },
   dewey1: {

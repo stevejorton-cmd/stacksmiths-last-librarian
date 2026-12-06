@@ -51,8 +51,9 @@ function objectiveFor(app) {
   }
   if (s === 'mixed:request') return { text: '<strong>Dewey Wing \u00b7 Entrance.</strong> Help a student find a book with the catalog.', count: 'Lookup' };
   if (s === 'mixed:sort') {
-    const n = Object.keys(d.sort.placed).length;
-    return { text: '<strong>Dewey Wing \u00b7 The Mixed Cart.</strong> Sort every book into its section first.', count: `${n} of ${SETS.mixed.sortCart.length} sorted` };
+    const st = app.sortStage();
+    const n = st.cart.filter((id) => d.sort.placed[id]).length;
+    return { text: `<strong>The Mixed Cart \u00b7 ${esc(st.label)}.</strong> Sort each book into its section.`, count: `${n} of ${st.cart.length} sorted` };
   }
   if (s === 'audit' || s === 'dewey3') {
     const set = SETS[s];
@@ -270,23 +271,24 @@ function requestBlock(app, reqId, standalone) {
 function sortPane(app) {
   const held = app.ui.held;
   const placed = app.data.sort.placed;
-  const cart = SETS.mixed.sortCart.filter((id) => !placed[id]);
+  const st = app.sortStage();
+  const cart = st.cart.filter((id) => !placed[id]);
   const cfg = app.config;
   const binDesc = { fiction: 'FIC', graphic: 'GN', biography: 'BIO', nonfiction: '000\u2013999' };
-  const bins = SETS.mixed.bins.map((bin) => {
-    const inBin = SETS.mixed.sortCart.filter((id) => placed[id] === bin);
+  const bins = st.bins.map((bin) => {
+    const inBin = st.cart.filter((id) => placed[id] === bin);
     return `<div class="bin" role="group" aria-label="${esc(cfg.sectionNames[bin])}">
       <button class="bin-head ${held ? 'target' : ''}" data-act="bin" data-bin="${bin}" data-key="bin:${bin}" ${held && !app.data.sort.locked ? '' : 'disabled'}>${esc(cfg.sectionNames[bin])}<small>${binDesc[bin]}</small></button>
       <div class="bin-books">${inBin.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, extraClass: app.ui.highlight.includes(id) ? 'problem' : '', interactive: !app.data.sort.locked })).join('')}</div>
     </div>`;
   }).join('');
   return `<div class="pane-inner">
-    <h2 class="section-title" tabindex="-1">The Mixed Cart</h2>
-    <div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.mixed)}</div>
+    <h2 class="section-title" tabindex="-1">The Mixed Cart \u00b7 ${esc(st.label)}</h2>
+    <div class="vale-card"><b>Mrs. Vale:</b> ${esc(st.coach)}</div>
     <div class="cart-label">${icon('book')}Mixed cart <span style="font-weight:500">(${cart.length} left)</span></div>
     <div class="cart" role="group" aria-label="Mixed cart">${cart.length ? cart.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}` })).join('') : '<span class="cart-empty">Cart empty. Check the sort.</span>'}</div>
     ${lensHTML(app, held)}
-    <div class="bins">${bins}</div>
+    <div class="bins ${st.bins.length === 3 ? 'bins-3' : ''}">${bins}</div>
     ${feedbackHTML(app.ui.feedback)}
     <div class="actions"><span class="spacer"></span><button class="btn btn-primary" data-act="check-sort" data-key="check-sort" ${cart.length ? 'aria-disabled="true"' : ''}>${icon('check')}Check Sort</button></div>
   </div>`;
