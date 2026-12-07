@@ -643,7 +643,7 @@ export async function playFightEntranceFX({ root, fightNum, isAlive, onSfx = () 
 
     const startDx = ar.width * 0.52 - fx;
     const startDy = -fy - 36;
-    onSfx('page');
+    onSfx('whoosh');
     trackAnim(chaosActor.animate([
       { transform: `translate(calc(-50% + ${startDx.toFixed(0)}px), calc(-50% + ${startDy.toFixed(0)}px)) scale(.28) rotate(-22deg)`, opacity: 0, easing: 'ease-out' },
       { transform: `translate(calc(-50% + ${(startDx * 0.55 - 32).toFixed(0)}px), calc(-50% + ${(startDy * 0.4).toFixed(0)}px)) scale(.72) rotate(14deg)`, opacity: 1, offset: 0.45, easing: 'ease-in-out' },
@@ -888,7 +888,7 @@ export async function playFightEntranceFX({ root, fightNum, isAlive, onSfx = () 
   ], { duration: 1950, easing: 'linear', fill: 'forwards' }));
 
   // Pull orbiting storybooks and loose pages inward from all around the hall!
-  onSfx('page');
+  onSfx('whoosh');
   const origins = [
     [ar.width * 0.25, 22, 'book'],
     [ar.width * 0.88, 18, 'book2'],
@@ -1424,27 +1424,169 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     shakeStage(stage, 1.15);
     await wait(780);
   } else if (nextState.phase === 'won') {
-    onSfx('chime');
+    onSfx('fanfare');
     updateMeterDom(root, 0, prevState.maxHp, foeName);
-    spawnSpeedLines(layer, 560, 'rgba(255,228,130,.46)');
-    spawnShockwave(layer, fx, fy, '#ffe082', 124);
+    spawnSpeedLines(layer, 580, 'rgba(255,228,130,.46)');
+    spawnShockwave(layer, fx, fy, '#ffe082', 128);
     spawnStarburst(layer, fx, fy, '#ffe082', 112);
+
+    const dogearSvg = foeEl.querySelector('.foe-dogear');
+    const chaosSvg = foeEl.querySelector('.foe-chaos');
+    if (dogearSvg) {
+      // Dog-Ear unravels in reverse: all 6 painted parts tumble gently onto the rug!
+      const scale = fr.height / 350;
+      const parts = [
+        { sel: '.foe-head', sp: 'foe-dogear-head', w: 108, h: 94, ox: 0, oy: -76 * scale, dx: -44, rot: -150 },
+        { sel: '.foe-arm-r', sp: 'foe-dogear-arm-r', w: 92, h: 62, ox: 64 * scale, oy: -8 * scale, dx: 82, rot: 210 },
+        { sel: '.foe-arm-l', sp: 'foe-dogear-arm-l', w: 92, h: 62, ox: -64 * scale, oy: -12 * scale, dx: -84, rot: -210, flip: true },
+        { sel: '.foe-torso', sp: 'foe-dogear-torso', w: 110, h: 90, ox: 0, oy: 6 * scale, dx: 18, rot: 115 },
+        { sel: '.foe-leg-l', sp: 'foe-dogear-leg-l', w: 54, h: 90, ox: -28 * scale, oy: 78 * scale, dx: -52, rot: -125 },
+        { sel: '.foe-leg-r', sp: 'foe-dogear-leg-r', w: 60, h: 90, ox: 28 * scale, oy: 78 * scale, dx: 56, rot: 130 },
+      ];
+      parts.forEach((p, idx) => {
+        const bone = dogearSvg.querySelector(p.sel);
+        if (bone) bone.style.opacity = '0';
+        const sx = fx + p.ox;
+        const sy = fy + p.oy;
+        const drop = Math.max(24, floorY - sy - 8);
+        const el = document.createElement('div');
+        el.className = 'vfx-part-pop';
+        el.style.left = `${sx}px`;
+        el.style.top = `${sy}px`;
+        el.innerHTML = `<img src="${sprite(p.sp)}" width="${Math.round(p.w * Math.max(0.65, scale))}" height="${Math.round(p.h * Math.max(0.65, scale))}" alt="" draggable="false" style="${p.flip ? 'transform:scaleX(-1)' : ''}">`;
+        layer.appendChild(el);
+        el.animate([
+          { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 1, easing: 'ease-out' },
+          { transform: `translate(calc(-50% + ${(p.dx * 0.55).toFixed(0)}px), calc(-50% - 54px)) scale(1.06) rotate(${(p.rot * 0.55).toFixed(0)}deg)`, opacity: 1, offset: 0.42, easing: 'ease-in' },
+          { transform: `translate(calc(-50% + ${p.dx.toFixed(0)}px), calc(-50% + ${drop.toFixed(0)}px)) scale(.92) rotate(${p.rot.toFixed(0)}deg)`, opacity: 0.96, offset: 0.82, easing: 'ease-out' },
+          { transform: `translate(calc(-50% + ${(p.dx * 1.06).toFixed(0)}px), calc(-50% + ${(drop - 10).toFixed(0)}px)) scale(.88) rotate(${(p.rot + 14).toFixed(0)}deg)`, opacity: 0 },
+        ], { duration: 920, delay: idx * 45, easing: 'linear', fill: 'forwards' });
+        setTimeout(() => { if (isAlive()) spawnDustPuff(layer, sx + p.dx, floorY, p.dx > 0 ? 1 : -1, 2); }, 720 + idx * 45);
+        setTimeout(() => el.remove(), 980 + idx * 45);
+      });
+      const sh = dogearSvg.querySelector('.foe-shadow');
+      if (sh) sh.style.opacity = '0';
+    } else if (chaosSvg) {
+      // Chaos's swirling whirlwind unwinds as books & golden pages drift gently back up to the shelves!
+      onSfx('whoosh');
+      foeEl.animate([
+        { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1, easing: 'ease-out' },
+        { transform: 'translate(0, -18px) scale(1.18) rotate(-32deg)', opacity: 1, offset: 0.3, easing: 'ease-in' },
+        { transform: 'translate(0, -76px) scale(.18) rotate(320deg)', opacity: 0 },
+      ], { duration: 920, easing: 'linear', fill: 'forwards' });
+      const shelves = [
+        [ar.width * 0.2, -18, 'book'],
+        [ar.width * 0.44, -22, 'page'],
+        [ar.width * 0.62, -26, 'book2'],
+        [ar.width * 0.86, -16, 'page'],
+        [ar.width * 0.32, -12, 'page'],
+        [ar.width * 0.76, -24, 'book'],
+      ];
+      shelves.forEach(([tx, ty, kind], idx) => {
+        spawnProjectile(layer, fx, fy, tx, ty, { kind, dur: 760, delay: idx * 55, arc: -48 });
+      });
+    }
+
     spawnParticles(layer, fx, fy, { count: 20, kind: 'page', spread: 168, dur: 980 });
-    spawnParticles(layer, fx, fy, { count: 14, kind: 'spark', color: '#ffe082', spread: 138, dur: 920 });
-    spawnCallout(layer, (bx + fx) / 2, by - 48, 'VICTORY!', 'special');
+    spawnParticles(layer, fx, fy, { count: 16, kind: 'spark', color: '#ffe082', spread: 142, dur: 940 });
+    spawnCallout(layer, (bx + fx) / 2, by - 48, 'LIBRARY SAFE!', 'special');
     botEl.animate([
       { transform: 'translateY(0)' },
       { transform: 'translateY(-38px) rotate(-7deg)', offset: 0.34 },
       { transform: 'translateY(0)', offset: 0.58 },
       { transform: 'translateY(-24px) rotate(7deg)', offset: 0.8 },
       { transform: 'translateY(0)' },
-    ], { duration: 960, easing: 'ease-out' });
+    ], { duration: 980, easing: 'ease-out' });
     animateBotArms(botEl, [
       { transform: 'rotate(0deg)' }, { transform: 'rotate(-136deg)', offset: 0.4 }, { transform: 'rotate(-114deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
     ], [
       { transform: 'rotate(0deg)' }, { transform: 'rotate(136deg)', offset: 0.4 }, { transform: 'rotate(114deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
-    ], 960);
-    await wait(840);
+    ], 980);
+    await wait(960);
+  }
+}
+
+/**
+ * Live ambient animations for pivotal story beats (skipped automatically under Reduce Motion):
+ * - beat:reveal: 3 painted golden books levitate & converge over the alcove star sigil
+ * - beat:warning: shelves rattle subtly + Chaos's fierce eyes glint in the alcove shadows with loose pages
+ * - beat:wake: warm golden aura & rising sparkles bloom from the guardian's lamp eyes & core
+ * - end (Sunrise): warm golden morning sunbeams shimmer across the library
+ */
+export function playBeatFX({ root, step, onSfx = () => {} }) {
+  if (!root || !step) return;
+  if (step === 'beat:reveal') {
+    const bench = root.querySelector('.bench');
+    if (!bench) return;
+    onSfx('reveal');
+    const r = bench.getBoundingClientRect();
+    const cx = r.width / 2;
+    const cy = r.height * 0.62;
+    const ring = document.createElement('div');
+    ring.className = 'beat-vfx-ring';
+    ring.style.left = `${cx}px`;
+    ring.style.top = `${r.height * 0.82}px`;
+    bench.appendChild(ring);
+    ring.animate([
+      { transform: 'translate(-50%, -50%) scale(.2)', opacity: 0 },
+      { transform: 'translate(-50%, -50%) scale(1.12)', opacity: 0.92, offset: 0.4 },
+      { transform: 'translate(-50%, -50%) scale(1.45)', opacity: 0 },
+    ], { duration: 1350, easing: 'ease-out', fill: 'forwards' });
+    setTimeout(() => ring.remove(), 1400);
+
+    [[-72, -32, 'spine-0'], [0, -76, 'spine-1'], [72, -32, 'spine-2']].forEach(([ox, oy, sp], i) => {
+      const b = document.createElement('div');
+      b.className = 'beat-vfx-book';
+      b.style.left = `${cx + ox}px`;
+      b.style.top = `${cy + oy}px`;
+      b.innerHTML = `<img src="${sprite(sp)}" width="30" height="54" alt="" draggable="false">`;
+      bench.appendChild(b);
+      b.animate([
+        { transform: 'translate(-50%, 34px) scale(.5) rotate(-18deg)', opacity: 0 },
+        { transform: 'translate(-50%, -18px) scale(1.12) rotate(6deg)', opacity: 1, offset: 0.45 },
+        { transform: `translate(calc(-50% + ${(-ox * 0.65).toFixed(0)}px), calc(-50% + ${(48 - oy).toFixed(0)}px)) scale(.45) rotate(22deg)`, opacity: 0 },
+      ], { duration: 1200, delay: i * 110, easing: 'cubic-bezier(.22,.8,.36,1)', fill: 'forwards' });
+      setTimeout(() => b.remove(), 1260 + i * 110);
+    });
+    celebrateBench(root);
+  } else if (step === 'beat:warning') {
+    const bench = root.querySelector('.bench');
+    const bookcase = root.querySelector('.bookcase');
+    if (bookcase) {
+      bookcase.animate([
+        { transform: 'translateX(0)' },
+        { transform: 'translateX(-4px)' },
+        { transform: 'translateX(4px)' },
+        { transform: 'translateX(-2px)' },
+        { transform: 'translateX(0)' },
+      ], { duration: 420, iterations: 2, easing: 'ease-in-out' });
+    }
+    if (bench) {
+      const eyes = document.createElement('div');
+      eyes.className = 'beat-chaos-glint';
+      eyes.innerHTML = `<img src="${sprite('foe-chaos-eyes')}" width="118" height="84" alt="" draggable="false">`;
+      bench.appendChild(eyes);
+      eyes.animate([
+        { transform: 'translate(-50%, -14px) scale(.55)', opacity: 0 },
+        { transform: 'translate(-50%, 0) scale(1.08)', opacity: 0.92, offset: 0.3 },
+        { transform: 'translate(-50%, 4px) scale(1)', opacity: 0.85, offset: 0.72 },
+        { transform: 'translate(-50%, -10px) scale(.85)', opacity: 0 },
+      ], { duration: 1850, easing: 'ease-in-out', fill: 'forwards' });
+      setTimeout(() => eyes.remove(), 1900);
+    }
+  } else if (step === 'beat:wake') {
+    onSfx('harp');
+    celebrateBench(root);
+  } else if (step === 'end') {
+    onSfx('sunrise');
+    const scene = root.querySelector('.scene-end');
+    if (scene) {
+      const rays = document.createElement('div');
+      rays.className = 'sunrise-beams';
+      rays.setAttribute('aria-hidden', 'true');
+      rays.innerHTML = '<span></span><span></span><span></span>';
+      scene.appendChild(rays);
+    }
   }
 }
 

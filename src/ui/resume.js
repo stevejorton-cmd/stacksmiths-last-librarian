@@ -5,6 +5,7 @@ export function resumable(step) {
   if (!step) return 'title';
   const m = /^fight:(\d)$/.exec(step);
   if (m) return `ready:${m[1]}`;
+  if (step === 'audit') return 'end';
   if (step === 'lab' || step === 'print') return 'title';
   return step;
 }

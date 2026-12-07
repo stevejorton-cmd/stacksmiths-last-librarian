@@ -25,6 +25,7 @@ export const NIGHT = {
   'fight:2': { time: '5:30 AM', tint: 'dawn' },
   end: { time: '6:45 AM', tint: 'sunrise' },
   card: { time: '6:50 AM', tint: 'sunrise' },
+  audit: { time: '7:05 AM', tint: 'sunrise' },
 };
 
 export const INTRO = [

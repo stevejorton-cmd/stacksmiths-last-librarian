@@ -278,8 +278,19 @@ test('export/import checks the file type and schema', () => {
 test('resume maps live fights and tools to safe restart points', () => {
   assert.equal(resumable('fight:1'), 'ready:1');
   assert.equal(resumable('fight:2'), 'ready:2');
+  assert.equal(resumable('audit'), 'end');
   assert.equal(resumable('lab'), 'title');
   assert.equal(resumable('print'), 'title');
   assert.equal(resumable('round:r3'), 'round:r3');
   assert.equal(resumable(undefined), 'title');
+});
+
+test('deciding-mark helper highlights exact deciding letter and Dewey decimal digit', async () => {
+  const { highlightCallNumberHTML, compareStripHTML } = await import('../src/ui/html.js');
+  const riv = highlightCallNumberHTML(BOOKS['f-riv'], BOOKS['f-rey']);
+  assert.ok(riv.includes('R<mark class="decide-char">I</mark>V'), `expected highlighted I in RIV, got ${riv}`);
+  const dec = highlightCallNumberHTML(BOOKS['dw2-59934'], BOOKS['dw2-59932']);
+  assert.ok(dec.includes('599.3<mark class="decide-char">4</mark>'), `expected highlighted 4 in 599.34, got ${dec}`);
+  const strip = compareStripHTML(BOOKS['f-rey'], BOOKS['f-riv'], BOOKS['f-rob']);
+  assert.ok(strip.includes('Deciding mark:') && strip.includes('cmp-held'), 'renders neutral deciding-mark strip');
 });

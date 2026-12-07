@@ -264,14 +264,14 @@ function chaosActs(s, defending, events) {
     f.silkUsed = true;
     restore(s, lost);
     f.silkPlus = true;
-    events.push({ t: 'restore', parts: lost, text: 'Spider Silk snaps the lost parts back on. Next attack deals 2 extra.' });
+    events.push({ t: 'restore', parts: lost, text: 'Spider Silk snaps the lost parts back on. Next strike deals 2 extra.' });
   }
   if (mend && s.missing.length) {
     const back = s.missing.slice(-2);
     restore(s, back);
     events.push({ t: 'restore', parts: back, text: `Glue Mend sticks ${back.length} part${back.length > 1 ? 's' : ''} back on.` });
   }
-  if (stagger) { f.stagger = true; events.push({ t: 'stagger', text: 'Staggered: your next attack deals 1 less.' }); }
+  if (stagger) { f.stagger = true; events.push({ t: 'stagger', text: 'Staggered: your next strike deals 1 less.' }); }
   if (heal && s.hp < s.maxHp) { s.hp += 1; events.push({ t: 'heal', text: 'Chaos pulls 1 loose page back in.' }); }
   advance();
 }

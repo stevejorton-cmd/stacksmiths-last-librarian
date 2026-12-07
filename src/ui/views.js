@@ -15,6 +15,7 @@ import { icon } from './icons.js';
 import { renderBot, framePreview, coreGlyph, moveGlyph, shortLabel } from './botsvg.js';
 import { renderFoe } from './foesvg.js';
 import { BEAT_BACKDROP } from './app.js';
+import { canSpeak } from './speech.js';
 
 const ART = (globalThis.__STACKSMITHS_ART__ || {});
 export const art = (name) => ART[name] || `assets/art/${name}.webp`;
@@ -39,6 +40,7 @@ export function renderApp(app) {
   else if (step.startsWith('fight:') || step === 'lab') main = fightView(app);
   else if (step === 'end') main = endView(app);
   else if (step === 'card') main = cardView(app);
+  else if (step === 'audit') main = auditView(app);
   else if (step === 'print') main = printView(app);
   else main = titleView(app);
   const night = NIGHT[step]?.tint || 'night';
@@ -75,6 +77,11 @@ function objectiveFor(app) {
     if (f?.state.phase === 'repair') return { text: '<strong>Repairs!</strong> Shelve the scattered books to snap parts back on.', count: null };
     return { text: '<strong>Defend the library.</strong> Read the forecast, then pick a move.', count: null };
   }
+  if (s === 'audit') {
+    const a = app.ui.audit;
+    const label = a?.kind === 'dewey' ? 'Dewey 500s' : 'Fiction K\u2013L';
+    return { text: '<strong>Bonus Shelf Audit.</strong> Spot the 3 misplaced books and slide them into order.', count: a?.done ? 'Shelf in order!' : label };
+  }
   if (s.startsWith('beat:') || s.startsWith('intro:')) return { text: '<strong>One Night in the Library.</strong>', count: null };
   return { text: '', count: null };
 }
@@ -82,6 +89,7 @@ function objectiveFor(app) {
 function topbar(app) {
   const o = objectiveFor(app);
   const snd = app.data.settings.sound;
+  const spk = Boolean(app.ui.speaking);
   const s = app.data.step;
   const showCat = s.startsWith('round:') || s === 'lookup' || (app.ui.fight?.state.phase === 'repair');
   const time = NIGHT[s]?.time;
@@ -91,8 +99,9 @@ function topbar(app) {
     ${o.count ? `<span class="count-pill">${esc(o.count)}</span>` : ''}
     ${time ? `<span class="clock" aria-label="Time: ${esc(time)}">${clockIcon()}${esc(time)}</span>` : ''}
     ${showCat ? `<button class="btn btn-ghost" data-act="modal" data-modal="catalog" data-key="open-catalog">${icon('search')}<span>Catalog</span></button>` : ''}
-    <button class="btn btn-ghost" data-act="toggle-sound" data-key="toggle-sound" aria-pressed="${snd}" aria-label="Sound ${snd ? 'on' : 'off'}">${icon(snd ? 'soundOn' : 'soundOff')}</button>
-    <button class="btn btn-ghost" data-act="modal" data-modal="settings" data-key="open-settings" aria-label="Settings">${icon('gear')}</button>
+    ${canSpeak() ? `<button class="btn btn-ghost" data-act="speak" data-key="speak" aria-pressed="${spk}" aria-label="${spk ? 'Stop reading aloud' : 'Read aloud'}" title="${spk ? 'Stop reading' : 'Read aloud'}">${icon(spk ? 'stop' : 'listen')}</button>` : ''}
+    <button class="btn btn-ghost" data-act="toggle-sound" data-key="toggle-sound" aria-pressed="${snd}" aria-label="Sound ${snd ? 'on' : 'off'}" title="Sound ${snd ? 'on' : 'off'}">${icon(snd ? 'soundOn' : 'soundOff')}</button>
+    <button class="btn btn-ghost" data-act="modal" data-modal="settings" data-key="open-settings" aria-label="Settings" title="Settings">${icon('gear')}</button>
   </header>`;
 }
 
@@ -103,6 +112,7 @@ function clockIcon() {
 // ============================================================ title & intro
 function titleView(app) {
   const started = app.data.flags.started;
+  const cleared = Boolean(app.data.fights?.[2]?.won);
   return `<section class="scene scene-title" style="background-image:url('${art('library-room')}')">
     <div class="title-screen">
       <div>
@@ -113,6 +123,7 @@ function titleView(app) {
           <p class="small">About 30 minutes. No login. Progress saves on this device only.</p>
           <div class="btn-row">
             ${started ? `<button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue</button><button class="btn" data-act="start-over" data-key="start-over">${icon('rotate')}Start over</button>` : `<button class="btn btn-primary" data-act="start" data-key="start">${icon('play')}Begin</button>`}
+            ${cleared ? `<button class="btn btn-brass" data-act="start-audit" data-key="title-audit">${icon('sparkle')}Bonus: Shelf Audit</button>` : ''}
             <button class="btn" data-act="modal" data-modal="teacher" data-key="open-teacher">${icon('key')}Teacher tools</button>
             <button class="btn" data-act="modal" data-modal="settings" data-key="open-settings-title">${icon('gear')}Settings</button>
           </div>
@@ -217,26 +228,27 @@ function benchPane(app) {
 
 function buildChips(app) {
   const b = app.data.build;
-  const pre = beforeChaos(app);
   const chips = [];
   if (b.frame) chips.push(`<li><b>Form:</b> ${esc(FRAME_BY_ID[b.frame].name)} <span>(${esc(FRAME_BY_ID[b.frame].trait)})</span></li>`);
   if (b.core) chips.push(`<li><b>Core:</b> ${esc(CORE_BY_ID[b.core].name)} <span>(${esc(CORE_BY_ID[b.core].special)})</span></li>`);
-  for (const id of b.attacks) chips.push(`<li><b>${pre ? 'Strike' : 'Attack'}:</b> ${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</li>`);
+  for (const id of b.attacks) chips.push(`<li><b>Strike:</b> ${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</li>`);
   for (const id of b.defenses) chips.push(`<li><b>Defense:</b> ${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</li>`);
   if (!chips.length) return '';
   const style = b.attacks[0] && b.defenses[0] ? `<p class="style-name">Guard style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : '';
   return `<div class="build-box">${style}<ul class="build-chips">${chips.join('')}</ul></div>`;
 }
 
-function lensHTML(app, id, { isSort = false } = {}) {
+function lensHTML(app, id, { isSort = false, isAudit = false } = {}) {
   if (!id) return '';
   const b = app.books[id];
   const help = isSort
     ? 'Holding this book. Click a section bin below (or drag it there). Esc puts it down.'
-    : 'Holding this book. Choose a gap on the shelf, or send it back to the cart. Esc puts it down.';
+    : isAudit
+      ? 'Holding this book. Hover or tab across shelf gaps to compare the deciding mark. Esc puts it down.'
+      : 'Holding this book. Choose a gap on the shelf, or send it back to the cart. Esc puts it down.';
   return `<div class="lens ${app.data.settings.magnifier ? 'big' : ''}" aria-hidden="true">
     <div class="lens-label">${labelHTML(b.callNumber)}</div>
-    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div class="small">${help}</div></div>
+    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div>${isSort ? '' : '<div class="lens-compare-slot"></div>'}<div class="small">${help}</div></div>
   </div>`;
 }
 
@@ -379,8 +391,8 @@ const CHOICE_TEXT = {
   core: ['Choose a core', 'The core is its glowing heart. Fixing scattered shelves charges its Power Move.'],
   attack: ['Choose a strike move', 'The folio teaches a strike move to clear trouble from the stacks. Each one has its own best moment.'],
   defense: ['Choose a defense', 'The folio warns of three shelf hazards: Scatter, Shove, and Tangle. Each defense stops different ones.'],
-  learn: ['Learn a new move', 'Pick a second attack or a second defense. More moves means more ways to answer Chaos.'],
-  upgrade: ['Final form: power up one move', 'An upgraded attack deals 1 extra. An upgraded defense also hits back for 1 when it blocks.'],
+  learn: ['Learn a new move', 'Pick a second strike or a second defense. More moves means more ways to answer Chaos.'],
+  upgrade: ['Final form: power up one move', 'An upgraded strike deals 1 extra. An upgraded defense also hits back for 1 when it blocks.'],
 };
 
 function choiceOverlay(app) {
@@ -408,7 +420,7 @@ function choiceOverlay(app) {
       visual = moveGlyph(o.type, 60);
       const up = pc.kind === 'upgrade';
       name = up ? `${m.name} \u2192 ${m.up}` : m.name;
-      line = o.type === 'attack' ? (pre ? 'Strike move' : 'Attack') : 'Defense';
+      line = o.type === 'attack' ? 'Strike move' : 'Defense';
       does = pre && m.planDoes ? m.planDoes : m.does;
     }
     return `<button class="choice-card ${o.type}" data-act="choose" data-type="${o.type}" data-id="${o.id}" data-key="choose:${o.type}:${o.id}">
@@ -432,6 +444,7 @@ function nameOverlay(app) {
   const names = app.nameChoices();
   const sel = app.ui.nameSel && names.includes(app.ui.nameSel) ? app.ui.nameSel : null;
   const trim = app.data.build.trim;
+  const baseTrims = TRIMS.filter((t) => !t.bonus);
   return `<div class="overlay" role="dialog" aria-modal="false" aria-labelledby="ov-title">
     <div class="overlay-card">
       <h2 id="ov-title" tabindex="-1" data-autofocus>Name your Stacksmith</h2>
@@ -441,7 +454,7 @@ function nameOverlay(app) {
         <button class="btn btn-small" data-act="reroll-name" data-key="reroll-name">${icon('rotate')}Show 3 more names</button></div>
       </fieldset>
       <fieldset class="name-set"><legend>Trim color</legend>
-        <div class="trim-row">${TRIMS.map((t) => `<button class="trim-swatch" style="--t:${t.color}" data-act="pick-trim" data-trim="${t.id}" data-key="trim:${t.id}" aria-pressed="${trim === t.id}" aria-label="${esc(t.name)} trim"><span aria-hidden="true"></span>${esc(t.name)}</button>`).join('')}</div>
+        <div class="trim-row">${baseTrims.map((t) => `<button class="trim-swatch" style="--t:${t.color}" data-act="pick-trim" data-trim="${t.id}" data-key="trim:${t.id}" aria-pressed="${trim === t.id}" aria-label="${esc(t.name)} trim"><span aria-hidden="true"></span>${esc(t.name)}</button>`).join('')}</div>
       </fieldset>
       <div class="btn-row"><button class="btn btn-brass" data-act="confirm-name" data-key="confirm-name">${icon('check')}${sel ? `Wake up ${esc(sel)}` : `Wake it up as ${esc(names[0])}`}</button></div>
     </div>
@@ -500,7 +513,7 @@ function readyView(app, n) {
         <p class="small">Want to try something different? Switch between the options you were offered. No choice is stronger than another; each one defends the library differently.</p>
         ${row('frame', 'Form', o.frame, b.frame, (id) => FRAME_BY_ID[id].name)}
         ${row('core', 'Core', o.core, b.core, (id) => CORE_BY_ID[id].name)}
-        ${row('attack', 'First attack', o.attack, b.attacks[0], (id) => ATTACK_BY_ID[id].name)}
+        ${row('attack', 'First strike', o.attack, b.attacks[0], (id) => ATTACK_BY_ID[id].name)}
         ${row('defense', 'First defense', o.defense, b.defenses[0], (id) => DEFENSE_BY_ID[id].name)}
         <div class="move-list"><h3>Your moves</h3><ul>
           ${moves.map(({ t, m, up }) => `<li>${moveGlyph(t, 28)}<span><b>${esc(up ? m.up : m.name)}</b>${up ? ' (powered up)' : ''}: ${esc(m.does)}</span></li>`).join('')}
@@ -556,6 +569,9 @@ function fightView(app) {
   const replayBtn = s.phase === 'choose' && !busy
     ? `<button class="btn-replay" data-act="replay-intro" data-key="replay-intro" title="Replay entrance animation">${icon('rotate')}<span>Replay intro</span></button>`
     : '';
+  const telegraph = s.phase === 'choose'
+    ? `<div class="foe-telegraph tele-${s.next}" aria-hidden="true">${icon('warn')}<span>Next: ${esc(CHAOS_KINDS[s.next].name)}</span></div>`
+    : '';
   return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''} ${busy ? 'is-animating' : ''}">
     <div class="stage">
       <div class="arena-motes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
@@ -572,6 +588,7 @@ function fightView(app) {
           <p class="stage-name">${esc(build.name || 'Your Stacksmith')}${s.missing.length ? ` \u00b7 ${s.missing.length} part${s.missing.length === 1 ? '' : 's'} on the floor` : ''}</p>
         </div>
         <div class="foe-stage">
+          ${telegraph}
           <div class="fighter-wrap foe-wrap">${foe}</div>
           <div class="foe-hud">
             <div class="meter" role="meter" aria-label="${esc(ft.name)} strength" aria-valuemin="0" aria-valuemax="${s.maxHp}" aria-valuenow="${s.hp}"><span style="width:${pct}%"></span></div>
@@ -628,7 +645,7 @@ function labControls(app) {
   return `<div class="lab-grid">
     ${sel('frame', 'Frame', FRAMES.map((x) => [x.id, x.name]), L.frame)}
     ${sel('core', 'Core', CORES.map((x) => [x.id, x.name]), L.core)}
-    ${sel('attack', 'Attack', ATTACKS.map((x) => [x.id, x.name]), L.attack)}
+    ${sel('attack', 'Strike', ATTACKS.map((x) => [x.id, x.name]), L.attack)}
     ${sel('defense', 'Defense', DEFENSES.map((x) => [x.id, x.name]), L.defense)}
     ${sel('fight', 'Stand', [['1', 'Defend 1: Dog-Ear'], ['2', 'Defend 2: Chaos']], String(L.fight))}
   </div>
@@ -636,11 +653,12 @@ function labControls(app) {
   <span class="small">${FRAMES.length} frames \u00d7 ${CORES.length} cores = ${FRAMES.length * CORES.length} types; ${ATTACKS.length * DEFENSES.length} guard styles; ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} builds, all tested to win.</span></div>`;
 }
 
-// ============================================================ ending & card
+// ============================================================ ending, card & bonus audit
 function endView(app) {
   const b = app.data.build;
   const st = app.data.stats;
   const books = Object.keys(b.bookSlot).length;
+  const auditNote = st.audits ? ` Bonus shelf audits cleared: ${st.audits}.` : '';
   return `<section class="scene scene-end" style="background-image:url('${art('sunrise-vale')}')">
     <div class="panel end-panel">
       <h2 tabindex="-1">${esc(ENDING.title)}</h2>
@@ -648,8 +666,12 @@ function endView(app) {
       <p class="quote">${esc(ENDING.quote)}</p>
       <p>${esc(ENDING.after)}</p>
       <p class="quote">${esc(ENDING.quote2)}</p>
-      <p class="small">${esc(b.name || 'Your Stacksmith')}, ${aOrAn(typeName(b.frame, b.core))} ${esc(typeName(b.frame, b.core))}, was built from ${books} books you shelved tonight. Section choices: ${st.section.right} right. Shelf placements: ${st.order.right} right, ${st.order.wrong} fixed along the way. Repair books: ${st.repairs}.</p>
-      <div class="btn-row"><button class="btn btn-brass" data-act="card" data-key="make-card">${icon('card')}Make my Bot Card</button><button class="btn" data-act="title" data-key="to-title">Title screen</button></div>
+      <p class="small">${esc(b.name || 'Your Stacksmith')}, ${aOrAn(typeName(b.frame, b.core))} ${esc(typeName(b.frame, b.core))}, was built from ${books} books you shelved tonight. Section choices: ${st.section.right} right. Shelf placements: ${st.order.right} right, ${st.order.wrong} fixed along the way. Repair books: ${st.repairs}.${auditNote}</p>
+      <div class="btn-row">
+        <button class="btn btn-brass" data-act="card" data-key="make-card">${icon('card')}Make my Bot Card</button>
+        <button class="btn btn-primary" data-act="start-audit" data-key="end-audit">${icon('sparkle')}Bonus: Shelf Audit</button>
+        <button class="btn" data-act="title" data-key="to-title">Title screen</button>
+      </div>
     </div>
   </section>`;
 }
@@ -663,8 +685,21 @@ function cardView(app) {
     ...b.attacks.map((id) => `<li>${moveGlyph('attack', 22)}<b>${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</b>${b.upgrade === id ? ' <span class="card-up">FINAL FORM</span>' : ''}</li>`),
     ...b.defenses.map((id) => `<li>${moveGlyph('defense', 22)}<b>${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</b>${b.upgrade === id ? ' <span class="card-up">FINAL FORM</span>' : ''}</li>`),
   ].join('');
+  const audits = app.data.stats.audits || 0;
+  const trimBar = audits >= 1
+    ? `<div class="no-print trim-bonus-row" role="group" aria-label="Trim colors">
+        <span class="trim-bonus-label">${icon('sparkle')}Unlocked trims:</span>
+        ${TRIMS.filter((t) => app.bonusTrimUnlocked(t.id)).map((t) => `<button class="trim-swatch ${t.bonus ? 'is-bonus' : ''}" style="--t:${t.color}" data-act="pick-card-trim" data-trim="${t.id}" data-key="card-trim:${t.id}" aria-pressed="${b.trim === t.id}" aria-label="${esc(t.name)} trim"><span aria-hidden="true"></span>${esc(t.name)}</button>`).join('')}
+      </div>`
+    : '';
   return `<div class="card-page">
-    <div class="no-print btn-row card-tools"><button class="btn btn-primary" onclick="window.print()">${icon('print')}Print my Bot Card</button><button class="btn" data-act="back-end" data-key="card-back" data-autofocus>Back</button></div>
+    <div class="no-print btn-row card-tools">
+      <button class="btn btn-brass" data-act="download-card" data-key="card-download">${icon('download')}Save card as PNG</button>
+      <button class="btn btn-primary" onclick="window.print()">${icon('print')}Print my Bot Card</button>
+      <button class="btn" data-act="back-end" data-key="card-back" data-autofocus>Back</button>
+    </div>
+    ${trimBar}
+    ${app.ui.feedback ? `<div class="no-print card-feedback">${feedbackHTML(app.ui.feedback)}</div>` : ''}
     <article class="bot-card" aria-labelledby="card-name" style="--trim:${TRIM_BY_ID[b.trim]?.color || '#E4B64F'}">
       <header>
         <p class="card-kicker">Stacksmith Collectible Bot Card</p>
@@ -683,6 +718,84 @@ function cardView(app) {
       </div>
       <footer><p><b>Built from ${ids.length} books shelved in one night:</b></p><p class="card-books">${ids.map((id) => `<span style="--c:${app.books[id]?.color}">${esc(shortLabel(app.books[id]))}</span>`).join('')}</p></footer>
     </article>
+  </div>`;
+}
+
+function auditView(app) {
+  const a = app.ui.audit;
+  if (!a) return endView(app);
+  const shelf = a.state;
+  const held = a.done ? null : app.ui.held;
+  const books = app.books;
+  const isDewey = a.kind === 'dewey';
+  const base = held ? orderWithout(shelf, held) : shelf.order;
+  const parts = [];
+  base.forEach((id, i) => {
+    if (held) parts.push(gapHTML(app, '__audit__', base, i));
+    const b = books[id];
+    const cls = [
+      app.ui.highlight.includes(id) ? 'neighbor-hint' : '',
+      app.ui.problem === id ? 'problem' : '',
+      app.ui.justPlaced === id ? 'just-placed' : '',
+    ].filter(Boolean).join(' ');
+    parts.push(spineHTML(b, {
+      act: 'pick',
+      pressed: held === id,
+      interactive: !a.done,
+      extraClass: cls,
+      mark: a.done ? 'ok' : null,
+      key: `pick:${id}`,
+      label: bookAria(b),
+    }));
+  });
+  if (held) parts.push(gapHTML(app, '__audit__', base, base.length));
+
+  const audits = app.data.stats.audits || 0;
+  const bonusTrims = TRIMS.filter((t) => t.bonus);
+  const unlockChips = bonusTrims.map((t, i) => {
+    const need = i + 1;
+    const unlocked = app.bonusTrimUnlocked(t.id);
+    if (unlocked) {
+      return `<button class="trim-swatch is-bonus" style="--t:${t.color}" data-act="pick-card-trim" data-trim="${t.id}" data-key="audit-trim:${t.id}" aria-pressed="${app.data.build.trim === t.id}" aria-label="Equip ${esc(t.name)} trim"><span aria-hidden="true"></span>${esc(t.name)}</button>`;
+    }
+    return `<span class="trim-locked" style="--t:${t.color}"><span aria-hidden="true"></span>${esc(t.name)} (${need} audit${need === 1 ? '' : 's'})</span>`;
+  }).join('');
+
+  const shelfName = isDewey ? 'Nonfiction 500s' : 'Fiction K\u2013L';
+  const orderHint = isDewey ? 'Left to right, lowest to highest' : 'Left to right, A to Z';
+  return `<div class="split">
+    <section class="pane pane-library on-paper" aria-label="Bonus Shelf Audit">
+      <div class="pane-inner">
+        <div class="audit-head">
+          <h2 class="section-title" tabindex="-1">Bonus: Morning Shelf Audit</h2>
+          <span class="audit-count">${icon('sparkle')}Audits cleared: <b>${audits}</b></span>
+        </div>
+        <div class="audit-bar" role="group" aria-label="Audit shelf type">
+          <button class="btn btn-small" data-act="audit-kind" data-kind="fiction" data-key="audit-fic" aria-pressed="${!isDewey}">Fiction K\u2013L</button>
+          <button class="btn btn-small" data-act="audit-kind" data-kind="dewey" data-key="audit-dew" aria-pressed="${isDewey}">Dewey 500s</button>
+        </div>
+        <div class="audit-unlocks" aria-label="Bonus Stacksmith trims">
+          <span class="small"><b>Bonus trims:</b></span>
+          ${unlockChips}
+        </div>
+        <div class="vale-card"><b>Morning shelf reading:</b> Three books on this shelf are out of order. Click (or drag) any misplaced book to slide it into its true spot.</div>
+        ${held ? `<div class="cart-row holding">${lensHTML(app, held, { isAudit: true })}</div>` : ''}
+        <div class="bookcase">
+          <div class="bookcase-head"><span class="shelf-sign">${shelfName}</span><span class="small">${orderHint}</span></div>
+          <div class="shelf-row" role="group" aria-label="${shelfName} audit shelf, ${base.length} books">${parts.join('')}</div>
+        </div>
+        ${feedbackHTML(app.ui.feedback)}
+        <div class="actions">
+          <button class="btn btn-small" data-act="hint" data-key="hint" ${a.done ? 'aria-disabled="true"' : ''}>${icon('hint')}Hint</button>
+          <button class="btn btn-small" data-act="back-end" data-key="audit-back">Back to Sunrise</button>
+          <span class="spacer"></span>
+          ${a.done
+            ? `<button class="btn" data-act="card" data-key="audit-card">${icon('card')}Bot Card</button><button class="btn btn-brass" data-act="next-audit" data-key="next-audit" data-autofocus>${icon('sparkle')}Next Shelf Audit</button>`
+            : `<button class="btn btn-primary" data-act="check-shelf" data-key="check-shelf">${icon('check')}Check Shelf</button>`}
+        </div>
+      </div>
+    </section>
+    <section class="pane pane-bench" aria-label="Reading alcove">${benchPane(app)}</section>
   </div>`;
 }
 
@@ -734,6 +847,7 @@ function settingsModal(app) {
   const s = app.data.settings;
   const chk = (name, label, help) => `<label class="check"><input type="checkbox" name="${name}" data-input="setting" data-key="set-${name}" ${s[name] ? 'checked' : ''}>${esc(label)}</label>${help ? `<p class="check-help">${esc(help)}</p>` : ''}`;
   return `${chk('sound', 'Sound effects', 'Off by default. Everything is also shown as text.')}
+    ${chk('readAloud', 'Read aloud', 'Automatically reads story pages, notebook tips, and forecasts using your device\u2019s built-in voice. Off by default.')}
     ${chk('reduceMotion', 'Reduce motion', 'Turns off flying books and flashing. The warning becomes a steady red glow.')}
     ${chk('magnifier', 'Large label lens', 'Shows the held book\u2019s spine label extra large.')}
     ${chk('cardView', 'Card catalog view', 'Shows catalog records as old-style index cards.')}
@@ -743,7 +857,7 @@ function settingsModal(app) {
 
 function teacherModal(app) {
   const t = app.ui.teacherTab;
-  const tabs = [['settings', 'Shelving rules'], ['csv', 'Your catalog (CSV)'], ['progress', 'Progress'], ['print', 'Printables'], ['lab', 'Defense Lab']];
+  const tabs = [['settings', 'Shelving rules'], ['jump', 'Lesson jump'], ['csv', 'Your catalog (CSV)'], ['progress', 'Progress'], ['print', 'Printables'], ['lab', 'Defense Lab']];
   let body = '';
   const cfg = app.config;
   if (t === 'settings') {
@@ -758,6 +872,20 @@ function teacherModal(app) {
       <fieldset class="tfield"><legend>Identical call numbers</legend><div class="radio-row">
         <label><input type="radio" name="tb" value="none" data-input="tiebreak" ${app.data.teacher.tieBreak === 'none' ? 'checked' : ''}>Either order is fine (default)</label>
         <label><input type="radio" name="tb" value="title" data-input="tiebreak" ${app.data.teacher.tieBreak === 'title' ? 'checked' : ''}>Break ties by title (ignoring A, An, The)</label></div></fieldset>`;
+  } else if (t === 'jump') {
+    const stops = [
+      ['round:r1', 'Round 1: Section Sort', 'Sort FIC, GN, and 599.34 into bins'],
+      ['round:r2', 'Round 2: Fiction First Letters', 'Shelve Fiction P\u2013T + guided quick check'],
+      ['round:r3', 'Round 3: Fiction Near-Matches', 'Tricky MAC / MAE / MCA / SMI labels'],
+      ['ready:1', 'Defend 1: Dog-Ear', 'Ready card & Dog-Ear entrance cutscene'],
+      ['lookup', 'Catalog Lookup', 'Search the catalog for \u201cBats at Dusk\u201d'],
+      ['round:r5', 'Round 4: Dewey Hundreds & Tens', 'Nonfiction 000\u2013999 whole numbers'],
+      ['round:r6', 'Round 5: Dewey Decimal Traps', 'Nonfiction 599s digit by digit'],
+      ['ready:2', 'Defend 2: Chaos Whirlwind', 'Final Form guardian vs Chaos'],
+      ['audit', 'Bonus: Shelf Audit', 'Spot 3 misplaced books (Fiction & Dewey)'],
+    ];
+    body = `<p>Jump straight to any skill beat for whole-class projector modeling. A sample Stacksmith is prepared up to that point so you can demonstrate immediately.</p>
+      <div class="jump-grid">${stops.map(([target, label, desc]) => `<button class="jump-btn" data-act="teacher-jump" data-target="${target}" data-key="jump:${target}"><b>${esc(label)}</b><span>${esc(desc)}</span></button>`).join('')}</div>`;
   } else if (t === 'csv') {
     const c = app.ui.csv;
     body = `<p>Add your own catalog records. They appear in the catalog search tool so students can look up your real books. Nothing leaves this device. Do not include student or patron information.</p>
@@ -782,6 +910,7 @@ function teacherModal(app) {
       <tr><td>Explanations</td><td>${st.explain.right}</td><td>${st.explain.wrong}</td></tr>
       <tr><td>Hints used</td><td colspan="2">${st.hints}</td></tr>
       <tr><td>Repair books shelved</td><td colspan="2">${st.repairs}</td></tr>
+      <tr><td>Bonus shelf audits cleared</td><td colspan="2">${st.audits || 0}</td></tr>
       ${rounds}${fights}
       <tr><td>Stacksmith</td><td colspan="2">${b.frame ? esc(`${b.name || 'Unnamed'}, ${typeName(b.frame, b.core)}`) : 'Not built yet'}</td></tr></table>
       <div class="btn-row" style="margin-top:10px"><button class="btn" data-act="export" data-key="export">${icon('download')}Export progress file</button>
@@ -792,7 +921,7 @@ function teacherModal(app) {
       <div class="btn-row"><button class="btn btn-primary" data-act="print" data-key="print">${icon('print')}Open printable labels</button>
       <button class="btn" data-act="print-card" data-key="print-card" ${app.data.build.frame ? '' : 'aria-disabled="true"'}>${icon('card')}This student\u2019s Bot Card</button></div>`;
   } else if (t === 'lab') {
-    body = `<p>Try any of the ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} guardian builds (${FRAMES.length} frames \u00d7 ${CORES.length} cores \u00d7 ${ATTACKS.length} attacks \u00d7 ${DEFENSES.length} defenses) to defend the library against Dog-Ear or Chaos. Repairs can be auto-completed. Every build is tested to win in a similar number of moves.</p><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Defense Lab</button>`;
+    body = `<p>Try any of the ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} guardian builds (${FRAMES.length} frames \u00d7 ${CORES.length} cores \u00d7 ${ATTACKS.length} strikes \u00d7 ${DEFENSES.length} defenses) to defend the library against Dog-Ear or Chaos. Repairs can be auto-completed. Every build is tested to win in a similar number of moves.</p><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Defense Lab</button>`;
   }
   return `<div class="teacher-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="btn btn-small" role="tab" aria-selected="${t === id}" data-act="teacher-tab" data-tab="${id}" data-key="ttab-${id}">${esc(label)}</button>`).join('')}</div>${body}`;
 }

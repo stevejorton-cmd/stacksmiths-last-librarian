@@ -2,15 +2,16 @@
 // modules underneath, a render pass on every change, and local autosave.
 // No network calls.
 
-import { BOOKS, SETS, REQUESTS, STORY_SETS, catalogRecords } from '../data/books.js';
+import { BOOKS, SETS, REQUESTS, STORY_SETS, DEWEY_AUDIT_IDS, catalogRecords } from '../data/books.js';
 import { FRAMES, CORES, ATTACKS, DEFENSES, TRIM_BY_ID, ATTACK_BY_ID, DEFENSE_BY_ID } from '../data/automaton.js';
 import { FIGHT_TEXT } from '../data/story.js';
-import { makeConfig, sectionOf, formatCallNumber, parseCallNumber } from '../logic/callnumber.js';
+import { makeConfig, sectionOf, formatCallNumber, parseCallNumber, compareInSection } from '../logic/callnumber.js';
 import {
   createShelfState, placeBook, returnToCart, checkShelf, hintFor, isPlacementCorrect, explainQuiz, liveAnchors, correctlyPlaced,
+  orderWithout, targetNeighbors, makeAudit,
 } from '../logic/shelf.js';
 import {
-  ROUNDS, ALL_PARTS, PART_NAMES, createBuild, assignPart, partsBuilt, choiceDue, makeOffers, learnOffers, upgradeOffers, nameOffers, sanitizeBuild,
+  ROUNDS, ROUND_ORDER, ALL_PARTS, PART_NAMES, createBuild, assignPart, partsBuilt, choiceDue, makeOffers, learnOffers, upgradeOffers, nameOffers, sanitizeBuild,
 } from '../logic/build.js';
 import { FIGHTS, ALL_BASE_PARTS, createFight, takeTurn, repairBook, finishRepair, suggestAction } from '../logic/fight.js';
 import { loadSave, writeSave, clearSave, exportSave, importSave, memoryStorage } from '../logic/save.js';
@@ -18,7 +19,11 @@ import { validateCatalogCSV, csvTemplate } from '../logic/catalog.js';
 import { setSound, play } from './audio.js';
 import { renderApp } from './views.js';
 import { resumable } from './resume.js';
-import { playTurnFX, playFightEntranceFX, flyPartArc, celebrateBench } from './fx.js';
+import { playTurnFX, playFightEntranceFX, playBeatFX, flyPartArc, celebrateBench } from './fx.js';
+import { isSpeaking, stopSpeech, speakText, extractPageSpeech } from './speech.js';
+import { downloadBotCardPNG } from './cardexport.js';
+import { compareStripHTML } from './html.js';
+import { spineSpriteFor } from './sprites.js';
 
 /** Linear steps that advance with a single "next" button. */
 export const STEP_NEXT = {
@@ -39,7 +44,7 @@ export const BEAT_BACKDROP = {
 };
 
 const KNOWN_STEPS = new Set([
-  'title', 'intro:0', 'intro:1', 'round:r1', 'round:r2', 'round:r3', 'round:r5', 'round:r6', 'lookup', 'ready:1', 'ready:2', 'end', 'card',
+  'title', 'intro:0', 'intro:1', 'round:r1', 'round:r2', 'round:r3', 'round:r5', 'round:r6', 'lookup', 'ready:1', 'ready:2', 'end', 'card', 'audit',
   ...Object.keys(BEAT_BACKDROP),
 ]);
 
@@ -50,8 +55,8 @@ function freshData() {
     sort: { placed: {} },
     build: createBuild(),
     seed: null,
-    stats: { section: { right: 0, wrong: 0 }, order: { right: 0, wrong: 0 }, hints: 0, lookups: { right: 0, wrong: 0 }, explain: { right: 0, wrong: 0 }, repairs: 0 },
-    settings: { sound: false, reduceMotion: false, magnifier: false, cardView: false },
+    stats: { section: { right: 0, wrong: 0 }, order: { right: 0, wrong: 0 }, hints: 0, lookups: { right: 0, wrong: 0 }, explain: { right: 0, wrong: 0 }, repairs: 0, audits: 0 },
+    settings: { sound: false, reduceMotion: false, magnifier: false, cardView: false, readAloud: false },
     flags: {},
     fights: {},
     teacher: { tieBreak: 'none', extraPrefixes: {}, customRecords: null },
@@ -76,7 +81,7 @@ export class App {
     this.ui = {
       notice, held: null, drag: null, hintLevel: {}, feedback: null, modal: null, query: '', field: 'any', flights: [], fight: null, quiz: null,
       csv: null, teacherTab: 'settings', highlight: [], mood: null, snapped: null, arriving: [], nameSel: null, animating: false, animToken: 0,
-      introToken: 0, introCleanup: null, pendingIntro: null,
+      introToken: 0, introCleanup: null, pendingIntro: null, pendingBeat: null, speaking: false, autoRead: false, audit: null,
     };
     setSound(this.data.settings.sound);
     this.extraBooks = {};
@@ -92,6 +97,7 @@ export class App {
     d.settings = { ...fresh.settings, ...(d.settings || {}) };
     d.teacher = { ...fresh.teacher, ...(d.teacher || {}) };
     d.stats = { ...fresh.stats, ...(d.stats || {}) };
+    if (!Number.isInteger(d.stats.audits)) d.stats.audits = 0;
     d.flags = { ...(d.flags || {}) };
     delete d.flags.fromV1;
     d.build = sanitizeBuild(d.build, new Set(Object.keys(BOOKS)));
@@ -138,13 +144,27 @@ export class App {
     return m ? m[1] : null;
   }
 
-  /** The shelf set the student is working on right now (round or repair). */
+  /** The shelf set the student is working on right now (round, repair, or bonus audit). */
   activeSetId() {
+    if (this.data.step === 'audit' && this.ui.audit) return '__audit__';
     const r = this.roundId();
     if (r && ROUNDS[r].kind === 'shelf') return ROUNDS[r].set;
     const f = this.ui.fight;
     if (f && /^fight:|^lab$/.test(this.data.step) && f.state.phase === 'repair') return f.state.repair.set;
     return null;
+  }
+
+  getShelf(setId) {
+    if (setId === '__audit__') return this.ui.audit?.state || null;
+    return this.data.shelves[setId] || null;
+  }
+
+  setShelf(setId, state) {
+    if (setId === '__audit__') {
+      if (this.ui.audit) this.ui.audit.state = state;
+      return;
+    }
+    this.data.shelves[setId] = state;
   }
 
   ensureShelf(setId, fresh = false) {
@@ -155,7 +175,7 @@ export class App {
   }
 
   setComplete(setId) {
-    const sh = this.data.shelves[setId];
+    const sh = this.getShelf(setId);
     return Boolean(sh) && sh.cart.length === 0 && sh.eligible.every((id) => isPlacementCorrect(sh, id, this.books, this.config));
   }
 
@@ -204,7 +224,13 @@ export class App {
     this.root.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.input === 'field') { this.ui.field = t.value; this.render(); }
-      if (t.dataset.input === 'setting') { this.data.settings[t.name] = t.checked; if (t.name === 'sound') setSound(t.checked); this.save(); this.render(); }
+      if (t.dataset.input === 'setting') {
+        this.data.settings[t.name] = t.checked;
+        if (t.name === 'sound') setSound(t.checked);
+        if (t.name === 'readAloud' && !t.checked) { stopSpeech(); this.ui.speaking = false; }
+        this.save();
+        this.render();
+      }
       if (t.dataset.input === 'newprefixsec') { this.ui.newPrefixSection = t.value; }
       if (t.dataset.input === 'tiebreak') { this.data.teacher.tieBreak = t.value; this.save(); this.render(); }
       if (t.dataset.input === 'csvfile' && t.files?.[0]) {
@@ -305,6 +331,119 @@ export class App {
       setOver(null);
       for (const el of this.root.querySelectorAll('.spine.dragging')) el.classList.remove('dragging');
     });
+
+    // Unified touch & stylus pointer dragging (iPads & touch Chromebooks)
+    let tdrag = null;
+    const clearTouchDrag = () => {
+      if (!tdrag) return;
+      tdrag.ghost?.remove();
+      setOver(null);
+      tdrag = null;
+    };
+    const resolveAtPoint = (x, y, kind) => {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return null;
+      if (kind === 'sort') return el.closest?.('[data-drop-bin]') || null;
+      const direct = el.closest?.('.gap');
+      if (direct) return direct;
+      const spine = el.closest?.('.shelf-row .spine');
+      if (spine) {
+        const r = spine.getBoundingClientRect();
+        const side = x < r.left + r.width / 2 ? spine.previousElementSibling : spine.nextElementSibling;
+        if (side?.classList?.contains('gap')) return side;
+      }
+      const cartEl = el.closest?.('[data-drop-cart]');
+      if (cartEl) return cartEl;
+      const box = el.closest?.('.bookcase');
+      if (!box) return null;
+      let best = null;
+      let bestDist = Infinity;
+      for (const g of box.querySelectorAll('.gap')) {
+        const r = g.getBoundingClientRect();
+        const d = (x - (r.left + r.width / 2)) ** 2 + ((y - (r.top + r.height / 2)) * 2) ** 2;
+        if (d < bestDist) { bestDist = d; best = g; }
+      }
+      return best;
+    };
+    this.root.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      const spine = e.target.closest?.('.spine[draggable="true"]');
+      if (!spine) return;
+      const id = spine.dataset.id;
+      const act = spine.dataset.act;
+      if (!id || (act !== 'pick' && act !== 'pick-sort')) return;
+      tdrag = { id, act, kind: act === 'pick-sort' ? 'sort' : 'shelf', pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, ghost: null };
+    });
+    document.addEventListener('pointermove', (e) => {
+      if (!tdrag || e.pointerId !== tdrag.pointerId) return;
+      if (!tdrag.active) {
+        if (Math.hypot(e.clientX - tdrag.sx, e.clientY - tdrag.sy) < 10) return;
+        tdrag.active = true;
+        if (this.ui.held !== tdrag.id) {
+          this.ui.held = tdrag.id;
+          this.ui.feedback = null;
+          if (tdrag.kind === 'shelf' && this.activeSetId() === 'fic5' && tdrag.id === SETS.fic5.tutorialBook) this.data.flags.coachPicked = true;
+          this.ui.fromPointer = true;
+          this.render();
+        }
+        const b = this.books[tdrag.id];
+        const g = document.createElement('div');
+        g.className = 'touch-ghost';
+        g.setAttribute('aria-hidden', 'true');
+        g.innerHTML = `<img src="${spineSpriteFor(b)}" alt="" draggable="false"><span>${formatCallNumber(b?.callNumber)}</span>`;
+        document.body.appendChild(g);
+        tdrag.ghost = g;
+      }
+      e.preventDefault();
+      if (tdrag.ghost) {
+        tdrag.ghost.style.left = `${e.clientX}px`;
+        tdrag.ghost.style.top = `${e.clientY - 26}px`;
+      }
+      const target = resolveAtPoint(e.clientX, e.clientY, tdrag.kind);
+      setOver(target);
+      if (target?.classList?.contains('gap')) updateGapCompare(target);
+    }, { passive: false });
+    document.addEventListener('pointerup', (e) => {
+      if (!tdrag || e.pointerId !== tdrag.pointerId) return;
+      const d = tdrag;
+      if (!d.active) { clearTouchDrag(); return; }
+      const target = resolveAtPoint(e.clientX, e.clientY, d.kind);
+      clearTouchDrag();
+      this.ui.held = d.id;
+      this.ui.fromPointer = true;
+      if (d.kind === 'sort') {
+        if (target?.dataset?.dropBin) this.act('bin', { bin: target.dataset.dropBin }, target);
+      } else if (target?.classList?.contains('gap')) {
+        this.act('place', { gap: target.dataset.gap }, target);
+      } else if (target?.dataset?.dropCart) {
+        this.act('unshelve', {}, null);
+      }
+    });
+    document.addEventListener('pointercancel', clearTouchDrag);
+
+    // Live deciding-letter / Dewey-digit preview inside the Magnifier Lens on gap hover or focus
+    const updateGapCompare = (gapEl) => {
+      const slot = this.root.querySelector('.lens-compare-slot');
+      const setId = this.activeSetId();
+      if (!slot || !setId || !this.ui.held) return;
+      const shelf = this.getShelf(setId);
+      if (!shelf) return;
+      const gap = Number(gapEl?.dataset?.gap);
+      if (!Number.isInteger(gap)) return;
+      const base = orderWithout(shelf, this.ui.held);
+      const L = base[gap - 1] ? this.books[base[gap - 1]] : null;
+      const R = base[gap] ? this.books[base[gap]] : null;
+      slot.innerHTML = compareStripHTML(L, this.books[this.ui.held], R);
+    };
+    this.root.addEventListener('mouseover', (e) => {
+      const gapEl = e.target.closest?.('.gap[data-gap]');
+      if (gapEl) updateGapCompare(gapEl);
+    });
+    this.root.addEventListener('focusin', (e) => {
+      const gapEl = e.target.closest?.('.gap[data-gap]');
+      if (gapEl) updateGapCompare(gapEl);
+    });
+
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (this.ui.modal) { this.closeModal(); return; }
@@ -355,8 +494,12 @@ export class App {
   go(step) {
     if (step === 'title' && this.data.step !== 'title') this.data.resumeStep = resumable(this.data.step);
     this.data.step = step;
+    stopSpeech();
+    this.ui.speaking = false;
     this.cancelFightIntro();
     this.ui.pendingIntro = null;
+    this.ui.pendingBeat = ['beat:reveal', 'beat:warning', 'beat:wake', 'end'].includes(step) ? step : null;
+    this.ui.autoRead = Boolean(this.data.settings.readAloud);
     this.ui.animToken += 1;
     this.ui.animating = false;
     this.ui.held = null;
@@ -379,6 +522,7 @@ export class App {
   }
   on_start_over() {
     this.cancelFightIntro();
+    stopSpeech();
     const settings = { ...this.data.settings };
     const teacher = { ...this.data.teacher };
     this.data = freshData();
@@ -386,9 +530,9 @@ export class App {
     this.data.teacher = teacher;
     this.data.flags.started = true;
     this.ui = {
-      ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null,
+      ...this.ui, modal: null, held: null, fight: null, audit: null, feedback: null, quiz: null,
       hintLevel: {}, arriving: [], snapped: null, animating: false, animToken: this.ui.animToken + 1,
-      pendingIntro: null, notice: null,
+      pendingIntro: null, pendingBeat: null, speaking: false, notice: null,
     };
     this.go('intro:0');
   }
@@ -403,11 +547,25 @@ export class App {
     this.go(next);
   }
   on_skip_intro() { this.go('round:r1'); }
-  on_modal(ds) { this.ui.modal = ds.modal; this.ui.returnFocus = this.ui.lastActKey; if (ds.modal === 'catalog') this.data.flags.openedCatalog = true; }
+  on_modal(ds) { stopSpeech(); this.ui.speaking = false; this.ui.modal = ds.modal; this.ui.returnFocus = this.ui.lastActKey; if (ds.modal === 'catalog') this.data.flags.openedCatalog = true; }
   on_close_modal() { this.closeModal(); }
-  closeModal() { this.ui.modal = null; this.ui.restoreKey = this.ui.returnFocus; this.render(); }
+  closeModal() { stopSpeech(); this.ui.speaking = false; this.ui.modal = null; this.ui.restoreKey = this.ui.returnFocus; this.render(); }
   on_toggle_sound() { this.data.settings.sound = !this.data.settings.sound; setSound(this.data.settings.sound); play('soft'); }
-  on_title() { this.ui.fight = null; this.go('title'); }
+  on_speak() {
+    if (this.ui.speaking || isSpeaking()) {
+      stopSpeech();
+      this.ui.speaking = false;
+      return;
+    }
+    const text = extractPageSpeech(this.root);
+    if (!text) return;
+    this.ui.speaking = speakText(text, {
+      onEnd: () => {
+        if (this.ui.speaking) { this.ui.speaking = false; this.render(); }
+      },
+    });
+  }
+  on_title() { this.ui.fight = null; this.ui.audit = null; this.go('title'); }
   on_dismiss_notice() { this.ui.notice = null; }
 
   // ---------- Round 1: the left-behind cart (section sort) ----------
@@ -453,12 +611,15 @@ export class App {
     }
   }
 
-  // ---------- shelving (rounds and repair shelves) ----------
+  // ---------- shelving (rounds, repair shelves, and bonus shelf audits) ----------
   on_pick(ds) {
     const setId = this.activeSetId();
     if (!setId || this.data.pendingChoice) return;
-    const shelf = this.data.shelves[setId];
-    if (liveAnchors(shelf).includes(ds.id) || this.ui.roundDone) return;
+    const shelf = this.getShelf(setId);
+    if (!shelf) return;
+    const isAudit = setId === '__audit__';
+    if (!isAudit && liveAnchors(shelf).includes(ds.id)) return;
+    if (isAudit ? this.ui.audit?.done : this.ui.roundDone) return;
     if (this.ui.held === ds.id) { this.ui.held = null; this.announce('Put down.'); return; }
     this.ui.held = ds.id;
     this.ui.feedback = null;
@@ -473,13 +634,15 @@ export class App {
     const setId = this.activeSetId();
     const id = this.ui.held;
     if (!setId || !id) return;
-    const before = this.data.shelves[setId];
+    const before = this.getShelf(setId);
+    if (!before) return;
+    const isAudit = setId === '__audit__';
     const wasCorrect = before.order.includes(id) && isPlacementCorrect(before, id, this.books, this.config);
-    this.data.shelves[setId] = placeBook(before, id, Number(ds.gap));
-    const shelf = this.data.shelves[setId];
+    this.setShelf(setId, placeBook(before, id, Number(ds.gap)));
+    const shelf = this.getShelf(setId);
     this.ui.held = null;
     this.ui.justPlaced = id;
-    play('click');
+    play('bookSlide');
     const b = this.books[id];
     const ok = isPlacementCorrect(shelf, id, this.books, this.config);
     if (!wasCorrect) this.data.stats.order[ok ? 'right' : 'wrong'] += 1;
@@ -488,6 +651,18 @@ export class App {
     const right = shelf.order[i + 1];
     const where = `between ${left ? formatCallNumber(this.books[left].callNumber) : 'the start'} and ${right ? formatCallNumber(this.books[right].callNumber) : 'the end'}`;
     const repair = this.ui.fight?.state.phase === 'repair';
+    if (isAudit) {
+      if (ok) {
+        this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} fits ${where}. Keep scanning for any other misplaced books.` };
+      } else {
+        this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}. Check the deciding mark or ask for a hint.` };
+        this.ui.mood = 'hmm';
+      }
+      this.announce(this.ui.feedback.text);
+      this.ui.restoreKey = `pick:${id}`;
+      this.progressAudit();
+      return;
+    }
     if (ok) {
       this.ui.feedback = { kind: 'success', text: repair ? `${formatCallNumber(b.callNumber)} fits ${where}. A part snaps back on.` : `${formatCallNumber(b.callNumber)} fits ${where}. It drifts to the reading alcove.` };
     } else {
@@ -503,6 +678,26 @@ export class App {
     this.ui.restoreKey = `pick:${id}`;
     if (repair) this.progressRepair(setId);
     else this.progressRound(setId);
+  }
+
+  progressAudit() {
+    const a = this.ui.audit;
+    if (!a || a.done) return;
+    const res = checkShelf(a.state, this.books, this.config);
+    if (!res.ok) return;
+    a.done = true;
+    this.ui.highlight = [];
+    this.ui.problem = null;
+    this.data.stats.audits = (this.data.stats.audits || 0) + 1;
+    const count = this.data.stats.audits;
+    let unlock = '';
+    if (count === 1) unlock = ' You unlocked Starlight Gold trim for your Stacksmith!';
+    else if (count === 2) unlock = ' You unlocked Moonlit Plum trim for your Stacksmith!';
+    this.ui.feedback = { kind: 'success', text: `Shelf audit #${count} complete! Every book reads in order.${unlock}` };
+    this.ui.mood = 'celebrate';
+    play('fanfare');
+    this.announce(this.ui.feedback.text);
+    if (!this.reducedMotion()) setTimeout(() => celebrateBench(this.root), 40);
   }
 
   /** Give the next part of a round to a correct book and queue its flight. */
@@ -523,7 +718,7 @@ export class App {
       const slot = this.givePart(r, id);
       if (slot) this.announce(`${PART_NAMES[slot]} built from ${formatCallNumber(this.books[id].callNumber)}.`);
     }
-    if (fresh.length) play('clink');
+    if (fresh.length) play('harp');
     this.refreshChoice();
     this.afterProgress();
   }
@@ -567,7 +762,12 @@ export class App {
     const setId = this.activeSetId();
     const id = this.ui.held;
     if (!setId || !id) return;
-    this.data.shelves[setId] = returnToCart(this.data.shelves[setId], id);
+    if (setId === '__audit__') {
+      this.ui.held = null;
+      this.announce('Put down.');
+      return;
+    }
+    this.setShelf(setId, returnToCart(this.getShelf(setId), id));
     this.ui.held = null;
     this.announce('Back on the cart.');
   }
@@ -575,26 +775,40 @@ export class App {
   on_hint() {
     const setId = this.activeSetId();
     if (!setId) return;
-    const shelf = this.data.shelves[setId];
-    const id = this.ui.held || shelf.cart[0] || shelf.eligible.find((x) => !isPlacementCorrect(shelf, x, this.books, this.config));
+    const shelf = this.getShelf(setId);
+    if (!shelf) return;
+    const id = this.ui.held
+      || shelf.cart[0]
+      || shelf.eligible.find((x) => !isPlacementCorrect(shelf, x, this.books, this.config))
+      || shelf.order.find((x) => !isPlacementCorrect(shelf, x, this.books, this.config));
     if (!id) { this.ui.feedback = { kind: 'info', text: 'Every book is in its place.' }; return; }
     const level = Math.min(3, (this.ui.hintLevel[id] || 0) + 1);
     this.ui.hintLevel[id] = level;
     this.data.stats.hints += 1;
     const h = hintFor(shelf, id, level, this.books, this.config);
     this.ui.highlight = h.highlight;
-    this.ui.feedback = { kind: 'info', text: `Hint ${level} of 3 for ${formatCallNumber(this.books[id].callNumber)}: ${h.text}` };
+    let compare = '';
+    if (level >= 3) {
+      const { left, right } = targetNeighbors(shelf, id, this.books, this.config);
+      compare = compareStripHTML(left ? this.books[left] : null, this.books[id], right ? this.books[right] : null);
+    }
+    this.ui.feedback = { kind: 'info', text: `Hint ${level} of 3 for ${formatCallNumber(this.books[id].callNumber)}: ${h.text}`, compare };
     this.announce(this.ui.feedback.text);
   }
 
   on_check_shelf() {
     const setId = this.activeSetId();
     if (!setId) return;
-    const res = checkShelf(this.data.shelves[setId], this.books, this.config);
+    const shelf = this.getShelf(setId);
+    if (!shelf) return;
+    const res = checkShelf(shelf, this.books, this.config);
     if (!res.ok) {
       const nudge = res.problem.type === 'order' ? ' Click the outlined book on the shelf (or drag it) to move it.' : '';
       const msg = `${res.problem.message}${nudge}`;
-      this.ui.feedback = { kind: 'error', text: msg };
+      const compare = res.problem.type === 'order' && res.problem.otherId && res.problem.bookId
+        ? compareStripHTML(this.books[res.problem.otherId], this.books[res.problem.bookId], null)
+        : '';
+      this.ui.feedback = { kind: 'error', text: msg, compare };
       this.ui.highlight = [res.problem.bookId, res.problem.otherId].filter(Boolean);
       this.ui.problem = res.problem.bookId;
       play('soft');
@@ -603,6 +817,10 @@ export class App {
     }
     this.ui.problem = null;
     this.ui.highlight = [];
+    if (setId === '__audit__') {
+      this.progressAudit();
+      return;
+    }
     this.ui.feedback = { kind: 'success', text: 'The shelf reads in order.' };
   }
 
@@ -845,7 +1063,7 @@ export class App {
       }
       this.data.stats.repairs += 1;
     }
-    if (fresh.length) play('clink');
+    if (fresh.length) play('harp');
     if (this.setComplete(setId)) {
       f.state = finishRepair(f.state);
       this.ui.feedback = { kind: 'success', text: 'Repair complete! Every part is back on, and your Power Move is charged.' };
@@ -905,12 +1123,135 @@ export class App {
   }
   on_lab_reset() { if (this.ui.fight?.lab) this.startLab(); }
 
-  // ---------- ending ----------
+  // ---------- ending, keepsake card & bonus shelf audit ----------
   on_card() { this.go('card'); }
   on_back_end() { this.go('end'); }
 
+  bonusTrimUnlocked(id) {
+    const t = TRIM_BY_ID[id];
+    if (!t) return false;
+    if (!t.bonus) return true;
+    const n = this.data.stats.audits || 0;
+    if (id === 'starlight') return n >= 1;
+    if (id === 'velvet') return n >= 2;
+    return false;
+  }
+
+  on_pick_card_trim(ds) {
+    if (!this.bonusTrimUnlocked(ds.trim)) return;
+    this.data.build = { ...this.data.build, trim: ds.trim };
+    play('harp');
+    this.ui.feedback = { kind: 'success', text: `Trim switched to ${TRIM_BY_ID[ds.trim].name}.` };
+    this.announce(this.ui.feedback.text);
+  }
+
+  on_download_card() {
+    const svgEl = this.root.querySelector('.card-bot svg');
+    if (!svgEl) return;
+    this.ui.feedback = { kind: 'info', text: 'Preparing your Collectible Bot Card PNG…' };
+    downloadBotCardPNG({ svgEl, build: this.data.build, books: this.books })
+      .then((fileName) => {
+        play('chime');
+        this.ui.feedback = { kind: 'success', text: `Saved ${fileName} to your device.` };
+        this.announce(this.ui.feedback.text);
+        this.render();
+      })
+      .catch(() => {
+        this.ui.feedback = { kind: 'error', text: 'Could not save PNG on this browser. You can still use Print my Bot Card.' };
+        this.announce(this.ui.feedback.text);
+        this.render();
+      });
+  }
+
+  startAudit(kind = 'fiction') {
+    const isDewey = kind === 'dewey';
+    const pool = isDewey
+      ? DEWEY_AUDIT_IDS
+      : ['a-kae', 'a-kan', 'a-kea', 'a-kel', 'a-ken', 'a-kim', 'a-kno', 'a-kow', 'a-kra', 'a-lan', 'a-lev'];
+    const seed = newSeed();
+    const { order, culprits } = makeAudit(pool, this.books, this.config, seed, 3);
+    const state = createShelfState({
+      shelf: order,
+      cart: [],
+      anchors: order.filter((id) => !culprits.includes(id)),
+      eligible: culprits,
+    });
+    this.ui.audit = { kind: isDewey ? 'dewey' : 'fiction', state, culprits, done: false, seed };
+    this.ui.hintLevel = {};
+    this.go('audit');
+    play('page');
+  }
+
+  on_start_audit(ds) { this.startAudit(ds?.kind === 'dewey' ? 'dewey' : 'fiction'); }
+  on_audit_kind(ds) { this.startAudit(ds?.kind === 'dewey' ? 'dewey' : 'fiction'); }
+  on_next_audit() { this.startAudit(this.ui.audit?.kind || 'fiction'); }
+
   // ---------- teacher ----------
   on_teacher_tab(ds) { this.ui.teacherTab = ds.tab; }
+
+  on_teacher_jump(ds) {
+    const targets = ['round:r1', 'round:r2', 'round:r3', 'ready:1', 'lookup', 'round:r5', 'round:r6', 'ready:2', 'audit'];
+    const idx = targets.indexOf(ds.target);
+    if (idx < 0) return;
+    const settings = { ...this.data.settings };
+    const teacher = { ...this.data.teacher };
+    const seed = this.data.seed || newSeed();
+    const prevAudits = this.data.stats.audits || 0;
+    const d = freshData();
+    d.settings = settings;
+    d.teacher = teacher;
+    d.seed = seed;
+    d.stats.audits = prevAudits;
+    d.flags.started = true;
+    const o = makeOffers(seed);
+    const completeRound = (r) => {
+      if (r === 'r1') {
+        for (const id of SETS.sort3.cart) {
+          d.sort.placed[id] = sectionOf(BOOKS[id].callNumber, this.config);
+          const res = assignPart(d.build, 'r1', id);
+          if (res.slot) d.build = res.build;
+        }
+        return;
+      }
+      const set = SETS[ROUNDS[r].set];
+      const allIds = [...set.anchors, ...set.cart].sort((a, b) => compareInSection(BOOKS[a], BOOKS[b], this.config));
+      d.shelves[set.id] = createShelfState({ shelf: allIds, cart: [], anchors: set.anchors, eligible: set.cart });
+      for (const id of set.cart) {
+        const res = assignPart(d.build, r, id);
+        if (res.slot) d.build = res.build;
+      }
+      if (r === 'r2') {
+        d.flags.coachPicked = true;
+        d.flags.coachPlaced = true;
+        d.flags.tutorialQuiz = true;
+      }
+    };
+    if (idx >= 1) { completeRound('r1'); d.build.frame = o.frame[0]; d.made['r1:frame'] = true; }
+    if (idx >= 2) { completeRound('r2'); d.build.core = o.core[0]; d.build.attacks = [o.attack[0]]; d.made['r2:core'] = true; d.made['r2:attack'] = true; }
+    if (idx >= 3) { completeRound('r3'); d.build.defenses = [o.defense[0]]; d.build.name = nameOffers(seed, 0)[0]; d.made['r3:defense'] = true; d.made['r3:name'] = true; }
+    if (idx >= 4) { d.fights[1] = { won: true, moves: 6 }; }
+    if (idx >= 6) {
+      completeRound('r5');
+      const extra = learnOffers(seed, d.build)[0];
+      if (extra?.type === 'attack') d.build.attacks.push(extra.id);
+      else if (extra?.type === 'defense') d.build.defenses.push(extra.id);
+      d.made['r5:learn'] = true;
+    }
+    if (idx >= 7) { completeRound('r6'); d.build.upgrade = d.build.attacks[0]; d.made['r6:upgrade'] = true; }
+    if (idx >= 8) { d.fights[2] = { won: true, moves: 8 }; }
+    this.data = this.normalize(d);
+    this.ui.modal = null;
+    this.ui.fight = null;
+    this.ui.audit = null;
+    this.ui.hintLevel = {};
+    if (ds.target === 'audit') {
+      this.startAudit('fiction');
+    } else {
+      this.go(ds.target);
+      play('page');
+    }
+  }
+
   on_csv_preview() { this.previewCSV(); }
   previewCSV() { this.ui.csv = validateCatalogCSV(this.ui.csvText || '', this.config); this.render(); }
   on_csv_use() {
@@ -929,7 +1270,11 @@ export class App {
       setSound(this.data.settings.sound);
       this.prepareStep();
       this.cancelFightIntro();
+      stopSpeech();
       this.ui.pendingIntro = null;
+      this.ui.pendingBeat = null;
+      this.ui.speaking = false;
+      this.ui.audit = null;
       this.ui.animToken += 1;
       this.ui.animating = false;
       this.ui.modal = null;
@@ -944,6 +1289,7 @@ export class App {
   on_reset() {
     if (!globalThis.confirm || globalThis.confirm('Erase all Stacksmiths progress on this device?')) {
       this.cancelFightIntro();
+      stopSpeech();
       const { teacher, settings } = this.data;
       clearSave(this.storage);
       this.data = freshData();
@@ -951,8 +1297,8 @@ export class App {
       this.data.teacher = teacher;
       this.data.settings = settings;
       this.ui = {
-        ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null,
-        animating: false, animToken: this.ui.animToken + 1, pendingIntro: null, notice: 'Progress erased. Fresh start.',
+        ...this.ui, modal: null, held: null, fight: null, audit: null, feedback: null, quiz: null,
+        animating: false, animToken: this.ui.animToken + 1, pendingIntro: null, pendingBeat: null, speaking: false, notice: 'Progress erased. Fresh start.',
       };
     }
   }
@@ -980,8 +1326,12 @@ export class App {
     document.documentElement.classList.toggle('reduce-motion', Boolean(this.data.settings.reduceMotion));
     const flights = this.ui.flights;
     const introFight = this.ui.pendingIntro;
+    const pendingBeat = this.ui.pendingBeat;
+    const autoRead = this.ui.autoRead;
     this.ui.flights = [];
     this.ui.pendingIntro = null;
+    this.ui.pendingBeat = null;
+    this.ui.autoRead = false;
     this.cancelFightIntro();
     this.ui.arriving = reduce ? [] : flights.map((f) => f.slot);
     this.ui.snapped = reduce && flights.length ? flights[flights.length - 1].slot : null;
@@ -1013,6 +1363,23 @@ export class App {
     if (!reduce) {
       this.flyParts(flights);
       if (introFight) this.runFightIntro(introFight);
+      if (pendingBeat) requestAnimationFrame(() => playBeatFX({ root: this.root, step: pendingBeat, onSfx: play }));
+    }
+    if (autoRead && this.data.settings.readAloud) {
+      requestAnimationFrame(() => {
+        const text = extractPageSpeech(this.root);
+        if (!text) return;
+        const started = speakText(text, {
+          onEnd: () => {
+            if (this.ui.speaking) { this.ui.speaking = false; this.render(); }
+          },
+        });
+        if (started) {
+          this.ui.speaking = true;
+          const btn = this.root.querySelector('[data-act="speak"]');
+          if (btn) btn.setAttribute('aria-pressed', 'true');
+        }
+      });
     }
   }
 

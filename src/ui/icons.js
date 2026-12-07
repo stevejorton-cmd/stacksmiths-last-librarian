@@ -27,6 +27,9 @@ export const ICONS = {
   key: wrap('<circle cx="7.5" cy="15.5" r="4"/><path d="M10.5 12.5L20 3M16 7l3 3M14 9l2 2"/>'),
   close: wrap('<path d="M6 6l12 12M18 6L6 18"/>'),
   play: wrap('<path d="M7 4l13 8-13 8z"/>'),
+  listen: wrap('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 9.5a3.5 3.5 0 010 5"/><path d="M18.5 7a7 7 0 010 10"/>'),
+  stop: wrap('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  sparkle: wrap('<path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/>'),
 };
 
 export function icon(name) {

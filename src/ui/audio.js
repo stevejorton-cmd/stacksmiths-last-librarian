@@ -1,5 +1,6 @@
-// Original sound cues synthesized in the browser with Web Audio: no files,
-// nothing to license. Muted by default; every cue also has on-screen text.
+// Original storybook soundscape synthesized live in the browser with Web Audio:
+// zero audio files, zero network requests, muted by default, and every cue has
+// on-screen visual/text feedback.
 
 let ctx = null;
 let enabled = false;
@@ -17,47 +18,117 @@ export function setSound(on) {
   if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
 }
 
-function noiseBurst(duration, freq, q, gain) {
-  const n = Math.floor(ctx.sampleRate * duration);
+function noiseBurst(duration, freq, q, gain, { endFreq = null, when = 0 } = {}) {
+  const n = Math.max(1, Math.floor(ctx.sampleRate * duration));
   const buf = ctx.createBuffer(1, n, ctx.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / n);
   const src = ctx.createBufferSource();
   src.buffer = buf;
   const f = ctx.createBiquadFilter();
   f.type = 'bandpass';
-  f.frequency.value = freq;
+  const t = ctx.currentTime + when;
+  f.frequency.setValueAtTime(freq, t);
+  if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq, t + duration);
   f.Q.value = q;
   const g = ctx.createGain();
-  g.gain.value = gain;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(gain, t + Math.min(0.02, duration * 0.25));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
   src.connect(f).connect(g).connect(ctx.destination);
-  src.start();
+  src.start(t);
+  src.stop(t + duration + 0.04);
 }
 
-function tone(freq, duration, gain, type = 'sine', when = 0) {
+function tone(freq, duration, gain, type = 'sine', when = 0, { slideTo = null } = {}) {
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = type;
-  o.frequency.value = freq;
   const t = ctx.currentTime + when;
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(gain, t + 0.01);
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + duration);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
   o.connect(g).connect(ctx.destination);
   o.start(t);
   o.stop(t + duration + 0.05);
 }
 
+/** Warm storybook celesta/harp note with a soft octave harmonic shimmer. */
+function bell(freq, duration, gain, when = 0) {
+  tone(freq, duration, gain, 'sine', when);
+  tone(freq * 2, duration * 0.55, gain * 0.28, 'triangle', when);
+}
+
 const CUES = {
-  page: () => noiseBurst(0.22, 2400, 0.8, 0.25),
-  click: () => { tone(180, 0.08, 0.25, 'triangle'); noiseBurst(0.05, 900, 2, 0.2); },
-  chime: () => { tone(880, 0.6, 0.12); tone(1320, 0.7, 0.08, 'sine', 0.08); tone(1760, 0.8, 0.05, 'sine', 0.16); },
-  thunk: () => { tone(90, 0.25, 0.4, 'sine'); noiseBurst(0.08, 400, 1, 0.3); },
-  soft: () => tone(330, 0.15, 0.08, 'triangle'),
-  clink: () => { tone(1480, 0.18, 0.09, 'triangle'); tone(2220, 0.25, 0.05, 'sine', 0.03); },
-  hit: () => { tone(120, 0.2, 0.3, 'square'); noiseBurst(0.12, 700, 1.2, 0.25); },
-  // Two slow two-tone pulses (well under 3 per second), quiet.
-  alarm: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 520 : 690, 0.38, 0.07, 'sawtooth', i * 0.45); },
+  // Paper rustle when lifting a book or turning a story page
+  page: () => {
+    noiseBurst(0.22, 2300, 0.9, 0.22, { endFreq: 1650 });
+  },
+  // Warm wooden library shelf slide + crisp book tap
+  bookSlide: () => {
+    noiseBurst(0.14, 780, 1.4, 0.24, { endFreq: 420 });
+    tone(165, 0.09, 0.22, 'triangle', 0.05, { slideTo: 118 });
+  },
+  // Crisp tactile click / placement tap
+  click: () => {
+    tone(210, 0.08, 0.22, 'triangle', 0, { slideTo: 145 });
+    noiseBurst(0.06, 980, 1.8, 0.18);
+  },
+  // Soft woody feedback nudge
+  soft: () => {
+    tone(310, 0.16, 0.08, 'triangle', 0, { slideTo: 265 });
+  },
+  // Shimmering celesta/harp snap when a book binds a Stacksmith part or a shield parries
+  clink: () => {
+    bell(1046.5, 0.26, 0.085, 0);
+    bell(1318.5, 0.34, 0.075, 0.045);
+    bell(1568.0, 0.42, 0.055, 0.095);
+  },
+  harp: () => {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(f, 0.42, 0.065, i * 0.055));
+  },
+  // Warm rising Ghibli-style arpeggio for completed shelves & Power Moves
+  chime: () => {
+    [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((f, i) => bell(f, 0.65, 0.075 - i * 0.008, i * 0.07));
+  },
+  // Mystical golden glissando when the 3 books awaken the rug sigil
+  reveal: () => {
+    [440, 554.37, 659.25, 880, 1108.73, 1318.5].forEach((f, i) => bell(f, 0.72, 0.062, i * 0.068));
+  },
+  // Sweeping rushing wind + fluttering pages for Chaos's vortex
+  whoosh: () => {
+    noiseBurst(0.55, 420, 1.2, 0.24, { endFreq: 2100 });
+    noiseBurst(0.35, 1950, 0.85, 0.16, { endFreq: 800, when: 0.2 });
+    tone(140, 0.42, 0.12, 'sine', 0, { slideTo: 230 });
+  },
+  // Heavy resonant melee slam impact
+  thunk: () => {
+    tone(112, 0.24, 0.38, 'sine', 0, { slideTo: 54 });
+    noiseBurst(0.11, 460, 1.1, 0.28, { endFreq: 220 });
+  },
+  // Sharp rattle when Chaos knocks parts loose
+  hit: () => {
+    tone(140, 0.22, 0.26, 'square', 0, { slideTo: 82 });
+    noiseBurst(0.14, 760, 1.2, 0.24);
+  },
+  // Two slow two-tone pulses (well under 3 per second), gentle volume
+  alarm: () => {
+    for (let i = 0; i < 4; i++) tone(i % 2 ? 520 : 690, 0.38, 0.065, 'sawtooth', i * 0.45);
+  },
+  // Bright triumphant victory chord when Dog-Ear or Chaos unravels
+  fanfare: () => {
+    bell(392.0, 0.52, 0.07, 0);
+    bell(523.25, 0.56, 0.08, 0.11);
+    bell(659.25, 0.62, 0.08, 0.22);
+    bell(783.99, 0.92, 0.09, 0.34);
+    bell(1046.5, 0.96, 0.07, 0.36);
+  },
+  // Warm golden morning harp chord at 6:45 AM Sunrise
+  sunrise: () => {
+    [349.23, 440.0, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(f, 1.15, 0.062, i * 0.095));
+  },
 };
 
 export function play(name) {

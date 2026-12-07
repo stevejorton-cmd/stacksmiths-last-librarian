@@ -53,7 +53,8 @@ async function audit(page, label, { actionsVisible = false } = {}) {
     const bar = document.querySelector('.actions')?.getBoundingClientRect();
     const words = /\bgames?\b/i.test(document.body.innerText);
     const fightWords = /\bfights?\b|\bfighting\b/i.test(document.body.innerText);
-    return { overflowX, labelClips, small, actBottom: act ? Math.round(act.bottom) : null, vh: innerHeight, quizCovered: Boolean(quiz && bar && quiz.bottom > bar.top + 2), words, fightWords };
+    const attackWords = /\battacks?\b/i.test(document.body.innerText);
+    return { overflowX, labelClips, small, actBottom: act ? Math.round(act.bottom) : null, vh: innerHeight, quizCovered: Boolean(quiz && bar && quiz.bottom > bar.top + 2), words, fightWords, attackWords };
   });
   check(!m.overflowX, `${label}: horizontal overflow`);
   check(m.labelClips.length === 0, `${label}: clipped spine labels ${m.labelClips.slice(0, 4).join(', ')}`);
@@ -61,6 +62,7 @@ async function audit(page, label, { actionsVisible = false } = {}) {
   check(!m.quizCovered, `${label}: quiz hidden behind the action bar`);
   check(!m.words, `${label}: the word "game" appears`);
   check(!m.fightWords, `${label}: the word "fight" appears`);
+  check(!m.attackWords, `${label}: the word "attack" appears`);
   if (actionsVisible) check(m.actBottom !== null && m.actBottom <= m.vh, `${label}: main action off screen (${m.actBottom}/${m.vh})`);
 }
 
@@ -414,6 +416,80 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     check(!/Ready to defend|Ready for the fight|repair shel/i.test(txt), `${round}:${kind} overlay has no defense/repair spoiler`);
   }
   await ctx.close();
+}
+
+// ------------------------------------------------------------ 6. 5-Pillar Upgrade: lens deciding mark, telegraph, audit, PNG export, read-aloud, lesson jumper
+{
+  for (const vp of [{ width: 1366, height: 768 }, { width: 683, height: 384 }]) {
+    const tag = `${vp.width}x${vp.height}`;
+    const { ctx, page } = await openPage(vp);
+    await page.goto(BASE);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    if (vp.width === 1366) {
+      check(await page.evaluate(() => globalThis.__stacksmiths.data.settings.readAloud === false), 'Read aloud is off by default');
+    }
+
+    // Teacher Lesson Jumper: jump directly to Round 5 (Dewey Decimal Traps)
+    await page.click('[data-key="open-teacher"]');
+    await page.click('[data-key="ttab-jump"]');
+    await audit(page, `${tag} teacher lesson jump`);
+    await page.click('[data-key="jump:round:r6"]');
+    check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r6'), `${tag} Lesson jump reaches Round 5`);
+
+    // Deciding-mark highlighter inside Magnifier Lens on gap hover/focus
+    await page.click('.cart [data-act="pick"] >> nth=0');
+    await page.hover('.gap[data-gap="2"]');
+    const hasMark = await page.evaluate(() => Boolean(document.querySelector('.lens-compare .decide-char')));
+    check(hasMark, `${tag} Magnifier Lens highlights deciding mark on gap hover`);
+
+    // On-stage forecast telegraph in Defend 1
+    await page.click('[data-key="open-settings"]');
+    await page.click('[data-key="settings-teacher"]');
+    await page.click('[data-key="ttab-jump"]');
+    await page.click('[data-key="jump:ready:1"]');
+    await page.click('[data-key="begin-fight"]');
+    const teleText = (await page.textContent('.foe-telegraph')) || '';
+    check(/Next:\s*(Scatter|Shove|Tangle)/i.test(teleText), `${tag} On-stage enemy forecast telegraph displays (${teleText.trim()})`);
+    await audit(page, `${tag} telegraph arena`);
+
+    // Bonus Shelf Audit: open via Lesson Jump, verify Fiction & Dewey, solve to unlock Starlight Gold trim
+    await page.click('[data-key="open-settings"]');
+    await page.click('[data-key="settings-teacher"]');
+    await page.click('[data-key="ttab-jump"]');
+    await page.click('[data-key="jump:audit"]');
+    await audit(page, `${tag} bonus audit fiction`);
+    await page.click('[data-key="audit-dew"]');
+    await audit(page, `${tag} bonus audit dewey`);
+    // Solve the active Dewey audit cleanly using true sorted order
+    await page.evaluate(async () => {
+      const a = globalThis.__stacksmiths;
+      const { compareInSection } = await import(new URL('src/logic/callnumber.js', location.href).href);
+      const { isPlacementCorrect, orderWithout } = await import(new URL('src/logic/shelf.js', location.href).href);
+      for (let guard = 0; guard < 12 && !a.ui.audit.done; guard++) {
+        const sh = a.ui.audit.state;
+        const bad = sh.order.find((id) => !isPlacementCorrect(sh, id, a.books, a.config));
+        if (!bad) break;
+        const base = orderWithout(sh, bad);
+        let gap = base.length;
+        for (let i = 0; i < base.length; i++) {
+          if (compareInSection(a.books[bad], a.books[base[i]], a.config) <= 0) { gap = i; break; }
+        }
+        a.ui.held = bad;
+        a.act('place', { gap: String(gap) }, null);
+      }
+    });
+    check(await page.evaluate(() => globalThis.__stacksmiths.ui.audit.done && globalThis.__stacksmiths.data.stats.audits >= 1), `${tag} Bonus Shelf Audit solves & unlocks Starlight Gold`);
+    await audit(page, `${tag} bonus audit cleared`);
+
+    // Equip Starlight Gold trim & open Collectible Bot Card with PNG download button
+    await page.click('[data-key="audit-trim:starlight"]');
+    check(await page.evaluate(() => globalThis.__stacksmiths.data.build.trim === 'starlight'), `${tag} Unlocked Starlight Gold trim equips live`);
+    await page.click('[data-key="audit-card"]');
+    check(Boolean(await page.$('[data-key="card-download"]')), `${tag} Bot Card renders Save card as PNG button`);
+    await audit(page, `${tag} bot card with bonus trims`);
+    await ctx.close();
+  }
 }
 
 await browser.close();
