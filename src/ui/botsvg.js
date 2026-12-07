@@ -483,7 +483,70 @@ function laminateSheenSvg(defenseId, torso, upgraded) {
 }
 
 function ghostShape(p) {
-  return `<rect x="${(-p.w * 0.4).toFixed(1)}" y="${(-p.h * 0.4).toFixed(1)}" width="${(p.w * 0.8).toFixed(1)}" height="${(p.h * 0.8).toFixed(1)}" rx="10" class="ghost-line"/>`;
+  const rx = (p.w * 0.42).toFixed(1);
+  const ry = (p.h * 0.42).toFixed(1);
+  const s = (x, y) => `<path d="M${x} ${y - 4.5}L${x + 1.4} ${y - 1.4}L${x + 4.5} ${y}L${x + 1.4} ${y + 1.4}L${x} ${y + 4.5}L${x - 1.4} ${y + 1.4}L${x - 4.5} ${y}L${x - 1.4} ${y - 1.4}Z" fill="#ffe699"/>`;
+  return `<ellipse cx="0" cy="0" rx="${rx}" ry="${ry}" class="ghost-line"/>
+    <g class="ghost-stars" opacity=".88">${s(0, -p.h * 0.42)}${s(p.w * 0.42, 0)}${s(0, p.h * 0.42)}${s(-p.w * 0.42, 0)}</g>`;
+}
+
+/** Illuminated antique-gold conjuration sigil that awakens beneath the guardian on the alcove rug. */
+function conjureSigilSvg(id, builtCount, compact, mood) {
+  if (!builtCount) {
+    // Round 1 before Reveal: completely quiet, ordinary alcove — just 3 whisper-soft moonlight dust motes
+    return `<g class="alcove-dust" opacity=".42">
+      <circle cx="118" cy="242" r="1.8" fill="#ffeab3"/>
+      <circle cx="204" cy="216" r="1.4" fill="#ffeab3"/>
+      <circle cx="164" cy="268" r="1.6" fill="#fff4cf"/>
+    </g>`;
+  }
+  const rx = compact ? 92 : 114;
+  const ry = compact ? 13 : 16;
+  const col = mood === 'alarm' ? '#ff6b6b' : '#f2c85b';
+  const starPts = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4;
+    const x1 = (160 + Math.cos(a) * rx * 0.62).toFixed(1);
+    const y1 = (FLOOR - 2 + Math.sin(a) * ry * 0.62).toFixed(1);
+    const x2 = (160 + Math.cos(a) * rx * 0.94).toFixed(1);
+    const y2 = (FLOOR - 2 + Math.sin(a) * ry * 0.94).toFixed(1);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="1.3" opacity=".72"/>`;
+  }).join('');
+  return `<g class="conjure-sigil">
+    <ellipse cx="160" cy="${FLOOR - 2}" rx="${(rx * 1.16).toFixed(1)}" ry="${(ry * 1.35).toFixed(1)}" fill="url(#${id}-sigil)" opacity="${compact ? '.42' : '.72'}"/>
+    <ellipse class="bot-shadow" cx="160" cy="${FLOOR - 2}" rx="${(rx * 0.88).toFixed(1)}" ry="${(ry * 0.68).toFixed(1)}" fill="rgba(12,7,3,.44)"/>
+    ${compact ? '' : `<ellipse class="conjure-ring" cx="160" cy="${FLOOR - 2}" rx="${rx}" ry="${ry}" fill="none" stroke="${col}" stroke-width="1.8" stroke-dasharray="10 6" opacity=".78"/>
+      <ellipse cx="160" cy="${FLOOR - 2}" rx="${(rx * 0.72).toFixed(1)}" ry="${(ry * 0.72).toFixed(1)}" fill="none" stroke="#fff3c4" stroke-width="1" opacity=".55"/>
+      ${starPts}`}
+  </g>`;
+}
+
+/** Gentle golden stardust ribbons & sparkles binding floating books while the guardian is still taking shape. */
+function conjureRibbonsSvg(lay, o, missing, built) {
+  if (!built.length || o.compact) return '';
+  const has = (s) => Boolean(o.parts[s] && !missing.has(s));
+  const spark = (x, y, r, cls = '') => `<path class="conjure-mote ${cls}" d="M${x} ${y - r}L${x + r * 0.32} ${y - r * 0.32}L${x + r} ${y}L${x + r * 0.32} ${y + r * 0.32}L${x} ${y + r}L${x - r * 0.32} ${y + r * 0.32}L${x - r} ${y}L${x - r * 0.32} ${y - r * 0.32}Z" fill="#ffe89e"/>`;
+  const ribbons = [];
+  if (built.length < 13) {
+    // Graceful golden magic wisps lifting from the rug sigil through the hovering books (never mechanical sticks)
+    const anchors = built.slice(0, 6).map((s) => lay[s]).filter(Boolean);
+    const topY = Math.min(...anchors.map((p) => p.y), lay.base.y) - 18;
+    ribbons.push(`<path class="conjure-wisp" d="M98 ${FLOOR - 4} Q78 ${(FLOOR + topY) / 2} 138 ${topY + 12} T160 ${topY - 12}" fill="none" stroke="#f2c85b" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 7" opacity=".62"/>`);
+    ribbons.push(`<path class="conjure-wisp wisp-b" d="M222 ${FLOOR - 4} Q242 ${(FLOOR + topY) / 2} 182 ${topY + 16} T160 ${topY - 6}" fill="none" stroke="#fff0b8" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="4 8" opacity=".56"/>`);
+    if (has('base') && has('footL')) {
+      ribbons.push(`<path d="M${lay.footL.x} ${lay.footL.y - 6} Q${(lay.footL.x + lay.base.x) / 2 - 12} ${(lay.footL.y + lay.base.y) / 2} ${lay.base.x - 16} ${lay.base.y + 8}" fill="none" stroke="#ffd873" stroke-width="2" stroke-dasharray="3 5" opacity=".7"/>`);
+    }
+    if (has('base') && has('footR')) {
+      ribbons.push(`<path d="M${lay.footR.x} ${lay.footR.y - 6} Q${(lay.footR.x + lay.base.x) / 2 + 12} ${(lay.footR.y + lay.base.y) / 2} ${lay.base.x + 16} ${lay.base.y + 8}" fill="none" stroke="#ffd873" stroke-width="2" stroke-dasharray="3 5" opacity=".7"/>`);
+    }
+  }
+  const motes = [
+    spark(84, 286, 4.5, 'm1'),
+    spark(236, 278, 4, 'm2'),
+    spark(106, 212, 3.5, 'm3'),
+    spark(218, 198, 4.5, 'm1'),
+    spark(156, 298, 3.2, 'm2'),
+  ].join('');
+  return `<g class="conjure-threads">${ribbons.join('')}${motes}</g>`;
 }
 
 function renderSlot(slot, lay, o, trim, missing) {
@@ -507,14 +570,16 @@ const FALLEN_SPOTS = [
 
 function defs(id, coreColor, mood) {
   const glowCol = mood === 'alarm' ? '#ff4a4a' : coreColor;
+  const sigilCol = mood === 'alarm' ? '#ff5a5a' : '#f4ca5c';
   return `<defs>
     <radialGradient id="${id}-glow"><stop offset="0" stop-color="${glowCol}" stop-opacity=".95"/><stop offset=".48" stop-color="${glowCol}" stop-opacity=".32"/><stop offset="1" stop-color="${glowCol}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}-sigil"><stop offset="0" stop-color="#fff4c4" stop-opacity=".85"/><stop offset=".48" stop-color="${sigilCol}" stop-opacity=".42"/><stop offset="1" stop-color="${sigilCol}" stop-opacity="0"/></radialGradient>
   </defs>`;
 }
 
 export function renderBot(o) {
   const id = o.id || 'bot';
-  const { parts: lay, rods, pivots } = layoutFor(o.frame);
+  const { parts: lay, pivots } = layoutFor(o.frame);
   const trim = TRIM_BY_ID[o.trim]?.color || '#E4B64F';
   const coreColor = CORE_BY_ID[o.core]?.color || '#ffd76a';
   const missing = new Set(o.missing || []);
@@ -526,10 +591,7 @@ export function renderBot(o) {
   const up = o.upgrade || null;
   const slot = (s) => renderSlot(s, lay, o, trim, missing);
 
-  const skeleton = `<g class="skeleton">
-    ${rods.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${trim}" stroke-width="5" stroke-linecap="round"/>`).join('')}
-    ${rods.map(([x1, y1, x2, y2]) => `<circle cx="${x1}" cy="${y1}" r="5" fill="${trim}" stroke="${INK}" stroke-width="1.4"/><circle cx="${x2}" cy="${y2}" r="5" fill="${trim}" stroke="${INK}" stroke-width="1.4"/>`).join('')}
-  </g>`;
+  const conjureThreads = conjureRibbonsSvg(lay, o, missing, built);
 
   const backLayer = `
     <g class="bot-back-layer">
@@ -574,7 +636,9 @@ export function renderBot(o) {
   const c = lay.core;
   const aura = o.parts.core && !missing.has('core')
     ? `<circle cx="${c.x}" cy="${c.y}" r="${(68 + power * 54).toFixed(1)}" fill="url(#${id}-glow)" opacity="${(0.32 + power * 0.56).toFixed(2)}" class="core-aura"/>`
-    : '';
+    : built.length > 0 && !o.compact
+      ? `<circle cx="160" cy="${lay.base.y - 8}" r="74" fill="url(#${id}-glow)" opacity=".34" class="core-aura"/>`
+      : '';
 
   const fallen = missing.size
     ? `<g class="bot-fallen-layer">${[...missing].map((s, i) => {
@@ -587,14 +651,14 @@ export function renderBot(o) {
 
   const label = o.label || describeBot(o);
   const frameCls = o.frame ? `frame-${o.frame}` : 'frame-generic';
-  const cls = ['bot', frameCls, `mood-${mood}`, o.compact ? 'compact' : ''].filter(Boolean).join(' ');
+  const cls = ['bot', frameCls, `mood-${mood}`, o.compact ? 'compact' : '', built.length ? 'conjuring' : 'dormant'].filter(Boolean).join(' ');
   return `<svg class="${cls}" viewBox="0 0 ${VB_W} ${VB_H}" role="img" aria-label="${esc(label)}" focusable="false">
     ${defs(id, coreColor, mood)}
-    <ellipse class="bot-shadow" cx="160" cy="${FLOOR - 2}" rx="${o.compact ? 94 : 112}" ry="11" fill="rgba(12,7,3,.46)"/>
+    ${conjureSigilSvg(id, built.length, o.compact, mood)}
     <g class="bot-root">
       ${aura}
       <g class="bot-body-rig">
-        ${skeleton}
+        ${conjureThreads}
         ${backLayer}
         ${legsLayer}
         ${armL}
@@ -611,7 +675,7 @@ export function describeBot(o) {
   const n = ALL_PARTS.filter((s) => o.parts[s] && !(o.missing || []).includes(s)).length;
   const f = FRAME_BY_ID[o.frame];
   const lost = (o.missing || []).length;
-  const base = n === 0 ? 'An empty brass frame on the workbench, waiting for parts.' : `${f ? f.name : 'Stacksmith'} built from ${n} book${n === 1 ? '' : 's'}.`;
+  const base = n === 0 ? 'A quiet reading alcove with a round emerald rug.' : `${f ? f.name : 'Stacksmith'} conjured from ${n} book${n === 1 ? '' : 's'}.`;
   return `${base}${lost ? ` ${lost} part${lost === 1 ? ' is' : 's are'} knocked onto the floor.` : ''}${o.ghost ? ` Next part: ${PART_NAMES[o.ghost] || o.ghost}.` : ''}`;
 }
 

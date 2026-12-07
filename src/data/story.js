@@ -41,36 +41,36 @@ export const INTRO = [
     art: 'library-room',
     photo: 'keeper-vale',
     title: 'The empty desk',
-    body: 'Nobody is here. The librarian\u2019s chair is pushed back. Her tea is still half full. Next to it sits a photo of Ms. Vale in her workshop goggles. A return cart is parked by the desk with three books left on it, and on the workbench behind the desk sits an empty brass frame.',
+    body: 'Nobody is here. The librarian\u2019s chair is pushed back. Her tea is still warm. Next to it sits a framed photo of Ms. Vale\u2014just your everyday librarian in her green cardigan, a pencil tucked behind her ear. A return cart is parked by the desk with three books left on it, and behind the desk is a quiet reading alcove with a round woven rug.',
     thought: 'I guess I can clean up a bit while I wait.',
     action: 'Sort the cart',
   },
 ];
 
-/** Overlays shown over the library pane while the bench stays visible. */
+/** Overlays shown over the library pane while the reading alcove stays visible. */
 export const BEATS = {
   reveal: {
     title: '\u2026Wait, what?',
     body: [
-      'The three books glow. Then they lift off the cart, fly across the room, and click onto the brass frame on the workbench.',
-      'Two became feet and the third snapped on as a base, with the call numbers still showing.',
+      'The three books glow with golden light. They lift off the cart, drift into the reading alcove, and hover above the round rug.',
+      'A faint star pattern wakes up in the weave beneath them. Two books settle as feet, and the third clicks into place above them as a base\u2014with their call numbers still showing.',
     ],
-    thought: 'Wait\u2026 what is that thing on the workbench?',
-    action: 'Check the workbench',
+    thought: 'Wait\u2026 did Ms. Vale leave magic in here? What is gathering on that rug?',
+    action: 'Look closer',
   },
   blueprint: {
-    title: 'Blueprints',
+    title: 'A hidden folio',
     body: [
-      'Paper slides out from under the workbench: blueprints, covered in Ms. Vale\u2019s handwriting.',
+      'A leather folio tucked beside the reading chair slides open on its own\u2014pages of shimmering gold ink covered in Ms. Vale\u2019s neat librarian handwriting.',
     ],
-    blueprint: 'STACKSMITH. Powered by order. Built to guard the library if anything ever tries to scatter, shove, or tangle the shelves. Every book in its place adds a part.',
-    thought: 'Why would a library need a guard machine? What happens if I shelve more?',
+    blueprint: 'STACKSMITH. Conjured by order. Awakened to guard the library if anything ever tries to scatter, shove, or tangle the shelves. Every book returned to its true place binds another part.',
+    thought: 'Ms. Vale isn\u2019t just a plain librarian\u2026 she has a secret. What happens if I shelve more?',
     action: 'Shelve the fiction returns',
   },
   wake: {
     title: 'It\u2019s awake!',
     body: [
-      'The lamp eyes flicker on. Your Stacksmith sits up, looks around the library, and waves at you.',
+      'The lamp eyes flicker on. Your Stacksmith straightens up on the rug, looks around the library, and waves at you.',
       'Move your pointer around. It is watching you.',
     ],
     action: 'Wave back',
@@ -83,9 +83,9 @@ export const BEATS = {
     action: 'What is happening?',
   },
   note: {
-    title: 'A note from the chest plate',
-    body: ['A small door in the Stacksmith\u2019s chest pops open. A folded note falls out.'],
-    note: 'If you\u2019re reading this, the books chose you. Chaos has gotten into the stacks: every book out of place makes it stronger. I built the Stacksmiths to fight it, and I\u2019ve gone deeper into the Archive to find where it\u2019s coming from. Keep the shelves in order. Keep your Stacksmith together. I\u2019ll be back by sunrise. \u2014 V.',
+    title: 'A note from the chest clasp',
+    body: ['A folded slip of library paper drifts out from the Stacksmith\u2019s glowing heart.'],
+    note: 'If you\u2019re reading this, the books chose you. Chaos has gotten into the stacks: every book out of place makes it stronger. Librarians have conjured Stacksmiths to hold it back for generations, and I\u2019ve gone deeper into the Archive to find where it\u2019s coming from. Keep the shelves in order. Keep your Stacksmith bound together. I\u2019ll be back by sunrise. \u2014 V.',
     action: 'Get ready',
   },
   retreat: {
@@ -100,7 +100,7 @@ export const BEATS = {
     title: 'Something rises',
     body: [
       'The windows turn gray-pink. Morning is close.',
-      'Then every loose page in the library swirls into one place. Chaos spins up out of the Nonfiction stacks: a swirling whirlwind of flying sheets and bookmark ribbons, with two big eyes peeking out.',
+      'Then every loose page in the library swirls into one place. Chaos spins up out of the Nonfiction stacks: a swirling whirlwind of flying sheets and bookmark ribbons, with two fierce eyes glaring out.',
     ],
     action: 'Protect the library',
   },
@@ -128,7 +128,7 @@ export const FIGHT_TEXT = {
   2: {
     name: 'Chaos',
     art: 'chaos',
-    alt: 'Chaos, a playful whirlwind of swirling paper sheets, bookmark ribbons, and tumbling open books with two big eyes peeking out.',
+    alt: 'Chaos, a fierce whirlwind of swirling paper sheets, bookmark ribbons, and tumbling open books with glowing scowling eyes.',
     intro: 'Chaos spins above the Nonfiction stacks, a whirlwind of flying sheets, ribbons, and tumbling books. This is what has been scrambling the shelves all night.',
     won: 'Chaos unravels. The loose sheets drift down and settle, one by one, back into order.',
   },
@@ -138,7 +138,7 @@ export const ENDING = {
   title: 'Sunrise',
   body: [
     'Golden light pours through the windows. The scattered pages are gone. Every shelf reads in order.',
-    'The door opens. Ms. Vale walks in with a lantern, goggles pushed up on her head. She looks at the shelves. Then she looks at your Stacksmith, and she smiles.',
+    'The door opens. Ms. Vale walks in carrying an old brass lantern, wearing the same green cardigan from her desk photo. She looks at the neat shelves. Then she looks at your Stacksmith, and gives you a knowing smile.',
   ],
   quote: '\u201cI see the books chose well. You kept them in order all night.\u201d',
   after: 'She points under the desk. Your backpack has been there the whole time.',

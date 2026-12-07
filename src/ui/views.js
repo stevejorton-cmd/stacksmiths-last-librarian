@@ -109,7 +109,7 @@ function titleView(app) {
         <h2 class="logo" data-autofocus tabindex="-1">Stacksmiths</h2>
         <p class="sub">One Night in the Library</p>
         <div class="panel">
-          <p>Shelve books by their call numbers. Every book you shelve correctly flies to the workbench and becomes part of a machine made of books.</p>
+          <p>Shelve books by their call numbers. Every book you shelve in order awakens hidden library magic and conjures a guardian made of books.</p>
           <p class="small">About 30 minutes. No login. Progress saves on this device only.</p>
           <div class="btn-row">
             ${started ? `<button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue</button>` : `<button class="btn btn-primary" data-act="start" data-key="start">${icon('play')}Begin</button>`}
@@ -118,7 +118,7 @@ function titleView(app) {
           </div>
         </div>
       </div>
-      <img class="hero" src="${art('stacksmith')}" alt="A Stacksmith: a lopsided automaton built from hardcover books with a brass lamp head.">
+      <img class="hero" src="${art('stacksmith')}" alt="A Stacksmith: an enchanted guardian conjured from antique leather books with glowing lamp eyes.">
     </div>
   </section>`;
 }
@@ -130,7 +130,7 @@ function introView(app, i) {
       <h2 tabindex="-1">${esc(c.title)}</h2>
       ${c.note ? `<div class="door-note note-drop" role="note"><strong>${esc(c.note.heading)}</strong>${c.note.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
       <div class="${c.photo ? 'desk-row' : ''}">
-        ${c.photo ? `<figure class="desk-photo"><img src="${art(c.photo)}" alt="A framed photo of Ms. Vale, the librarian, with workshop goggles on her head, a leather apron over a cardigan, and a pencil behind her ear."><figcaption>On the desk: a photo of Ms. Vale</figcaption></figure>` : ''}
+        ${c.photo ? `<figure class="desk-photo"><img src="${art(c.photo)}" alt="A framed photo of Ms. Vale, an ordinary friendly librarian in a green knit cardigan and round reading glasses, holding an old leather book with a pencil in her bun."><figcaption>On the desk: a photo of Ms. Vale</figcaption></figure>` : ''}
         <div>
           <p>${esc(c.body)}</p>
           ${c.thought ? `<p class="thought">\u201c${esc(c.thought)}\u201d</p>` : ''}
@@ -153,7 +153,7 @@ function splitView(app) {
       <div class="pane-content" ${overlay ? 'inert' : ''}>${libraryContent(app)}</div>
       ${overlay}
     </section>
-    <section class="pane pane-bench" aria-label="Workbench">${benchPane(app)}</section>
+    <section class="pane pane-bench" aria-label="Reading alcove">${benchPane(app)}</section>
   </div>`;
 }
 
@@ -192,21 +192,21 @@ function benchPane(app) {
   const tname = b.frame
     ? typeName(b.frame, b.core)
     : beforeBlueprint(app)
-      ? (built ? 'Something coming together\u2026' : 'An empty brass frame')
-      : (built ? 'A Stacksmith, just getting started' : 'An empty brass frame');
+      ? (built ? 'Something is gathering\u2026' : 'Quiet and still')
+      : (built ? 'A Stacksmith, taking shape' : 'Quiet and still');
   // Several parts can arrive at once (Round 1): hide every arriving slot.
   let svg = botFor(app, { ghost });
   for (const slot of app.ui.arriving.slice(0, -1)) svg = svg.replace(`class="part" data-slot="${slot}"`, `class="part arriving" data-slot="${slot}"`);
   const footNote = preReveal
-    ? 'The bench is dark and quiet.'
+    ? 'Only a round rug, a warm lamp, and a quiet alcove.'
     : ghost
-      ? `${icon('arrowR')}Next correct book becomes: <b>${esc(PART_NAMES[ghost])}</b>`
+      ? `${icon('arrowR')}Next correct book conjures: <b>${esc(PART_NAMES[ghost])}</b>`
       : built
-        ? `${built} book${built === 1 ? '' : 's'} built in`
-        : 'The bench is dark and quiet.';
+        ? `${built} book${built === 1 ? '' : 's'} bound in`
+        : 'Only a round rug, a warm lamp, and a quiet alcove.';
   return `<div class="bench-wrap">
     <div class="bench-head">
-      <h2 class="bench-title">${b.name ? esc(b.name) : 'Ms. Vale\u2019s workbench'}</h2>
+      <h2 class="bench-title">${b.name ? esc(b.name) : 'The reading alcove'}</h2>
       <span class="bench-type">${esc(tname)}</span>
     </div>
     <div class="bench ${built ? '' : 'dark'}">${svg}</div>
@@ -219,7 +219,7 @@ function buildChips(app) {
   const b = app.data.build;
   const pre = beforeChaos(app);
   const chips = [];
-  if (b.frame) chips.push(`<li><b>Frame:</b> ${esc(FRAME_BY_ID[b.frame].name)} <span>(${esc(FRAME_BY_ID[b.frame].trait)})</span></li>`);
+  if (b.frame) chips.push(`<li><b>Form:</b> ${esc(FRAME_BY_ID[b.frame].name)} <span>(${esc(FRAME_BY_ID[b.frame].trait)})</span></li>`);
   if (b.core) chips.push(`<li><b>Core:</b> ${esc(CORE_BY_ID[b.core].name)} <span>(${esc(CORE_BY_ID[b.core].special)})</span></li>`);
   for (const id of b.attacks) chips.push(`<li><b>${pre ? 'Strike' : 'Attack'}:</b> ${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</li>`);
   for (const id of b.defenses) chips.push(`<li><b>Defense:</b> ${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</li>`);
@@ -375,10 +375,10 @@ function requestPane(app) {
 
 // ============================================================ overlays
 const CHOICE_TEXT = {
-  frame: ['Choose a frame', 'Ms. Vale\u2019s blueprints show three body frames. Each one has its own built-in trick. Looks never change strength.'],
+  frame: ['Choose a form', 'Ms. Vale\u2019s hidden folio shows three enchanted forms. Each one carries its own built-in trick. Looks never change strength.'],
   core: ['Choose a core', 'The core is its glowing heart. Fixing scattered shelves charges its Power Move.'],
-  attack: ['Choose a strike move', 'The blueprints include a strike move to clear trouble from the stacks. Each one has its own best moment.'],
-  defense: ['Choose a defense', 'The blueprints warn of three shelf hazards: Scatter, Shove, and Tangle. Each defense stops different ones.'],
+  attack: ['Choose a strike move', 'The folio teaches a strike move to clear trouble from the stacks. Each one has its own best moment.'],
+  defense: ['Choose a defense', 'The folio warns of three shelf hazards: Scatter, Shove, and Tangle. Each defense stops different ones.'],
   learn: ['Learn a new move', 'Pick a second attack or a second defense. More moves means more ways to answer Chaos.'],
   upgrade: ['Final form: power up one move', 'An upgraded attack deals 1 extra. An upgraded defense also hits back for 1 when it blocks.'],
 };
@@ -416,8 +416,8 @@ function choiceOverlay(app) {
     </button>`;
   }).join('');
   const swapNote = pre
-    ? 'You can still switch your frame, core, and first moves later before putting your Stacksmith to the test.'
-    : 'You can change your frame, core and first moves on the \u201cReady for the fight?\u201d card.';
+    ? 'You can still switch your form, core, and first moves later before putting your Stacksmith to the test.'
+    : 'You can change your form, core and first moves on the \u201cReady for the fight?\u201d card.';
   return `<div class="overlay" role="dialog" aria-modal="false" aria-labelledby="ov-title">
     <div class="overlay-card">
       <h2 id="ov-title" tabindex="-1" data-autofocus>${esc(title)}</h2>
@@ -435,7 +435,7 @@ function nameOverlay(app) {
   return `<div class="overlay" role="dialog" aria-modal="false" aria-labelledby="ov-title">
     <div class="overlay-card">
       <h2 id="ov-title" tabindex="-1" data-autofocus>Name your Stacksmith</h2>
-      <p>Its lamp eyes are almost ready to switch on. Pick a name and a trim color. These are just for looks.</p>
+      <p>Its lamp eyes are almost ready to awaken. Pick a name and a trim color. These are just for looks.</p>
       <fieldset class="name-set"><legend>Name</legend>
         <div class="btn-row">${names.map((n) => `<button class="btn name-btn" data-act="pick-name" data-name="${esc(n)}" data-key="name:${esc(n)}" aria-pressed="${sel === n}">${esc(n)}</button>`).join('')}
         <button class="btn btn-small" data-act="reroll-name" data-key="reroll-name">${icon('rotate')}Show 3 more names</button></div>
@@ -466,10 +466,17 @@ function beatOverlay(app, key) {
 }
 
 function blueprintSketch() {
-  return `<svg class="bp-sketch" viewBox="0 0 160 120" aria-hidden="true" focusable="false"><g fill="none" stroke="#cfe3ff" stroke-width="1.5">
-    <rect x="62" y="12" width="36" height="24" rx="3"/><circle cx="73" cy="24" r="4"/><circle cx="87" cy="24" r="4"/><path d="M80 36v6"/>
-    <rect x="58" y="42" width="44" height="40" rx="3"/><circle cx="80" cy="60" r="7"/><path d="M58 50l-16 18M102 50l16 18M68 82l-6 28M92 82l6 28"/>
-    <path d="M10 112h140" stroke-dasharray="4 4"/><path d="M118 20h30M118 30h22M118 40h26" stroke-width="1"/><path d="M12 20h30M12 30h20" stroke-width="1"/></g></svg>`;
+  // Illuminated gold-leaf conjuration emblem from Ms. Vale's hidden folio
+  return `<svg class="bp-sketch" viewBox="0 0 160 120" aria-hidden="true" focusable="false"><g fill="none" stroke="#f2c85b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="80" cy="60" r="46" stroke-dasharray="5 4" opacity=".82"/>
+    <circle cx="80" cy="60" r="34" opacity=".65"/>
+    <path d="M80 10l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="#ffe699" stroke="none" opacity=".9"/>
+    <path d="M54 68c9-5 18-5 26 2 8-7 17-7 26-2v-22c-9-5-18-5-26 2-8-7-17-7-26-2z" fill="rgba(242,200,91,.16)"/>
+    <path d="M80 48v22M60 53h12M88 53h12M60 60h11M89 60h11" opacity=".85"/>
+    <path d="M40 94q40 14 80 0" stroke-dasharray="3 4" opacity=".7"/>
+    <circle cx="32" cy="36" r="2.2" fill="#ffe699" stroke="none"/><circle cx="128" cy="36" r="2.2" fill="#ffe699" stroke="none"/>
+    <circle cx="38" cy="84" r="1.8" fill="#ffe699" stroke="none"/><circle cx="122" cy="84" r="1.8" fill="#ffe699" stroke="none"/>
+  </g></svg>`;
 }
 
 // ============================================================ ready card
@@ -491,19 +498,19 @@ function readyView(app, n) {
         <h2 class="section-title" tabindex="-1">Ready for the fight?</h2>
         <div class="foe-row"><div class="foe-thumb">${renderFoe(n, { mood: 'idle', id: `ready-foe-${n}`, label: ft.alt })}</div><p>${esc(ft.intro)}</p></div>
         <p class="small">Want to try something different? Switch between the options you were offered. No choice is stronger than another; each one fights differently.</p>
-        ${row('frame', 'Frame', o.frame, b.frame, (id) => FRAME_BY_ID[id].name)}
+        ${row('frame', 'Form', o.frame, b.frame, (id) => FRAME_BY_ID[id].name)}
         ${row('core', 'Core', o.core, b.core, (id) => CORE_BY_ID[id].name)}
         ${row('attack', 'First attack', o.attack, b.attacks[0], (id) => ATTACK_BY_ID[id].name)}
         ${row('defense', 'First defense', o.defense, b.defenses[0], (id) => DEFENSE_BY_ID[id].name)}
         <div class="move-list"><h3>Your moves</h3><ul>
           ${moves.map(({ t, m, up }) => `<li>${moveGlyph(t, 28)}<span><b>${esc(up ? m.up : m.name)}</b>${up ? ' (powered up)' : ''}: ${esc(m.does)}</span></li>`).join('')}
           ${b.core ? `<li>${moveGlyph('special', 28)}<span><b>${esc(CORE_BY_ID[b.core].special)}</b> (Power Move): ${esc(cap(CORE_BY_ID[b.core].does.replace(/^Power Move: /, '')))}</span></li>` : ''}
-          ${b.frame ? `<li>${coreGlyph(b.core, 28)}<span><b>${esc(FRAME_BY_ID[b.frame].trait)}</b> (frame trick): ${esc(FRAME_BY_ID[b.frame].does)}</span></li>` : ''}
+          ${b.frame ? `<li>${coreGlyph(b.core, 28)}<span><b>${esc(FRAME_BY_ID[b.frame].trait)}</b> (form trick): ${esc(FRAME_BY_ID[b.frame].does)}</span></li>` : ''}
         </ul></div>
         <div class="actions"><span class="spacer"></span><button class="btn btn-danger" data-act="begin-fight" data-n="${n}" data-key="begin-fight">${icon('play')}Begin the fight</button></div>
       </div>
     </section>
-    <section class="pane pane-bench" aria-label="Workbench">${benchPane(app)}</section>
+    <section class="pane pane-bench" aria-label="Reading alcove">${benchPane(app)}</section>
   </div>`;
 }
 
@@ -661,7 +668,7 @@ function cardView(app) {
         <div class="card-bot">${renderBot({ frame: b.frame, core: b.core, trim: b.trim, attacks: b.attacks, defenses: b.defenses, upgrade: b.upgrade, parts: b.parts, books: app.books, mood: 'awake', id: 'card' })}</div>
         <div class="card-info">
           ${b.attacks[0] && b.defenses[0] ? `<p class="card-style">Fighting style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : ''}
-          ${f ? `<p><b>Frame trick, ${esc(f.trait)}:</b> ${esc(f.does)}</p>` : ''}
+          ${f ? `<p><b>Form trick, ${esc(f.trait)}:</b> ${esc(f.does)}</p>` : ''}
           ${c ? `<p><b>Power Move, ${esc(c.special)}:</b> ${esc(cap(c.does.replace(/^Power Move: /, '')))}</p>` : ''}
           <ul class="card-moves">${moves}</ul>
           <div class="card-meta"><span><b>Trim:</b> ${esc(TRIM_BY_ID[b.trim]?.name || 'Brass')}</span><span class="card-serial">${esc(botSerial(b))}</span></div>

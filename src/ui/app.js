@@ -431,7 +431,7 @@ export class App {
       for (const x of cart) this.givePart('r1', x);
       play('chime');
       this.go('beat:reveal');
-      this.announce('All three books are sorted. They glow, fly across the room, and click onto the brass frame as feet and a base.');
+      this.announce('All three books are sorted. They glow with golden light, drift into the reading alcove, and bind together over the round rug as feet and a base.');
     }
   }
 
