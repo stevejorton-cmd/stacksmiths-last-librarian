@@ -138,7 +138,7 @@ export const ENDING = {
   title: 'Sunrise',
   body: [
     'Golden light pours through the windows. The scattered pages are gone. Every shelf reads in order.',
-    'The door opens. Ms. Vale walks in carrying an old brass lantern, wearing the same green cardigan from her desk photo. She looks at the neat shelves. Then she looks at your Stacksmith, and gives you a knowing smile.',
+    'The door opens. Ms. Vale walks in cradling a small stack of old books from the Archive, wearing the same green cardigan from her desk photo. She looks at the neat shelves. Then she looks at your Stacksmith, and gives you a knowing smile.',
   ],
   quote: '\u201cI see the books chose well. You kept them in order all night.\u201d',
   after: 'She points under the desk. Your backpack has been there the whole time.',
