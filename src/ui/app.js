@@ -22,8 +22,8 @@ import { resumable } from './resume.js';
 export const STEP_NEXT = {
   'intro:0': 'intro:1',
   'intro:1': 'round:r1',
-  'beat:reveal': 'round:r2',
-  'beat:blueprint': 'round:r3',
+  'beat:reveal': 'beat:blueprint',
+  'beat:blueprint': 'round:r2',
   'beat:wake': 'beat:warning',
   'beat:warning': 'beat:note',
   'beat:note': 'ready:1',
@@ -33,7 +33,7 @@ export const STEP_NEXT = {
 
 /** Which finished round shows (locked) behind a story beat. */
 export const BEAT_BACKDROP = {
-  'beat:reveal': 'r1', 'beat:blueprint': 'r2', 'beat:wake': 'r3', 'beat:warning': 'r3', 'beat:note': 'r3', 'beat:retreat': 'r3', 'beat:dawn': 'r6',
+  'beat:reveal': 'r1', 'beat:blueprint': 'r1', 'beat:wake': 'r3', 'beat:warning': 'r3', 'beat:note': 'r3', 'beat:retreat': 'r3', 'beat:dawn': 'r6',
 };
 
 const KNOWN_STEPS = new Set([
@@ -72,7 +72,7 @@ export class App {
     const { data, notice } = loadSave(this.storage);
     this.data = this.normalize(data);
     this.ui = {
-      notice, held: null, hintLevel: {}, feedback: null, modal: null, query: '', field: 'any', flights: [], fight: null, quiz: null,
+      notice, held: null, drag: null, hintLevel: {}, feedback: null, modal: null, query: '', field: 'any', flights: [], fight: null, quiz: null,
       csv: null, teacherTab: 'settings', highlight: [], mood: null, snapped: null, arriving: [], nameSel: null,
     };
     setSound(this.data.settings.sound);
@@ -173,7 +173,21 @@ export class App {
     this.root.addEventListener('click', (e) => {
       if (e.target.hasAttribute?.('data-modal-root')) { this.closeModal(); return; }
       const t = e.target.closest('[data-act]');
-      if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return;
+      if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') {
+        const binBox = this.data.step === 'round:r1' ? e.target.closest?.('[data-drop-bin]') : null;
+        if (binBox) {
+          if (this.ui.held) {
+            e.preventDefault();
+            this.ui.fromPointer = e.detail > 0;
+            this.act('bin', { bin: binBox.dataset.dropBin }, binBox);
+          } else {
+            this.ui.feedback = { kind: 'info', text: 'Click a book on the cart first, then click a section bin \u2014 or drag a book straight into a bin.' };
+            this.announce(this.ui.feedback.text);
+            this.render();
+          }
+        }
+        return;
+      }
       e.preventDefault();
       this.ui.fromPointer = e.detail > 0;
       this.act(t.dataset.act, t.dataset, t);
@@ -197,6 +211,96 @@ export class App {
         t.files[0].text().then((txt) => this.importProgress(txt));
       }
       if (t.dataset.input === 'lab') { this.ui.lab = { ...(this.ui.lab || {}), [t.name]: t.value }; this.startLab(); }
+    });
+    // Drag-and-drop alongside click-to-place for both Round 1 bins and shelf gaps.
+    let overEl = null;
+    const setOver = (el) => {
+      if (overEl === el) return;
+      if (overEl) overEl.classList.remove('drag-over');
+      overEl = el;
+      if (overEl) overEl.classList.add('drag-over');
+    };
+    const resolveShelfGap = (e) => {
+      const direct = e.target.closest?.('.gap');
+      if (direct) return direct;
+      const spine = e.target.closest?.('.shelf-row .spine');
+      if (spine) {
+        const r = spine.getBoundingClientRect();
+        const side = e.clientX < r.left + r.width / 2 ? spine.previousElementSibling : spine.nextElementSibling;
+        if (side?.classList?.contains('gap')) return side;
+      }
+      const box = e.target.closest?.('.bookcase');
+      if (!box) return null;
+      const gaps = [...box.querySelectorAll('.gap')];
+      let best = null;
+      let bestDist = Infinity;
+      for (const g of gaps) {
+        const r = g.getBoundingClientRect();
+        const dx = e.clientX - (r.left + r.width / 2);
+        const dy = (e.clientY - (r.top + r.height / 2)) * 2;
+        const d = dx * dx + dy * dy;
+        if (d < bestDist) { bestDist = d; best = g; }
+      }
+      return best;
+    };
+    this.root.addEventListener('dragstart', (e) => {
+      const spine = e.target.closest?.('.spine[draggable="true"]');
+      if (!spine) return;
+      const id = spine.dataset.id;
+      const act = spine.dataset.act;
+      if (!id || (act !== 'pick' && act !== 'pick-sort')) return;
+      const kind = act === 'pick-sort' ? 'sort' : 'shelf';
+      this.ui.drag = { id, kind };
+      spine.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', id);
+      }
+      // Open drop targets right after the browser snapshots the drag ghost.
+      setTimeout(() => {
+        if (this.ui.drag?.id !== id) return;
+        if (this.ui.held !== id) {
+          this.ui.held = id;
+          this.ui.feedback = null;
+          if (kind === 'shelf' && this.activeSetId() === 'fic5' && id === SETS.fic5.tutorialBook) this.data.flags.coachPicked = true;
+          this.ui.fromPointer = true;
+          this.render();
+        }
+      }, 0);
+    });
+    this.root.addEventListener('dragover', (e) => {
+      if (!this.ui.drag) return;
+      if (this.ui.drag.kind === 'sort') {
+        const binEl = e.target.closest?.('[data-drop-bin]');
+        if (binEl) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; setOver(binEl); }
+        else setOver(null);
+      } else {
+        const gapEl = resolveShelfGap(e);
+        const cartEl = !gapEl ? e.target.closest?.('[data-drop-cart]') : null;
+        if (gapEl || cartEl) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; setOver(gapEl || cartEl); }
+        else setOver(null);
+      }
+    });
+    this.root.addEventListener('drop', (e) => {
+      if (!this.ui.drag) return;
+      const drag = this.ui.drag;
+      this.ui.drag = null;
+      setOver(null);
+      this.ui.held = drag.id;
+      this.ui.fromPointer = true;
+      if (drag.kind === 'sort') {
+        const binEl = e.target.closest?.('[data-drop-bin]');
+        if (binEl) { e.preventDefault(); this.act('bin', { bin: binEl.dataset.dropBin }, binEl); }
+      } else {
+        const gapEl = resolveShelfGap(e);
+        if (gapEl) { e.preventDefault(); this.act('place', { gap: gapEl.dataset.gap }, gapEl); }
+        else if (e.target.closest?.('[data-drop-cart]')) { e.preventDefault(); this.act('unshelve', {}, null); }
+      }
+    });
+    this.root.addEventListener('dragend', () => {
+      this.ui.drag = null;
+      setOver(null);
+      for (const el of this.root.querySelectorAll('.spine.dragging')) el.classList.remove('dragging');
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -249,6 +353,7 @@ export class App {
     if (step === 'title' && this.data.step !== 'title') this.data.resumeStep = resumable(this.data.step);
     this.data.step = step;
     this.ui.held = null;
+    this.ui.drag = null;
     this.ui.feedback = null;
     this.ui.highlight = [];
     this.ui.problem = null;
@@ -289,7 +394,7 @@ export class App {
     this.ui.held = this.ui.held === ds.id ? null : ds.id;
     if (this.ui.held) {
       const b = BOOKS[ds.id];
-      this.announce(`Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a section.`);
+      this.announce(`Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a section bin.`);
       this.ui.focusFirstBin = true;
     }
   }
@@ -310,7 +415,7 @@ export class App {
     if (ok) {
       this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} goes in ${name}.` };
     } else {
-      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is not ${name}. Its first line, ${first}, means ${this.config.sectionNames[correct]}. Pick it up and move it.` };
+      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is not ${name}. Its first line, ${first}, means ${this.config.sectionNames[correct]}. Click or drag it into ${this.config.sectionNames[correct]}.` };
       this.ui.mood = 'hmm';
       this.ui.highlight = [id];
     }
@@ -322,7 +427,7 @@ export class App {
       for (const x of cart) this.givePart('r1', x);
       play('chime');
       this.go('beat:reveal');
-      this.announce('All three books are sorted. They glow, fly across the room, and click onto the brass frame as feet.');
+      this.announce('All three books are sorted. They glow, fly across the room, and click onto the brass frame as feet and a base.');
     }
   }
 
@@ -364,7 +469,7 @@ export class App {
     if (ok) {
       this.ui.feedback = { kind: 'success', text: repair ? `${formatCallNumber(b.callNumber)} fits ${where}. A part snaps back on.` : `${formatCallNumber(b.callNumber)} fits ${where}. It flies to the bench.` };
     } else {
-      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}. Your Stacksmith tilts its head. Compare the label with both neighbors, or ask for a hint.` };
+      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}. Click it on the shelf (or drag it) to move it, or ask for a hint.` };
       this.ui.mood = 'hmm';
     }
     this.announce(this.ui.feedback.text);
@@ -465,11 +570,13 @@ export class App {
     if (!setId) return;
     const res = checkShelf(this.data.shelves[setId], this.books, this.config);
     if (!res.ok) {
-      this.ui.feedback = { kind: 'error', text: res.problem.message };
+      const nudge = res.problem.type === 'order' ? ' Click the outlined book on the shelf (or drag it) to move it.' : '';
+      const msg = `${res.problem.message}${nudge}`;
+      this.ui.feedback = { kind: 'error', text: msg };
       this.ui.highlight = [res.problem.bookId, res.problem.otherId].filter(Boolean);
       this.ui.problem = res.problem.bookId;
       play('soft');
-      this.announce(res.problem.message);
+      this.announce(msg);
       return;
     }
     this.ui.problem = null;
@@ -519,7 +626,7 @@ export class App {
     let text = '';
     if (pc.kind === 'frame') { b.frame = opt.id; text = `${FRAMES.find((f) => f.id === opt.id).name} frame chosen. Watch the bench.`; }
     if (pc.kind === 'core') { b.core = opt.id; text = `${CORES.find((c) => c.id === opt.id).name} installed.`; }
-    if (pc.kind === 'attack') { b.attacks = [opt.id]; text = `Attack learned: ${ATTACK_BY_ID[opt.id].name}.`; }
+    if (pc.kind === 'attack') { b.attacks = [opt.id]; text = `Strike move learned: ${ATTACK_BY_ID[opt.id].name}.`; }
     if (pc.kind === 'defense') { b.defenses = [opt.id]; text = `Defense learned: ${DEFENSE_BY_ID[opt.id].name}.`; }
     if (pc.kind === 'learn') {
       if (opt.type === 'attack' && !b.attacks.includes(opt.id)) b.attacks.push(opt.id);

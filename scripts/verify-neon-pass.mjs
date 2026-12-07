@@ -151,7 +151,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
 
   // Beats
   for (const key of ['reveal', 'blueprint', 'wake', 'warning', 'note', 'retreat', 'dawn']) {
-    await jump(page, `beat:${key}`, { through: { reveal: 'r1', blueprint: 'r2', wake: 'r3', warning: 'r3', note: 'r3', retreat: 'r3', dawn: null }[key] });
+    await jump(page, `beat:${key}`, { through: { reveal: 'r1', blueprint: 'r1', wake: 'r3', warning: 'r3', note: 'r3', retreat: 'r3', dawn: null }[key] });
     await audit(page, `${tag} beat ${key}`);
   }
 
@@ -272,6 +272,95 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     check(remote.length === 0, `Standalone: zero network requests ${remote.slice(0, 3).join(', ')}`);
     await ctx.close();
   }
+}
+
+// ------------------------------------------------------------ 5. No spoilers, Round 1 UX, whole-bin click & drag-and-drop
+{
+  const { ctx, page } = await openPage({ width: 1366, height: 768 });
+  await page.goto(BASE);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.click('[data-key="start"]');
+  await page.click('[data-key="skip-intro"]');
+
+  // Round 1 must not spoil the Reveal beat
+  const r1Pill = (await page.textContent('.count-pill')) || '';
+  const r1Bench = (await page.textContent('.pane-bench')) || '';
+  const r1Coach = (await page.textContent('.coach')) || '';
+  check(/0 of 3 sorted/i.test(r1Pill), `Round 1 pill says sorted, not built (${r1Pill})`);
+  check(!/Next correct book becomes/i.test(r1Bench), 'Round 1 bench hides next-part spoiler');
+  check(!(await page.$('.pane-bench .ghost-line')), 'Round 1 bench has no ghost outline before reveal');
+  check(/Click a book.*drag/i.test(r1Coach), 'Round 1 shows click-or-drag start prompt');
+
+  // Holding a book in Round 1 says section bin (never "gap"), and whole bin body is clickable
+  await page.click('.cart [data-id="m-mon"]');
+  const r1Lens = (await page.textContent('.lens')) || '';
+  check(/section bin/i.test(r1Lens) && !/\bgap\b/i.test(r1Lens), `Round 1 lens mentions section bin, not gap (${r1Lens})`);
+  await page.click('[data-drop-bin="fiction"] .bin-books');
+  check(await page.evaluate(() => globalThis.__stacksmiths.data.sort.placed['m-mon'] === 'fiction'), 'Round 1: clicking empty bin body drops held book');
+
+  // Real mouse drag helper (moves pointer smoothly like a real Chromebook trackpad drag)
+  const mouseDrag = async (srcSel, dstFn) => {
+    const s = await page.locator(srcSel).boundingBox();
+    await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(s.x + s.width / 2 + 8, s.y + s.height / 2 + 8, { steps: 3 });
+    await page.waitForTimeout(60);
+    const d = await dstFn();
+    await page.mouse.move(d.x, d.y, { steps: 8 });
+    await page.waitForTimeout(40);
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+  };
+
+  // Real drag-and-drop on Round 1 (remaining two books)
+  await mouseDrag('.cart [data-id="m-oka"]', async () => {
+    const r = await page.locator('[data-drop-bin="graphic"] .bin-books').boundingBox();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  check(await page.evaluate(() => globalThis.__stacksmiths.data.sort.placed['m-oka'] === 'graphic'), 'Round 1: drag-and-drop into bin works');
+  await mouseDrag('.cart [data-id="m-ald"]', async () => {
+    const r = await page.locator('[data-drop-bin="nonfiction"]').boundingBox();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'beat:reveal'), 'Round 1 completes into beat:reveal');
+  const revBench = (await page.textContent('.pane-bench')) || '';
+  check(!/Stacksmith/i.test(revBench), 'beat:reveal workbench does not spoil "Stacksmith" before blueprints');
+
+  // Reveal advances directly into Blueprints BEFORE Round 2
+  await page.click('[data-act="next"]');
+  check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'beat:blueprint'), 'beat:reveal advances to beat:blueprint before Round 2');
+  await page.click('[data-act="next"]');
+  check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r2'), 'beat:blueprint advances to round:r2');
+
+  // Real drag-and-drop on Round 2 shelf (drag FIC / RIV into wrong spot first to test misplaced-book nudge, then right spot)
+  await mouseDrag('.cart [data-id="f-riv"]', async () => {
+    const r = await page.locator('.shelf-row .spine[data-book="f-pel"]').boundingBox();
+    return { x: r.x + 10, y: r.y + r.height / 2 };
+  });
+  const wrongFb = (await page.textContent('.feedback.error')) || '';
+  check(/Click it on the shelf.*drag it/i.test(wrongFb), `Misplaced book nudges click-or-drag (${wrongFb})`);
+  // Now drag the misplaced book right off the shelf between REY and ROB
+  await mouseDrag('.shelf-row .spine[data-book="f-riv"]', async () => {
+    const r1 = await page.locator('.shelf-row .spine[data-book="f-rey"]').boundingBox();
+    const r2 = await page.locator('.shelf-row .spine[data-book="f-rob"]').boundingBox();
+    return { x: (r1.x + r1.width + r2.x) / 2, y: r1.y + r1.height / 2 };
+  });
+  const rivOk = await page.evaluate(() => {
+    const a = globalThis.__stacksmiths;
+    const ord = a.data.shelves.fic5.order;
+    return ord.indexOf('f-rey') < ord.indexOf('f-riv') && ord.indexOf('f-riv') < ord.indexOf('f-rob');
+  });
+  check(rivOk, 'Round 2: drag-and-drop snaps shelf book between REY and ROB');
+
+  // Pre-Chaos choice overlays (Round 2 frame/core, Round 3 attack/defense) must not mention Chaos, Ready for the fight, or repair shelves
+  for (const [round, kind] of [['r2', 'frame'], ['r2', 'core'], ['r3', 'attack'], ['r3', 'defense']]) {
+    await jump(page, `round:${round}`, { pending: { round, kind }, through: round === 'r2' ? 'r1' : 'r2' });
+    const txt = (await page.textContent('.overlay-card')) || '';
+    check(!/\bChaos\b/i.test(txt), `${round}:${kind} overlay has no Chaos spoiler`);
+    check(!/Ready for the fight|repair shel/i.test(txt), `${round}:${kind} overlay has no fight/repair spoiler`);
+  }
+  await ctx.close();
 }
 
 await browser.close();

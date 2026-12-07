@@ -130,3 +130,23 @@ test('bot serials are short and stable', () => {
   assert.match(botSerial(b), /^SS-[A-Z]+-[0-9A-F]{4}$/);
   assert.equal(botSerial(b), botSerial({ ...b }));
 });
+
+test('blueprint-stage descriptions never spoil Chaos, fights, or repair shelves', () => {
+  const spoiler = /\b(chaos|fight|fights|fighting|repair|repairs)\b/i;
+  for (const f of FRAMES) {
+    assert.ok(f.planDoes, `frame ${f.id} has planDoes`);
+    assert.doesNotMatch(f.planDoes, spoiler, `frame ${f.id} planDoes`);
+  }
+  for (const c of CORES) {
+    assert.ok(c.planDoes, `core ${c.id} has planDoes`);
+    assert.doesNotMatch(c.planDoes, spoiler, `core ${c.id} planDoes`);
+  }
+  for (const a of ATTACKS) {
+    assert.ok(a.planDoes, `attack ${a.id} has planDoes`);
+    assert.doesNotMatch(a.planDoes, spoiler, `attack ${a.id} planDoes`);
+  }
+  for (const d of DEFENSES) {
+    assert.doesNotMatch(d.does, spoiler, `defense ${d.id} does`);
+  }
+  assert.equal(ROUNDS.r2.next, 'round:r3');
+});

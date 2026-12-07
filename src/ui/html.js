@@ -45,7 +45,7 @@ export function spineHTML(b, { act, pressed, extraClass = '', interactive = true
   if (!interactive) {
     return `<div class="${cls} anchor" style="${style}" role="img" data-book="${esc(b.id)}" aria-label="${esc(label || bookAria(b))}">${inner}</div>`;
   }
-  return `<button type="button" class="${cls}" style="${style}" ${attr({ 'data-act': act, 'data-id': b.id, 'data-book': b.id, 'data-key': key || `${act}:${b.id}`, 'aria-pressed': pressed ? 'true' : 'false', 'aria-label': label || bookAria(b) })}>${inner}</button>`;
+  return `<button type="button" class="${cls}" style="${style}" ${attr({ draggable: 'true', 'data-act': act, 'data-id': b.id, 'data-book': b.id, 'data-key': key || `${act}:${b.id}`, 'aria-pressed': pressed ? 'true' : 'false', 'aria-label': label || bookAria(b) })}>${inner}</button>`;
 }
 
 export function availHTML(a) {

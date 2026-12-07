@@ -19,8 +19,13 @@ const ART = (globalThis.__STACKSMITHS_ART__ || {});
 export const art = (name) => ART[name] || `assets/art/${name}.webp`;
 
 const aOrAn = (word) => (/^(hour|honest|[aeiou])/i.test(word) ? 'an' : 'a');
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 const ROUND_LABEL = { r1: 'Round 1', r2: 'Round 2', r3: 'Round 3', r5: 'Round 4', r6: 'Round 5' };
+const PRE_CHAOS = new Set(['title', 'intro:0', 'intro:1', 'round:r1', 'beat:reveal', 'beat:blueprint', 'round:r2', 'round:r3', 'beat:wake', 'beat:warning']);
+const beforeChaos = (app) => PRE_CHAOS.has(app.data.step);
+const beforeReveal = (app) => app.data.step === 'round:r1';
+const beforeBlueprint = (app) => app.data.step === 'round:r1' || app.data.step === 'beat:reveal';
 
 // ============================================================ shell
 export function renderApp(app) {
@@ -55,6 +60,10 @@ function objectiveFor(app) {
   if (r) {
     const round = ROUNDS[r];
     const set = SETS[round.set];
+    if (r === 'r1') {
+      const sorted = set.cart.filter((id) => app.data.sort.placed[id] === sectionOf(BOOKS[id].callNumber, app.config)).length;
+      return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${sorted} of ${set.cart.length} sorted` };
+    }
     const done = partsBuilt(app.data.build, r);
     return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${done} of ${round.slots.length} built` };
   }
@@ -176,41 +185,57 @@ function botFor(app, extra = {}) {
 function benchPane(app) {
   const b = app.data.build;
   const r = app.roundId();
-  const ghost = r && !app.data.pendingChoice ? nextSlot(b, r) : null;
+  const preReveal = beforeReveal(app);
+  const ghost = !preReveal && r && !app.data.pendingChoice ? nextSlot(b, r) : null;
   const built = ALL_PARTS.filter((x) => b.parts[x]).length;
-  const tname = b.frame ? typeName(b.frame, b.core) : built ? 'A Stacksmith, just getting started' : 'An empty brass frame';
+  const tname = b.frame
+    ? typeName(b.frame, b.core)
+    : beforeBlueprint(app)
+      ? (built ? 'Something coming together\u2026' : 'An empty brass frame')
+      : (built ? 'A Stacksmith, just getting started' : 'An empty brass frame');
   // Several parts can arrive at once (Round 1): hide every arriving slot.
   let svg = botFor(app, { ghost });
   for (const slot of app.ui.arriving.slice(0, -1)) svg = svg.replace(`class="part" data-slot="${slot}"`, `class="part arriving" data-slot="${slot}"`);
+  const footNote = preReveal
+    ? 'The bench is dark and quiet.'
+    : ghost
+      ? `${icon('arrowR')}Next correct book becomes: <b>${esc(PART_NAMES[ghost])}</b>`
+      : built
+        ? `${built} book${built === 1 ? '' : 's'} built in`
+        : 'The bench is dark and quiet.';
   return `<div class="bench-wrap">
     <div class="bench-head">
       <h2 class="bench-title">${b.name ? esc(b.name) : 'Ms. Vale\u2019s workbench'}</h2>
       <span class="bench-type">${esc(tname)}</span>
     </div>
     <div class="bench ${built ? '' : 'dark'}">${svg}</div>
-    <p class="next-part" aria-live="polite">${ghost ? `${icon('arrowR')}Next correct book becomes: <b>${esc(PART_NAMES[ghost])}</b>` : built ? `${built} book${built === 1 ? '' : 's'} built in` : 'The bench is dark and quiet.'}</p>
+    <p class="next-part" aria-live="polite">${footNote}</p>
     ${buildChips(app)}
   </div>`;
 }
 
 function buildChips(app) {
   const b = app.data.build;
+  const pre = beforeChaos(app);
   const chips = [];
   if (b.frame) chips.push(`<li><b>Frame:</b> ${esc(FRAME_BY_ID[b.frame].name)} <span>(${esc(FRAME_BY_ID[b.frame].trait)})</span></li>`);
   if (b.core) chips.push(`<li><b>Core:</b> ${esc(CORE_BY_ID[b.core].name)} <span>(${esc(CORE_BY_ID[b.core].special)})</span></li>`);
-  for (const id of b.attacks) chips.push(`<li><b>Attack:</b> ${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</li>`);
+  for (const id of b.attacks) chips.push(`<li><b>${pre ? 'Strike' : 'Attack'}:</b> ${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</li>`);
   for (const id of b.defenses) chips.push(`<li><b>Defense:</b> ${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</li>`);
   if (!chips.length) return '';
-  const style = b.attacks[0] && b.defenses[0] ? `<p class="style-name">Fighting style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : '';
+  const style = b.attacks[0] && b.defenses[0] ? `<p class="style-name">${pre ? 'Guard style' : 'Fighting style'}: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : '';
   return `<div class="build-box">${style}<ul class="build-chips">${chips.join('')}</ul></div>`;
 }
 
-function lensHTML(app, id) {
+function lensHTML(app, id, { isSort = false } = {}) {
   if (!id) return '';
   const b = app.books[id];
+  const help = isSort
+    ? 'Holding this book. Click a section bin below (or drag it there). Esc puts it down.'
+    : 'Holding this book. Choose a gap on the shelf, or send it back to the cart. Esc puts it down.';
   return `<div class="lens ${app.data.settings.magnifier ? 'big' : ''}" aria-hidden="true">
     <div class="lens-label">${labelHTML(b.callNumber)}</div>
-    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div class="small">Holding this book. Choose a gap, or send it back to the cart. Esc puts it down.</div></div>
+    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div class="small">${help}</div></div>
   </div>`;
 }
 
@@ -220,7 +245,7 @@ function coachHTML(app, setId, locked) {
   if (locked) return '';
   const f = app.data.flags;
   if (setId === 'fic5') {
-    if (!f.coachPicked) return `<div class="coach">${icon('info')}<div><b>Start here.</b> Pick up <b>FIC / RIV</b> from the cart. ${esc(NOTEBOOK.firstBook)}</div></div>`;
+    if (!f.coachPicked) return `<div class="coach">${icon('info')}<div><b>Start here.</b> Click (or drag) <b>FIC / RIV</b> from the cart. ${esc(NOTEBOOK.firstBook)}</div></div>`;
     if (!f.coachPlaced) return `<div class="coach">${icon('info')}<div>RIV starts with R, like REY and ROB. Compare the <b>second</b> letter: I comes after E and before O. Choose the outlined gap between <b>FIC / REY</b> and <b>FIC / ROB</b>.</div></div>`;
     return '';
   }
@@ -239,7 +264,7 @@ function shelfPane(app, setId, { locked = false, round = null, inFight = false }
   const done = app.ui.roundDone;
   const cart = `<div>
     <div class="cart-label">${icon('book')}${inFight ? 'Scattered by Chaos' : 'Return cart'} <span class="cart-left">(${shelf.cart.length} left)</span></div>
-    <div class="cart" role="group" aria-label="${inFight ? 'Scattered books' : 'Return cart'}">${shelf.cart.length ? shelf.cart.map((id) => spineHTML(books[id], { act: 'pick', pressed: held === id, key: `pick:${id}`, interactive: !locked, extraClass: tutorialPulse(app, setId, id) })).join('') : `<span class="cart-empty">${locked ? 'All shelved.' : 'Cart empty.'}</span>`}</div>
+    <div class="cart" data-drop-cart="1" role="group" aria-label="${inFight ? 'Scattered books' : 'Return cart'}">${shelf.cart.length ? shelf.cart.map((id) => spineHTML(books[id], { act: 'pick', pressed: held === id, key: `pick:${id}`, interactive: !locked, extraClass: tutorialPulse(app, setId, id) })).join('') : `<span class="cart-empty">${locked ? 'All shelved.' : 'Cart empty.'}</span>`}</div>
   </div>`;
   const base = held ? orderWithout(shelf, held) : shelf.order;
   const parts = [];
@@ -306,19 +331,25 @@ function sortPane(app, locked) {
   const cart = set.cart.filter((id) => !placed[id]);
   const cfg = app.config;
   const binDesc = { fiction: 'FIC', graphic: 'GN', biography: 'BIO', nonfiction: '000\u2013999' };
+  const coach = locked
+    ? ''
+    : held
+      ? `<div class="coach">${icon('info')}<div>Now click the matching section bin below to put <b>${esc(formatCallNumber(BOOKS[held].callNumber))}</b> away.</div></div>`
+      : `<div class="coach">${icon('info')}<div><b>Start here.</b> Click a book on the cart, then click its section bin below — or drag a book straight into a bin.</div></div>`;
   const bins = set.bins.map((bin) => {
     const inBin = set.cart.filter((id) => placed[id] === bin);
-    return `<div class="bin" role="group" aria-label="${esc(cfg.sectionNames[bin])}">
+    return `<div class="bin ${held ? 'target' : ''}" role="group" aria-label="${esc(cfg.sectionNames[bin])}" data-drop-bin="${bin}">
       <button class="bin-head ${held ? 'target' : ''}" data-act="bin" data-bin="${bin}" data-key="bin:${bin}" ${held ? '' : 'disabled'}>${esc(cfg.sectionNames[bin])}<small>${binDesc[bin]}</small></button>
       <div class="bin-books">${inBin.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, extraClass: app.ui.highlight.includes(id) ? 'problem' : '', interactive: !locked })).join('')}</div>
     </div>`;
   }).join('');
   return `<div class="pane-inner">
     <h2 class="section-title" tabindex="-1">${ROUND_LABEL.r1}: ${esc(set.title)}</h2>
+    ${coach}
     ${locked ? '' : `<div class="vale-card"><b>Ms. Vale\u2019s notebook</b> (open on the desk): ${esc(NOTEBOOK.sort)}</div>`}
     <div class="cart-row ${held ? 'holding' : ''}"><div><div class="cart-label">${icon('book')}Return cart <span class="cart-left">(${cart.length} left)</span></div>
     <div class="cart" role="group" aria-label="Return cart">${cart.length ? cart.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, interactive: !locked })).join('') : '<span class="cart-empty">Cart empty.</span>'}</div></div>
-    ${lensHTML(app, held)}</div>
+    ${lensHTML(app, held, { isSort: true })}</div>
     <div class="bins bins-${set.bins.length}">${bins}</div>
     ${locked ? '' : feedbackHTML(app.ui.feedback)}
   </div>`;
@@ -343,10 +374,10 @@ function requestPane(app) {
 
 // ============================================================ overlays
 const CHOICE_TEXT = {
-  frame: ['Choose a frame', 'The frame is your Stacksmith\u2019s body. Each one has its own trick. Looks never change strength.'],
-  core: ['Choose a core', 'The core is its glowing heart. It gives a Power Move, charged by fixing repair shelves.'],
-  attack: ['Choose an attack', 'Your first fighting move. Every attack deals 2 or more; each has a different best moment.'],
-  defense: ['Choose a defense', 'Chaos attacks with Scatter, Shove and Tangle. Each defense stops different ones.'],
+  frame: ['Choose a frame', 'Ms. Vale\u2019s blueprints show three body frames. Each one has its own built-in trick. Looks never change strength.'],
+  core: ['Choose a core', 'The core is its glowing heart. Fixing scattered shelves charges its Power Move.'],
+  attack: ['Choose a strike move', 'The blueprints include a strike move to clear trouble from the stacks. Each one has its own best moment.'],
+  defense: ['Choose a defense', 'The blueprints warn of three shelf hazards: Scatter, Shove, and Tangle. Each defense stops different ones.'],
   learn: ['Learn a new move', 'Pick a second attack or a second defense. More moves means more ways to answer Chaos.'],
   upgrade: ['Final form: power up one move', 'An upgraded attack deals 1 extra. An upgraded defense also hits back for 1 when it blocks.'],
 };
@@ -354,6 +385,7 @@ const CHOICE_TEXT = {
 function choiceOverlay(app) {
   const pc = app.data.pendingChoice;
   if (pc.kind === 'name') return nameOverlay(app);
+  const pre = beforeChaos(app);
   const [title, sub] = CHOICE_TEXT[pc.kind];
   const opts = app.choiceOptions(pc.kind);
   const b = app.data.build;
@@ -365,29 +397,32 @@ function choiceOverlay(app) {
     if (o.type === 'frame') {
       const f = FRAME_BY_ID[o.id];
       visual = `<div class="card-preview">${framePreview(o.id, b.core, b.trim)}</div>`;
-      name = f.name; line = `${f.blurb} Trick: ${f.trait}.`; does = f.does;
+      name = f.name; line = `${f.blurb} Trick: ${f.trait}.`; does = pre ? f.planDoes : f.does;
     } else if (o.type === 'core') {
       const c = CORE_BY_ID[o.id];
       visual = coreGlyph(o.id, 64);
-      name = c.name; line = `Power Move: ${c.special}`; does = c.does.replace(/^Power Move: /, '');
+      name = c.name; line = `Power Move: ${c.special}`; does = cap(pre ? c.planDoes : c.does.replace(/^Power Move: /, ''));
     } else {
       const m = (o.type === 'attack' ? ATTACK_BY_ID : DEFENSE_BY_ID)[o.id];
       visual = moveGlyph(o.type, 60);
       const up = pc.kind === 'upgrade';
       name = up ? `${m.name} \u2192 ${m.up}` : m.name;
-      line = o.type === 'attack' ? 'Attack' : 'Defense';
-      does = m.does;
+      line = o.type === 'attack' ? (pre ? 'Strike move' : 'Attack') : 'Defense';
+      does = pre && m.planDoes ? m.planDoes : m.does;
     }
     return `<button class="choice-card ${o.type}" data-act="choose" data-type="${o.type}" data-id="${o.id}" data-key="choose:${o.type}:${o.id}">
       ${visual}<span class="cc-name">${esc(name)}</span><span class="cc-line">${esc(line)}</span><span class="cc-does">${esc(does)}</span>
     </button>`;
   }).join('');
+  const swapNote = pre
+    ? 'You can still switch your frame, core, and first moves later before putting your Stacksmith to the test.'
+    : 'You can change your frame, core and first moves on the \u201cReady for the fight?\u201d card.';
   return `<div class="overlay" role="dialog" aria-modal="false" aria-labelledby="ov-title">
     <div class="overlay-card">
       <h2 id="ov-title" tabindex="-1" data-autofocus>${esc(title)}</h2>
       <p>${esc(sub)}</p>
       <div class="choice-grid choice-${opts.length}">${cards}</div>
-      <p class="small">You can change your frame, core and first moves on the \u201cReady for the fight?\u201d card.</p>
+      <p class="small">${swapNote}</p>
     </div>
   </div>`;
 }
@@ -461,7 +496,7 @@ function readyView(app, n) {
         ${row('defense', 'First defense', o.defense, b.defenses[0], (id) => DEFENSE_BY_ID[id].name)}
         <div class="move-list"><h3>Your moves</h3><ul>
           ${moves.map(({ t, m, up }) => `<li>${moveGlyph(t, 28)}<span><b>${esc(up ? m.up : m.name)}</b>${up ? ' (powered up)' : ''}: ${esc(m.does)}</span></li>`).join('')}
-          ${b.core ? `<li>${moveGlyph('special', 28)}<span><b>${esc(CORE_BY_ID[b.core].special)}</b> (Power Move): ${esc(CORE_BY_ID[b.core].does.replace(/^Power Move: /, ''))}</span></li>` : ''}
+          ${b.core ? `<li>${moveGlyph('special', 28)}<span><b>${esc(CORE_BY_ID[b.core].special)}</b> (Power Move): ${esc(cap(CORE_BY_ID[b.core].does.replace(/^Power Move: /, '')))}</span></li>` : ''}
           ${b.frame ? `<li>${coreGlyph(b.core, 28)}<span><b>${esc(FRAME_BY_ID[b.frame].trait)}</b> (frame trick): ${esc(FRAME_BY_ID[b.frame].does)}</span></li>` : ''}
         </ul></div>
         <div class="actions"><span class="spacer"></span><button class="btn btn-danger" data-act="begin-fight" data-n="${n}" data-key="begin-fight">${icon('play')}Begin the fight</button></div>
@@ -547,7 +582,7 @@ function moveCard(s, a) {
   } else {
     const c = CORE_BY_ID[a.id];
     name = `${c.special} (Power Move)`;
-    does = c.does.replace(/^Power Move: /, '');
+    does = cap(c.does.replace(/^Power Move: /, ''));
     tip = a.ready ? 'Charged! Ready to use.' : `Not charged. Fix a repair shelf to charge it${s.build.core === 'quill' ? ` (${chargeNeed(s)} books)` : ''}.`;
     type = 'special';
   }
@@ -609,7 +644,7 @@ function cardView(app) {
         <div class="card-info">
           ${b.attacks[0] && b.defenses[0] ? `<p class="card-style">Fighting style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : ''}
           ${f ? `<p><b>Frame trick, ${esc(f.trait)}:</b> ${esc(f.does)}</p>` : ''}
-          ${c ? `<p><b>Power Move, ${esc(c.special)}:</b> ${esc(c.does.replace(/^Power Move: /, ''))}</p>` : ''}
+          ${c ? `<p><b>Power Move, ${esc(c.special)}:</b> ${esc(cap(c.does.replace(/^Power Move: /, '')))}</p>` : ''}
           <ul class="card-moves">${moves}</ul>
           <p><b>Trim:</b> ${esc(TRIM_BY_ID[b.trim]?.name || 'Brass')}</p>
           <p class="card-serial">Serial ${esc(botSerial(b))}</p>

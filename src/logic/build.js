@@ -11,7 +11,7 @@ import { FRAMES, CORES, ATTACKS, DEFENSES, NAME_FIRST, NAME_LAST, FRAME_BY_ID, C
  */
 export const ROUNDS = {
   r1: { id: 'r1', set: 'sort3', kind: 'sort', slots: ['footL', 'footR', 'base'], choices: {}, next: 'beat:reveal' },
-  r2: { id: 'r2', set: 'fic5', kind: 'shelf', slots: ['legL', 'legR', 'torso', 'core', 'back'], choices: { 2: 'frame', 4: 'core' }, next: 'beat:blueprint' },
+  r2: { id: 'r2', set: 'fic5', kind: 'shelf', slots: ['legL', 'legR', 'torso', 'core', 'back'], choices: { 2: 'frame', 4: 'core' }, next: 'round:r3' },
   r3: { id: 'r3', set: 'near7', kind: 'shelf', slots: ['armL', 'armR', 'handL', 'handR', 'neck', 'head', 'lamp'], choices: { 2: 'attack', 4: 'defense', 7: 'name' }, next: 'beat:wake' },
   r5: { id: 'r5', set: 'dewey5', kind: 'shelf', slots: ['padL', 'padR', 'chest', 'kneeL', 'kneeR'], choices: { 3: 'learn' }, next: 'round:r6' },
   r6: { id: 'r6', set: 'decimal7', kind: 'shelf', slots: ['wingL', 'wingR', 'crest', 'ribbonL', 'ribbonR', 'tail', 'halo'], choices: { 7: 'upgrade' }, next: 'beat:dawn' },

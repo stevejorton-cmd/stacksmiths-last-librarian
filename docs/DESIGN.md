@@ -14,11 +14,10 @@ The story runs across one night, from 10:05 PM to sunrise (6:45 AM), gradually w
 
 | Step | Books | Skill | Parts built | Choices |
 |---|---|---|---|---|
-| Round 1 (`sort3`) | 3 | Section sorting (`FIC`, `GN`, `000–999`) | Feet + hip plate (3) | — |
-| *Beat: Reveal* | — | Books fly to the bench and snap on as feet | — | — |
+| Round 1 (`sort3`) | 3 | Section sorting (`FIC`, `GN`, `000–999`), click or drag-and-drop | Feet + base (3, hidden until Reveal) | — |
+| *Beats: Reveal → Blueprints* | — | Books fly to the bench; Ms. Vale's Stacksmith blueprint slides out | — | — |
 | Round 2 (`fic5`) | 5 | Fiction order (first letters), guided `FIC / RIV` + quick check | Legs, body, core, back (5) | Frame (after 2), Core (after 4) |
-| *Beat: Blueprints* | — | Ms. Vale's Stacksmith blueprint slides out | — | — |
-| Round 3 (`near7`) | 7 | Fiction near-matches (`MAC`/`MAE`, `MCA`/`MCD`, `SMI`/`SMY`) | Arms, hands, neck, head, lamp eyes (7) | Attack (after 2), Defense (after 4), Name + Trim (after 7) |
+| Round 3 (`near7`) | 7 | Fiction near-matches (`MAC`/`MAE`, `MCA`/`MCD`, `SMI`/`SMY`) | Arms, hands, neck, head, lamp eyes (7) | Strike move (after 2), Defense (after 4), Name + Trim (after 7) |
 | *Beats: Wake → WARNING → Note* | — | Bot wakes (eyes track pointer), red alarm (< 3 flashes/s; steady glow under reduced motion), note drops from chest | — | — |
 | Ready 1 → **Fight 1: Dog-Ear** | 3 + 3 repairs | Forecast reading + Fiction K–L repair shelves | Snaps fallen parts back on | Swap among offered options on Ready card |
 | *Beat: Retreat* → **Lookup** | — | Catalog search for *Bats at Dusk* (`599.4 / FIN`) | — | — |
