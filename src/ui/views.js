@@ -1,97 +1,106 @@
 // All views. Every instructional word is live HTML text.
 
 import { BOOKS, SETS, REQUESTS } from '../data/books.js';
-import { BODIES, BODY_BY_ID, KIT_BY_ID, KITS, MOVE_BY_ID, STARTER_BODIES } from '../data/roster.js';
-import { SCENARIOS } from '../data/scenarios.js';
-import { COLD_OPEN, VALE_CARDS, DUEL_INTRO, ENDINGS } from '../data/story.js';
+import {
+  FRAMES, CORES, ATTACKS, DEFENSES, TRIMS, FRAME_BY_ID, CORE_BY_ID, ATTACK_BY_ID, DEFENSE_BY_ID, TRIM_BY_ID, CHAOS_KINDS, typeName, styleName,
+} from '../data/automaton.js';
+import { INTRO, BEATS, NOTEBOOK, FIGHT_TEXT, ENDING, NIGHT } from '../data/story.js';
 import { formatCallNumber, parseCallNumber, sectionOf } from '../logic/callnumber.js';
-import { orderWithout, liveAnchors } from '../logic/shelf.js';
+import { orderWithout, liveAnchors, isPlacementCorrect } from '../logic/shelf.js';
 import { searchCatalog } from '../logic/catalog.js';
-import * as WS from '../logic/workshop.js';
-import { listOptions, describeIntent, moveSummary, tileName, tileAt, DIRS } from '../logic/duel.js';
-import { esc, attr, spineHTML, labelHTML, availHTML, feedbackHTML, bookAria } from './html.js';
+import { ROUNDS, ROUND_ORDER, PART_NAMES, ALL_PARTS, nextSlot, partsBuilt, botSerial } from '../logic/build.js';
+import { FIGHTS, attackDamage, attackTip, defenseEffect, legalActions, chargeNeed } from '../logic/fight.js';
+import { esc, spineHTML, labelHTML, availHTML, feedbackHTML, bookAria } from './html.js';
 import { icon } from './icons.js';
+import { renderBot, framePreview, coreGlyph, moveGlyph, shortLabel } from './botsvg.js';
+import { BEAT_BACKDROP } from './app.js';
 
 const ART = (globalThis.__STACKSMITHS_ART__ || {});
 export const art = (name) => ART[name] || `assets/art/${name}.webp`;
+
+const aOrAn = (word) => (/^(hour|honest|[aeiou])/i.test(word) ? 'an' : 'a');
+
+const ROUND_LABEL = { r1: 'Round 1', r2: 'Round 2', r3: 'Round 3', r5: 'Round 4', r6: 'Round 5' };
 
 // ============================================================ shell
 export function renderApp(app) {
   const step = app.data.step;
   let main;
   if (step === 'title') main = titleView(app);
-  else if (step === 'cold') main = coldView(app);
-  else if (['fiction', 'fiction2', 'audit', 'dewey1', 'dewey2', 'dewey3'].includes(step) || step.startsWith('mixed:')) main = splitView(app);
-  else if (step.startsWith('reward:')) main = rewardView(app, step.split(':')[1]);
-  else if (step.startsWith('duel-intro:')) main = duelIntroView(app, Number(step.split(':')[1]));
-  else if (step.startsWith('duel:') || step === 'lab') main = duelView(app);
-  else if (step === 'end:1') main = end1View(app);
-  else if (step === 'end:2') main = end2View(app);
-  else if (step === 'loadout') main = loadoutView(app);
+  else if (step.startsWith('intro:')) main = introView(app, Number(step.split(':')[1]));
+  else if (step.startsWith('round:') || step.startsWith('beat:') || step === 'lookup') main = splitView(app);
+  else if (step.startsWith('ready:')) main = readyView(app, Number(step.split(':')[1]));
+  else if (step.startsWith('fight:') || step === 'lab') main = fightView(app);
+  else if (step === 'end') main = endView(app);
+  else if (step === 'card') main = cardView(app);
   else if (step === 'print') main = printView(app);
   else main = titleView(app);
+  const night = NIGHT[step]?.tint || 'night';
+  const bare = step === 'print' || step === 'card';
+  const alarm = step === 'beat:warning';
   return `
     <a class="skip-link no-print" href="#main">Skip to main content</a>
-    <div class="app">
-      ${step === 'print' ? '' : topbar(app)}
+    <div class="app" data-night="${night}" ${alarm ? 'data-alarm="on"' : ''}>
+      ${bare ? '' : topbar(app)}
       ${app.ui.notice ? `<div class="notice no-print" role="status">${icon('info')}<span>${esc(app.ui.notice)}</span><button class="btn btn-small" data-act="dismiss-notice" data-key="dismiss-notice">Dismiss</button></div>` : ''}
-      <main id="main" class="app-main" style="flex:1;display:flex;flex-direction:column;min-height:0">${main}</main>
+      <main id="main" class="app-main">${main}</main>
+      ${alarm ? '<div class="alarm-wash" aria-hidden="true"></div>' : ''}
     </div>
     ${app.ui.modal ? modalView(app) : ''}`;
 }
 
 function objectiveFor(app) {
   const s = app.data.step;
-  const d = app.data;
-  if (s === 'fiction' || s === 'fiction2' || s === 'dewey1' || s === 'dewey2') {
-    const set = SETS[s];
-    const sh = d.shelves[s];
-    const placed = sh ? set.cart.filter((id) => sh.order.includes(id)).length : 0;
-    return { text: `<strong>${esc(set.wing)}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${placed} of ${set.cart.length} placed` };
+  const r = app.roundId();
+  if (r) {
+    const round = ROUNDS[r];
+    const set = SETS[round.set];
+    const done = partsBuilt(app.data.build, r);
+    return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${done} of ${round.slots.length} built` };
   }
-  if (s === 'mixed:request') return { text: '<strong>Dewey Wing \u00b7 Entrance.</strong> Help a student find a book with the catalog.', count: 'Lookup' };
-  if (s === 'mixed:sort') {
-    const st = app.sortStage();
-    const n = st.cart.filter((id) => d.sort.placed[id]).length;
-    return { text: `<strong>The Mixed Cart \u00b7 ${esc(st.label)}.</strong> Sort each book into its section.`, count: `${n} of ${st.cart.length} sorted` };
+  if (s === 'lookup') return { text: '<strong>Catalog lookup.</strong> Find where Chaos hid a book.', count: null };
+  if (s.startsWith('ready:')) return { text: '<strong>Get ready.</strong> Check your Stacksmith before the fight.', count: null };
+  if (s.startsWith('fight:') || s === 'lab') {
+    const f = app.ui.fight;
+    if (f?.state.phase === 'repair') return { text: '<strong>Repairs!</strong> Shelve the scattered books to snap parts back on.', count: null };
+    return { text: '<strong>Fight.</strong> Read the forecast, then pick a move.', count: null };
   }
-  if (s === 'audit' || s === 'dewey3') {
-    const set = SETS[s];
-    const sh = d.shelves[s];
-    // Never reveal correctness during an audit: count moves, not fixes.
-    const moved = (d.flags[`${s}Touched`] || []).length;
-    return { text: `<strong>${esc(set.wing)}: ${esc(set.title)}.</strong> Find and fix the ${sh?.eligible.length ?? 5} misplaced books. No hints.`, count: `${moved} book${moved === 1 ? '' : 's'} moved` };
-  }
-  if (s.startsWith('duel') || s === 'lab') return { text: '<strong>Duel.</strong> Read the forecast, preview your move, then commit.', count: null };
+  if (s.startsWith('beat:') || s.startsWith('intro:')) return { text: '<strong>One Night in the Library.</strong>', count: null };
   return { text: '', count: null };
 }
 
 function topbar(app) {
   const o = objectiveFor(app);
   const snd = app.data.settings.sound;
-  const showCat = ['fiction', 'fiction2', 'audit', 'mixed:request', 'mixed:sort', 'dewey1', 'dewey2', 'dewey3'].includes(app.data.step);
+  const s = app.data.step;
+  const showCat = s.startsWith('round:') || s === 'lookup' || (app.ui.fight?.state.phase === 'repair');
+  const time = NIGHT[s]?.time;
   return `<header class="topbar no-print">
     <h1>Stacksmiths</h1>
     <div class="objective">${o.text}</div>
-    ${o.count ? `<span class="count-pill" aria-live="polite">${esc(o.count)}</span>` : ''}
+    ${o.count ? `<span class="count-pill">${esc(o.count)}</span>` : ''}
+    ${time ? `<span class="clock" aria-label="Time: ${esc(time)}">${clockIcon()}${esc(time)}</span>` : ''}
     ${showCat ? `<button class="btn btn-ghost" data-act="modal" data-modal="catalog" data-key="open-catalog">${icon('search')}<span>Catalog</span></button>` : ''}
     <button class="btn btn-ghost" data-act="toggle-sound" data-key="toggle-sound" aria-pressed="${snd}" aria-label="Sound ${snd ? 'on' : 'off'}">${icon(snd ? 'soundOn' : 'soundOff')}</button>
     <button class="btn btn-ghost" data-act="modal" data-modal="settings" data-key="open-settings" aria-label="Settings">${icon('gear')}</button>
   </header>`;
 }
 
-// ============================================================ title & cold open
+function clockIcon() {
+  return '<svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+}
+
+// ============================================================ title & intro
 function titleView(app) {
-  const started = app.data.flags.coldDone;
-  const resume = app.data.step !== 'title' ? app.data.step : null;
-  return `<section class="scene" style="background-image:url('${art('library-room')}');align-items:center">
+  const started = app.data.flags.started;
+  return `<section class="scene scene-title" style="background-image:url('${art('library-room')}')">
     <div class="title-screen">
       <div>
         <h2 class="logo" data-autofocus tabindex="-1">Stacksmiths</h2>
-        <p class="sub">The Last Librarian</p>
+        <p class="sub">One Night in the Library</p>
         <div class="panel">
-          <p>Sort, shelve and find books from their catalog records. Every book you shelve correctly powers a little automaton made of books.</p>
-          <p style="font-size:.92rem">About 15 minutes. No login. Progress saves on this device only.</p>
+          <p>Shelve books by their call numbers. Every book you shelve correctly flies to the workbench and becomes part of a machine made of books.</p>
+          <p class="small">About 30 minutes. No login. Progress saves on this device only.</p>
           <div class="btn-row">
             ${started ? `<button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue</button>` : `<button class="btn btn-primary" data-act="start" data-key="start">${icon('play')}Begin</button>`}
             <button class="btn" data-act="modal" data-modal="teacher" data-key="open-teacher">${icon('key')}Teacher tools</button>
@@ -99,26 +108,27 @@ function titleView(app) {
           </div>
         </div>
       </div>
-      <img class="hero" src="${art('stacksmith')}" alt="The Stacksmith: a lopsided automaton built from hardcover books with a brass lamp head.">
+      <img class="hero" src="${art('stacksmith')}" alt="A Stacksmith: a lopsided automaton built from hardcover books with a brass lamp head.">
     </div>
   </section>`;
 }
 
-function coldView(app) {
-  const c = COLD_OPEN[app.ui.cold];
-  let extra = '';
-  if (c.note) extra += `<div class="door-note note-drop" role="note"><strong>${esc(c.note.heading)}</strong>${c.note.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>`;
-  if (c.record) extra += `<div class="catalog-screen" role="group" aria-label="Catalog screen"><div>${esc(c.record.title)} | ${esc(c.record.author)} | ${esc(c.record.call)}</div><div>Status: <s>${esc(c.record.from)}</s> <span class="status bad">${esc(c.record.to)}</span></div></div>`;
-  if (c.recording) extra += `<div class="recording"><img src="${art(c.portrait)}" alt="Mrs. Vale, the librarian, wrapped in a blanket with a mug of tea."><blockquote>${c.recording.map((l) => `<p>${esc(l)}</p>`).join('')}<p class="speaker">${esc(c.speaker)}. Transcript shown; no audio needed.</p></blockquote></div>`;
+function introView(app, i) {
+  const c = INTRO[i] || INTRO[0];
   return `<section class="scene" style="background-image:url('${art(c.art)}')">
-    <div class="panel ${c.id === 'drawer' ? 'drawer-open' : ''}">
-      <h2>${esc(c.title)}</h2>
-      ${c.note ? extra : ''}
-      <p>${esc(c.body)}</p>
-      ${c.note ? '' : extra}
+    <div class="panel intro-panel">
+      <h2 tabindex="-1">${esc(c.title)}</h2>
+      ${c.note ? `<div class="door-note note-drop" role="note"><strong>${esc(c.note.heading)}</strong>${c.note.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
+      <div class="${c.photo ? 'desk-row' : ''}">
+        ${c.photo ? `<figure class="desk-photo"><img src="${art(c.photo)}" alt="A framed photo of Ms. Vale, the librarian, with workshop goggles on her head, a leather apron over a cardigan, and a pencil behind her ear."><figcaption>On the desk: a photo of Ms. Vale</figcaption></figure>` : ''}
+        <div>
+          <p>${esc(c.body)}</p>
+          ${c.thought ? `<p class="thought">\u201c${esc(c.thought)}\u201d</p>` : ''}
+        </div>
+      </div>
       <div class="btn-row">
-        <button class="btn btn-primary" data-act="cold-next" data-key="cold-next-${app.ui.cold}">${esc(c.action)}${icon('arrowR')}</button>
-        ${app.ui.cold < 2 ? '<button class="btn" data-act="cold-skip" data-key="cold-skip">Skip story</button>' : ''}
+        <button class="btn btn-primary" data-act="next" data-key="intro-next-${i}" data-autofocus>${esc(c.action)}${icon('arrowR')}</button>
+        ${i === 0 ? '<button class="btn" data-act="skip-intro" data-key="skip-intro">Skip story</button>' : ''}
       </div>
     </div>
   </section>`;
@@ -126,484 +136,499 @@ function coldView(app) {
 
 // ============================================================ split screen
 function splitView(app) {
-  const tab = app.ui.tab;
-  const owned = app.ownedEchoes().length;
-  const unseen = Math.max(0, owned - (app.ui.wsSeen || 0));
-  return `
-    <div class="tabs no-print" role="tablist" aria-label="Work area">
-      <button role="tab" id="tab-library" aria-controls="pane-library" aria-selected="${tab === 'library'}" data-act="tab" data-tab="library" data-key="tab-library">${icon('book')}Library</button>
-      <button role="tab" id="tab-workshop" aria-controls="pane-workshop" aria-selected="${tab === 'workshop'}" data-act="tab" data-tab="workshop" data-key="tab-workshop">${icon('gear')}Workshop ${unseen && tab !== 'workshop' ? `<span class="badge" aria-label="${unseen} new">${unseen}</span>` : ''}</button>
-    </div>
-    <div class="split" data-tab="${tab}">
-      <section class="pane pane-workshop" id="pane-workshop" aria-label="Workshop">${workshopPane(app)}</section>
-      <section class="pane pane-library on-paper" id="pane-library" aria-label="Library">${libraryPane(app)}</section>
-    </div>`;
+  const s = app.data.step;
+  const overlay = app.data.pendingChoice ? choiceOverlay(app) : s.startsWith('beat:') ? beatOverlay(app, s.split(':')[1]) : '';
+  return `<div class="split">
+    <section class="pane pane-library on-paper" aria-label="Library">
+      <div class="pane-content" ${overlay ? 'inert' : ''}>${libraryContent(app)}</div>
+      ${overlay}
+    </section>
+    <section class="pane pane-bench" aria-label="Workbench">${benchPane(app)}</section>
+  </div>`;
 }
 
-function libraryPane(app) {
+function libraryContent(app) {
   const s = app.data.step;
-  if (s === 'mixed:request') return `<div class="pane-inner">${requestBlock(app, 'fern', true)}</div>`;
-  if (s === 'mixed:sort') return sortPane(app);
-  return shelfPane(app);
+  if (s === 'lookup') return requestPane(app);
+  const r = app.roundId() || BEAT_BACKDROP[s];
+  const locked = !app.roundId();
+  if (r === 'r1') return sortPane(app, locked);
+  return shelfPane(app, ROUNDS[r].set, { locked, round: r });
+}
+
+function botMood(app) {
+  if (app.ui.mood) return app.ui.mood;
+  const s = app.data.step;
+  if (s === 'beat:warning' || s === 'beat:note') return 'alarm';
+  if (s === 'beat:wake') return 'wave';
+  if (s.startsWith('fight:') || s === 'lab' || s.startsWith('ready:')) return 'awake';
+  return app.isAwake() ? 'awake' : 'asleep';
+}
+
+function botFor(app, extra = {}) {
+  const b = app.data.build;
+  return renderBot({
+    frame: b.frame, core: b.core, trim: b.trim, parts: b.parts, books: app.books,
+    mood: botMood(app), arriving: app.ui.arriving.length ? app.ui.arriving[app.ui.arriving.length - 1] : null, snapped: app.ui.snapped, id: 'bench', ...extra,
+  });
+}
+
+function benchPane(app) {
+  const b = app.data.build;
+  const r = app.roundId();
+  const ghost = r && !app.data.pendingChoice ? nextSlot(b, r) : null;
+  const built = ALL_PARTS.filter((x) => b.parts[x]).length;
+  const tname = b.frame ? typeName(b.frame, b.core) : built ? 'A Stacksmith, just getting started' : 'An empty brass frame';
+  // Several parts can arrive at once (Round 1): hide every arriving slot.
+  let svg = botFor(app, { ghost });
+  for (const slot of app.ui.arriving.slice(0, -1)) svg = svg.replace(`class="part" data-slot="${slot}"`, `class="part arriving" data-slot="${slot}"`);
+  return `<div class="bench-wrap">
+    <div class="bench-head">
+      <h2 class="bench-title">${b.name ? esc(b.name) : 'Ms. Vale\u2019s workbench'}</h2>
+      <span class="bench-type">${esc(tname)}</span>
+    </div>
+    <div class="bench ${built ? '' : 'dark'}">${svg}</div>
+    <p class="next-part" aria-live="polite">${ghost ? `${icon('arrowR')}Next correct book becomes: <b>${esc(PART_NAMES[ghost])}</b>` : built ? `${built} book${built === 1 ? '' : 's'} built in` : 'The bench is dark and quiet.'}</p>
+    ${buildChips(app)}
+  </div>`;
+}
+
+function buildChips(app) {
+  const b = app.data.build;
+  const chips = [];
+  if (b.frame) chips.push(`<li><b>Frame:</b> ${esc(FRAME_BY_ID[b.frame].name)} <span>(${esc(FRAME_BY_ID[b.frame].trait)})</span></li>`);
+  if (b.core) chips.push(`<li><b>Core:</b> ${esc(CORE_BY_ID[b.core].name)} <span>(${esc(CORE_BY_ID[b.core].special)})</span></li>`);
+  for (const id of b.attacks) chips.push(`<li><b>Attack:</b> ${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</li>`);
+  for (const id of b.defenses) chips.push(`<li><b>Defense:</b> ${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</li>`);
+  if (!chips.length) return '';
+  const style = b.attacks[0] && b.defenses[0] ? `<p class="style-name">Fighting style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : '';
+  return `<div class="build-box">${style}<ul class="build-chips">${chips.join('')}</ul></div>`;
 }
 
 function lensHTML(app, id) {
   if (!id) return '';
   const b = app.books[id];
-  const sId = app.activeSetId();
-  const isAudit = sId === 'audit' || sId === 'dewey3';
   return `<div class="lens ${app.data.settings.magnifier ? 'big' : ''}" aria-hidden="true">
     <div class="lens-label">${labelHTML(b.callNumber)}</div>
-    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div style="font-size:.88rem">Holding this book. Choose a gap${!isAudit ? ', or send it back to the cart' : ''}. Esc puts it down.</div></div>
+    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div class="small">Holding this book. Choose a gap, or send it back to the cart. Esc puts it down.</div></div>
   </div>`;
 }
 
-function shelfPane(app) {
-  const setId = app.activeSetId();
+const SET_TIP = { fic5: null, near7: 'nearMatch', dewey5: 'deweyWhole', decimal7: 'deweyDecimal' };
+
+function coachHTML(app, setId, locked) {
+  if (locked) return '';
+  const f = app.data.flags;
+  if (setId === 'fic5') {
+    if (!f.coachPicked) return `<div class="coach">${icon('info')}<div><b>Start here.</b> Pick up <b>FIC / RIV</b> from the cart. ${esc(NOTEBOOK.firstBook)}</div></div>`;
+    if (!f.coachPlaced) return `<div class="coach">${icon('info')}<div>RIV starts with R, like REY and ROB. Compare the <b>second</b> letter: I comes after E and before O. Choose the outlined gap between <b>FIC / REY</b> and <b>FIC / ROB</b>.</div></div>`;
+    return '';
+  }
+  const tip = SET_TIP[setId];
+  return tip ? `<div class="vale-card"><b>Ms. Vale\u2019s notebook:</b> ${esc(NOTEBOOK[tip])}</div>` : '';
+}
+
+function shelfPane(app, setId, { locked = false, round = null, inFight = false } = {}) {
   const set = SETS[setId];
-  const shelf = app.data.shelves[setId];
-  const locked = Boolean(app.data.ledger.sets[setId]);
-  const held = app.ui.held;
-  const audit = setId === 'audit' || setId === 'dewey3';
-  const isDewey = setId.startsWith('dewey');
+  const shelf = app.data.shelves[setId] || { order: set.anchors, cart: set.cart, anchors: set.anchors, eligible: set.cart, moved: [] };
+  const held = locked ? null : app.ui.held;
   const anchors = new Set(liveAnchors(shelf));
   const books = app.books;
-  const coach = coachHTML(app, setId);
-
-  // cart
-  const cart = audit ? '' : `<div>
-    <div class="cart-label">${icon('book')}Return cart <span style="font-weight:500">(${shelf.cart.length} left)</span></div>
-    <div class="cart" role="group" aria-label="Return cart">${shelf.cart.length ? shelf.cart.map((id) => spineHTML(books[id], { act: 'pick', pressed: held === id, key: `pick:${id}`, extraClass: tutorialPulse(app, id) })).join('') : '<span class="cart-empty">Cart empty. Use Check Shelf.</span>'}</div>
+  const isDewey = /^dew|^dec|^repairD/.test(setId);
+  const repaired = app.ui.fight?.repaired || {};
+  const done = app.ui.roundDone;
+  const cart = `<div>
+    <div class="cart-label">${icon('book')}${inFight ? 'Scattered by Chaos' : 'Return cart'} <span class="cart-left">(${shelf.cart.length} left)</span></div>
+    <div class="cart" role="group" aria-label="${inFight ? 'Scattered books' : 'Return cart'}">${shelf.cart.length ? shelf.cart.map((id) => spineHTML(books[id], { act: 'pick', pressed: held === id, key: `pick:${id}`, interactive: !locked, extraClass: tutorialPulse(app, setId, id) })).join('') : `<span class="cart-empty">${locked ? 'All shelved.' : 'Cart empty.'}</span>`}</div>
   </div>`;
-
-  // shelf with gaps when holding
   const base = held ? orderWithout(shelf, held) : shelf.order;
   const parts = [];
-  const sign = esc(set.shelfName || (audit ? 'Audit shelf' : 'Shelf'));
+  const sign = esc(set.shelfName || 'Shelf');
   base.forEach((id, i) => {
-    if (held && !locked) parts.push(gapHTML(app, base, i));
+    if (held) parts.push(gapHTML(app, setId, base, i));
     const b = books[id];
     const isAnchor = anchors.has(id);
-    const interactive = !locked && (audit || !isAnchor);
-    const placedOk = !audit && shelf.eligible.includes(id) && app.data.ledger.echoes[id];
+    const interactive = !locked && !done && !isAnchor;
+    const good = shelf.eligible.includes(id) && (inFight ? repaired[`${setId}:${id}`] : app.data.build.bookSlot[id]) && isPlacementCorrect(shelf, id, books, app.config);
     const cls = [
       app.ui.highlight.includes(id) ? 'neighbor-hint' : '',
       app.ui.problem === id ? 'problem' : '',
       app.ui.justPlaced === id ? 'just-placed' : '',
     ].filter(Boolean).join(' ');
-    parts.push(spineHTML(b, { act: 'pick', pressed: held === id, interactive, extraClass: cls, mark: placedOk ? 'ok' : null, key: `pick:${id}`, label: `${bookAria(b)}${isAnchor && !audit ? '. Already shelved.' : ''}${placedOk ? '. Echo sent.' : ''}` }));
+    parts.push(spineHTML(b, { act: 'pick', pressed: held === id, interactive, extraClass: cls, mark: good ? 'ok' : null, key: `pick:${id}`, label: `${bookAria(b)}${isAnchor ? '. Already shelved.' : ''}${good ? (inFight ? '. Part repaired.' : '. Built into your Stacksmith.') : ''}` }));
   });
-  if (held && !locked) parts.push(gapHTML(app, base, base.length));
-
-  const quiz = app.ui.quiz ? quizHTML(app.ui.quiz) : '';
-  const lantern = setId === 'fiction' && app.data.flags.lantern === 'open' ? requestBlock(app, 'lantern', false) : '';
-  const placedAll = audit || shelf.cart.length === 0;
-  const orderHint = audit ? 'Read left to right, top shelf first' : isDewey ? 'Left to right, lowest to highest' : 'Left to right, A to Z';
+  if (held) parts.push(gapHTML(app, setId, base, base.length));
+  const quiz = app.ui.quiz && !locked ? quizHTML(app.ui.quiz) : '';
+  const orderHint = isDewey ? 'Left to right, lowest to highest' : 'Left to right, A to Z';
+  const title = inFight ? `Repair shelf: ${set.shelfName}` : `${ROUND_LABEL[round] || ''}: ${set.title}`;
   return `<div class="pane-inner">
-    <h2 class="section-title" tabindex="-1">${esc(set.wing ? `${set.wing}: ${set.title}` : set.title)}</h2>
-    ${coach}
+    <h2 class="section-title" tabindex="-1">${esc(title)}</h2>
+    ${coachHTML(app, setId, locked)}
     ${quiz}
-    ${lantern}
-    ${cart}
-    ${lensHTML(app, held)}
+    <div class="cart-row ${held ? 'holding' : ''}">${cart}${lensHTML(app, held)}</div>
     <div class="bookcase ${locked ? 'locked' : ''}">
-      <div class="bookcase-head"><span class="shelf-sign">${sign}</span><span style="font-size:.9rem">${orderHint}</span></div>
+      <div class="bookcase-head"><span class="shelf-sign">${sign}</span><span class="small">${orderHint}</span></div>
       <div class="shelf-row" role="group" aria-label="${sign} shelf, ${base.length} books">${parts.join('')}</div>
     </div>
-    ${feedbackHTML(app.ui.feedback)}
-    <div class="actions">
-      ${held && !audit ? `<button class="btn btn-small" data-act="unshelve" data-key="unshelve">${icon('undo')}Back to cart</button>` : ''}
-      ${!audit ? `<button class="btn btn-small" data-act="hint" data-key="hint">${icon('hint')}Hint</button>` : '<span style="font-size:.9rem">No hints on an audit.</span>'}
+    ${locked ? '' : feedbackHTML(app.ui.feedback)}
+    ${locked ? '' : `<div class="actions">
+      ${held ? `<button class="btn btn-small" data-act="unshelve" data-key="unshelve">${icon('undo')}Back to cart</button>` : ''}
+      <button class="btn btn-small" data-act="hint" data-key="hint" ${done ? 'aria-disabled="true"' : ''}>${icon('hint')}Hint</button>
       <span class="spacer"></span>
-      <button class="btn btn-primary" data-act="check-shelf" data-key="check-shelf" ${!placedAll || app.ui.quiz ? 'aria-disabled="true"' : ''}>${icon('check')}Check Shelf</button>
-    </div>
+      ${done ? `<button class="btn btn-brass" data-act="continue" data-key="continue">Continue${icon('arrowR')}</button>` : `<button class="btn btn-primary" data-act="check-shelf" data-key="check-shelf" ${shelf.cart.length || app.ui.quiz ? 'aria-disabled="true"' : ''}>${icon('check')}Check Shelf</button>`}
+    </div>`}
   </div>`;
 }
 
-function tutorialPulse(app, id) {
-  return app.data.step === 'fiction' && id === SETS.fiction.tutorialBook && !app.data.flags.coachPicked ? 'neighbor-hint' : '';
+function tutorialPulse(app, setId, id) {
+  return setId === 'fic5' && id === SETS.fic5.tutorialBook && !app.data.flags.coachPicked ? 'neighbor-hint' : '';
 }
 
-function gapHTML(app, base, i) {
+function gapHTML(app, setId, base, i) {
   const L = base[i - 1] ? formatCallNumber(app.books[base[i - 1]].callNumber) : 'the start of the shelf';
   const R = base[i] ? formatCallNumber(app.books[base[i]].callNumber) : 'the end of the shelf';
-  // Tutorial: point at the right gap for the first book only.
   let cls = '';
-  if (app.data.step === 'fiction' && app.ui.held === SETS.fiction.tutorialBook && !app.data.flags.coachPlaced) {
-    if (base[i - 1] === 'f-rey' && base[i] === 'f-rob') cls = ' style="outline:4px solid var(--forest);outline-offset:2px"';
-  }
-  return `<button type="button" class="gap" data-act="place" data-gap="${i}" data-key="gap:${i}" aria-label="Place between ${esc(L)} and ${esc(R)}"${cls}>${icon('arrowR')}</button>`;
-}
-
-function coachHTML(app, setId) {
-  const f = app.data.flags;
-  if (setId === 'fiction') {
-    if (!f.coachPicked) return `<div class="coach">${icon('info')}<div><b>Start here.</b> Pick up <b>FIC / RIV</b> from the cart. ${esc(VALE_CARDS.firstBook)}</div></div>`;
-    if (!f.coachPlaced) return `<div class="coach">${icon('info')}<div>RIV starts with R, like REY and ROB. Compare the <b>second</b> letter: I comes after E and before O. Choose the outlined gap between <b>FIC / REY</b> and <b>FIC / ROB</b>.</div></div>`;
-    return '';
-  }
-  if (setId === 'fiction2') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.nearMatch)}</div>`;
-  if (setId === 'audit' || setId === 'dewey3') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.audit)}</div>`;
-  if (setId === 'dewey1') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.deweyWhole)}</div>`;
-  if (setId === 'dewey2') return `<div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.deweyDecimal)}</div>`;
-  return '';
+  if (setId === 'fic5' && app.ui.held === SETS.fic5.tutorialBook && !app.data.flags.coachPlaced && base[i - 1] === 'f-rey' && base[i] === 'f-rob') cls = ' coach-gap';
+  return `<button type="button" class="gap${cls}" data-act="place" data-gap="${i}" data-key="gap:${i}" aria-label="Place between ${esc(L)} and ${esc(R)}">${icon('arrowR')}</button>`;
 }
 
 function quizHTML(q) {
-  return `<div class="coach" role="group" aria-labelledby="quiz-q" style="flex-direction:column">
-    <div id="quiz-q"><b>${q.kind === 'tutorial' ? 'Quick check:' : 'Explain it:'}</b> ${esc(q.prompt)}</div>
-    <div class="btn-row" style="flex-direction:column;align-items:stretch">${q.options.map((o) => `<button class="btn btn-small" data-act="quiz" data-id="${esc(o.id)}" data-key="quiz:${esc(o.id)}" ${q.wrong === o.id ? 'aria-disabled="true"' : ''} style="justify-content:flex-start;text-align:left">${q.wrong === o.id ? icon('cross') : ''}${esc(o.text)}</button>`).join('')}</div>
+  return `<div class="coach quiz" role="group" aria-labelledby="quiz-q">
+    <div id="quiz-q"><b>Quick check:</b> ${esc(q.prompt)}</div>
+    <div class="quiz-options">${q.options.map((o) => `<button class="btn btn-small" data-act="quiz" data-id="${esc(o.id)}" data-key="quiz:${esc(o.id)}" ${q.wrong === o.id ? 'aria-disabled="true"' : ''}>${q.wrong === o.id ? icon('cross') : ''}${esc(o.text)}</button>`).join('')}</div>
   </div>`;
 }
 
-function requestBlock(app, reqId, standalone) {
-  const r = REQUESTS[reqId];
-  return `<div class="coach" role="group" aria-labelledby="req-${reqId}" style="flex-direction:column;gap:8px">
-    ${standalone ? `<h2 class="section-title" tabindex="-1">A request at the desk</h2>` : ''}
-    <div id="req-${reqId}"><b>${esc(r.from)}:</b> \u201c${esc(r.ask)}\u201d</div>
-    <div style="font-size:.92rem">${icon('search')} ${esc(r.hint)} ${standalone ? `<span>${esc(VALE_CARDS.request)}</span>` : ''}</div>
-    <div><button class="btn btn-small" data-act="modal" data-modal="catalog" data-key="req-catalog-${reqId}">${icon('search')}Open the catalog</button></div>
-    <div class="btn-row" style="flex-direction:column;align-items:stretch">${r.options.map((o) => `<button class="btn btn-small" data-act="request-answer" data-req="${reqId}" data-id="${o.id}" data-key="req:${reqId}:${o.id}" style="justify-content:flex-start;text-align:left">${esc(o.text)}</button>`).join('')}</div>
-    ${standalone ? feedbackHTML(app.ui.feedback) : ''}
-  </div>`;
-}
-
-function sortPane(app) {
-  const held = app.ui.held;
+function sortPane(app, locked) {
+  const held = locked ? null : app.ui.held;
   const placed = app.data.sort.placed;
-  const st = app.sortStage();
-  const cart = st.cart.filter((id) => !placed[id]);
+  const set = SETS.sort3;
+  const cart = set.cart.filter((id) => !placed[id]);
   const cfg = app.config;
   const binDesc = { fiction: 'FIC', graphic: 'GN', biography: 'BIO', nonfiction: '000\u2013999' };
-  const bins = st.bins.map((bin) => {
-    const inBin = st.cart.filter((id) => placed[id] === bin);
+  const bins = set.bins.map((bin) => {
+    const inBin = set.cart.filter((id) => placed[id] === bin);
     return `<div class="bin" role="group" aria-label="${esc(cfg.sectionNames[bin])}">
-      <button class="bin-head ${held ? 'target' : ''}" data-act="bin" data-bin="${bin}" data-key="bin:${bin}" ${held && !app.data.sort.locked ? '' : 'disabled'}>${esc(cfg.sectionNames[bin])}<small>${binDesc[bin]}</small></button>
-      <div class="bin-books">${inBin.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, extraClass: app.ui.highlight.includes(id) ? 'problem' : '', interactive: !app.data.sort.locked })).join('')}</div>
+      <button class="bin-head ${held ? 'target' : ''}" data-act="bin" data-bin="${bin}" data-key="bin:${bin}" ${held ? '' : 'disabled'}>${esc(cfg.sectionNames[bin])}<small>${binDesc[bin]}</small></button>
+      <div class="bin-books">${inBin.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, extraClass: app.ui.highlight.includes(id) ? 'problem' : '', interactive: !locked })).join('')}</div>
     </div>`;
   }).join('');
   return `<div class="pane-inner">
-    <h2 class="section-title" tabindex="-1">The Mixed Cart \u00b7 ${esc(st.label)}</h2>
-    <div class="vale-card"><b>Mrs. Vale:</b> ${esc(st.coach)}</div>
-    <div class="cart-label">${icon('book')}Mixed cart <span style="font-weight:500">(${cart.length} left)</span></div>
-    <div class="cart" role="group" aria-label="Mixed cart">${cart.length ? cart.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}` })).join('') : '<span class="cart-empty">Cart empty. Check the sort.</span>'}</div>
-    ${lensHTML(app, held)}
-    <div class="bins ${st.bins.length === 3 ? 'bins-3' : ''}">${bins}</div>
-    ${feedbackHTML(app.ui.feedback)}
-    <div class="actions"><span class="spacer"></span><button class="btn btn-primary" data-act="check-sort" data-key="check-sort" ${cart.length ? 'aria-disabled="true"' : ''}>${icon('check')}Check Sort</button></div>
+    <h2 class="section-title" tabindex="-1">${ROUND_LABEL.r1}: ${esc(set.title)}</h2>
+    ${locked ? '' : `<div class="vale-card"><b>Ms. Vale\u2019s notebook</b> (open on the desk): ${esc(NOTEBOOK.sort)}</div>`}
+    <div class="cart-row ${held ? 'holding' : ''}"><div><div class="cart-label">${icon('book')}Return cart <span class="cart-left">(${cart.length} left)</span></div>
+    <div class="cart" role="group" aria-label="Return cart">${cart.length ? cart.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, interactive: !locked })).join('') : '<span class="cart-empty">Cart empty.</span>'}</div></div>
+    ${lensHTML(app, held)}</div>
+    <div class="bins bins-${set.bins.length}">${bins}</div>
+    ${locked ? '' : feedbackHTML(app.ui.feedback)}
   </div>`;
 }
 
-// ============================================================ workshop
-function creatureSVG(app, ws, pieces) {
-  const body = BODY_BY_ID[ws.body];
-  const shapes = [];
-  // Core book (the blueprint's heart)
-  shapes.push('<rect x="76" y="92" width="48" height="66" rx="3" fill="#16392F" stroke="#E4B64F" stroke-width="3"/><rect x="84" y="100" width="32" height="10" fill="#E4B64F"/><circle cx="100" cy="134" r="6" fill="#E4B64F"/>');
-  if (body) {
-    for (const snap of body.snaps) {
-      // connector line to core
-      shapes.push(`<line x1="100" y1="125" x2="${snap.x}" y2="${snap.y}" stroke="rgba(228,182,79,.45)" stroke-width="3" stroke-dasharray="4 4"/>`);
-      const legCls = snap.id === 'legL' ? 'leg-l' : snap.id === 'legR' ? 'leg-r' : '';
-      (ws.parts[snap.id] || []).forEach((id, k) => {
-        const p = pieces[id];
-        if (!p) return;
-        const rot = ((ws.rot[id] || 0) + snap.rot) % 180;
-        const w = 12 + p.thickness * 6;
-        const h = 40;
-        const off = k * 10;
-        shapes.push(`<g class="${legCls}" transform="translate(${snap.x + off * (rot ? 0 : 1)} ${snap.y - off * (rot ? 1 : 0)}) rotate(${rot})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="2" fill="${p.color}" stroke="#FAF1DF" stroke-width="2"/><rect x="${-w / 2 + 3}" y="${h / 2 - 12}" width="${w - 6}" height="8" fill="#FAF1DF" opacity=".85"/></g>`);
-      });
-    }
-    // lamp head glow if head filled
-    if ((ws.parts.head || []).length) shapes.push('<circle class="lamp-glow" cx="100" cy="40" r="8" fill="#ffe7a3" opacity=".92"/>');
-  }
-  return `<svg class="creature ${app.ui.walking ? 'walking' : ''}" viewBox="0 0 200 250" role="img" aria-label="${esc(describeCreature(ws, pieces))}">${shapes.join('')}</svg>`;
-}
-
-function describeCreature(ws, pieces) {
-  if (!ws.body) return 'An empty bench with the core book from the blueprint.';
-  const body = BODY_BY_ID[ws.body];
-  const filled = body.snaps.filter((s) => (ws.parts[s.id] || []).length).map((s) => s.label.toLowerCase());
-  return `${body.name} frame. ${filled.length ? `Parts on: ${filled.join(', ')}.` : 'No parts attached yet.'}`;
-}
-
-function workshopPane(app) {
-  const ws = app.data.workshop;
-  const pieces = app.pieces();
-  const owned = app.ownedEchoes();
-  const tray = WS.trayIds(ws, owned);
-  const held = app.ui.heldEcho;
-  const msgs = {
-    'first-echo': VALE_CARDS.firstEcho,
-    walk: VALE_CARDS.walk,
-    'ready-walk': 'Both legs are on. Try a Test Step.',
-    walked: 'It walks. Lopsided, but it walks.',
-  };
-  const msg = app.ui.wsMsg ? (msgs[app.ui.wsMsg] || app.ui.wsMsg) : null;
-  const chooseBody = !ws.body || app.ui.chooseBody;
-  const bodyCards = (owned.length || ws.body) && chooseBody ? `<div class="vale-card" style="font-size:.9rem"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.blueprint)}</div><div class="body-choice">${STARTER_BODIES.map((id) => {
-    const b = BODY_BY_ID[id];
-    return `<button class="body-card" data-act="body" data-body="${id}" data-key="body:${id}" aria-pressed="${ws.body === id}"><h3>${esc(b.name)}</h3><p>${esc(b.rule)}</p><p style="font-size:.82rem;color:#4a4337">Looks never change its strength.</p></button>`;
-  }).join('')}</div>` : '';
-  const bal = WS.balance(ws, pieces);
-  const pos = 50 + Math.max(-40, Math.min(40, (bal.right - bal.left) * 6));
-  const snaps = ws.body ? BODY_BY_ID[ws.body].snaps.map((s) => {
-    const n = (ws.parts[s.id] || []).length;
-    const can = held && WS.canPlace(ws, held, s.id);
-    return `<button class="snap ${n ? 'filled' : ''} ${can ? 'target' : ''}" style="left:${(s.x / 200) * 100}%;top:${(s.y / 250) * 100}%" data-act="snap" data-snap="${s.id}" data-key="snap:${s.id}" aria-label="${esc(s.label)} snap point, ${n} of ${WS.MAX_STACK} pieces${can ? '. Place here' : ''}">${n ? '' : '+'}</button>`;
-  }).join('') : '';
+function requestPane(app) {
+  const r = REQUESTS.chaosHid;
   return `<div class="pane-inner">
-    <div class="ws-head"><h2>Workshop</h2><span class="echo-count ${app.ui.echoPulse ? 'pulse' : ''}" aria-label="${owned.length} echo copies">${owned.length} echo${owned.length === 1 ? '' : 'es'}</span></div>
-    ${!owned.length && !ws.body ? '<p class="ws-msg">Correctly shelved books stay on the shelf and send an echo copy here. Wrong placements send nothing.</p>' : ''}
-    ${bodyCards}
-    ${ws.body ? `<div class="build-tag" style="background:rgba(0,0,0,.4);color:var(--paper)"><b>${esc(BODY_BY_ID[ws.body].name)}:</b> ${esc(BODY_BY_ID[ws.body].short)} <button class="btn btn-ghost btn-small" data-act="change-body" data-key="change-body" style="margin-left:6px">${chooseBody ? 'Done' : 'Change body'}</button></div>` : ''}
-    ${ws.body ? `<div class="bench">${creatureSVG(app, ws, pieces)}${snaps}</div>` : ''}
-    ${msg ? `<p class="ws-msg" role="status">${esc(msg)}</p>` : ''}
-    ${ws.body ? `<div class="btn-row">
-      <button class="btn btn-small" data-act="rotate" data-key="rotate" ${held ? '' : 'aria-disabled="true"'}>${icon('rotate')}Rotate</button>
-      <button class="btn btn-small" data-act="remove-part" data-key="remove-part" ${held && WS.whereIs(ws, held) ? '' : 'aria-disabled="true"'}>${icon('remove')}Remove</button>
-      <button class="btn btn-small" data-act="undo-ws" data-key="undo-ws" ${ws.history.length ? '' : 'aria-disabled="true"'}>${icon('undo')}Undo</button>
-      <button class="btn btn-brass btn-small" data-act="test-step" data-key="test-step" ${WS.canWalk(ws) ? '' : 'aria-disabled="true"'}>${icon('walk')}Test step</button>
+    <h2 class="section-title" tabindex="-1">Where did Chaos hide it?</h2>
+    <div class="torn-page" role="group" aria-labelledby="req-ask">
+      <div class="torn-from">${esc(r.from)}</div>
+      <p id="req-ask">${esc(r.ask)}</p>
     </div>
-    <div class="balance">${esc(bal.text)}<div class="balance-bar" aria-hidden="true"><span style="left:${pos}%"></span></div></div>` : ''}
-    ${owned.length ? `<div><div style="font-weight:700;margin-bottom:4px">Echo tray <span style="font-weight:500;opacity:.9">(${tray.length} waiting)</span></div><div class="tray" role="group" aria-label="Echo tray">${tray.length ? tray.map((id) => `<button class="echo-piece" style="--c:${pieces[id].color}" data-act="pick-echo" data-id="${id}" data-key="echo:${id}" aria-pressed="${held === id}" title="${esc(pieces[id].label)}" aria-label="Echo of ${esc(pieces[id].label)}"><span class="echo-tag" aria-hidden="true">${esc(pieces[id].short)}</span></button>`).join('') : '<span class="tray-empty">All echoes are on the creature.</span>'}</div></div>` : ''}
+    <div class="vale-card"><b>Ms. Vale\u2019s notebook:</b> ${esc(NOTEBOOK.lookup)} ${esc(r.hint)}</div>
+    <div><button class="btn btn-primary" data-act="modal" data-modal="catalog" data-key="req-catalog">${icon('search')}Open the catalog</button></div>
+    <fieldset class="answer-set"><legend>Where does \u201cBats at Dusk\u201d belong?</legend>
+      ${r.options.map((o) => `<button class="btn answer" data-act="request-answer" data-req="chaosHid" data-id="${o.id}" data-key="req:${o.id}">${esc(o.text)}</button>`).join('')}
+    </fieldset>
+    ${feedbackHTML(app.ui.feedback)}
   </div>`;
 }
 
-// ============================================================ rewards
-function miniBoard(cells) {
-  // cells: 9 entries like '', 'you', 'rival', 'stamp', 'gapt', with optional ' after'
-  return `<div class="mini-board" style="grid-template-columns:repeat(3,42px)" aria-hidden="true">${cells.map((c) => `<div class="${c}">${c.includes('you') ? 'You' : c.includes('rival') ? 'D-E' : c.includes('stamp') ? icon('stamp') : ''}</div>`).join('')}</div>`;
-}
-
-const EXAMPLES = {
-  'plot-twist': [['', 'stamp rival', '', '', 'you', '', '', '', ''], ['', 'stamp you after', '', '', 'rival after', '', '', '', ''], 'Next to Dog-Ear on the stamp? Swap, and you are standing on the stamp.'],
-  cliffhanger: [['', 'rival', '', '', 'you', '', '', '', ''], ['', 'rival', '', '', 'you after', '', '', '', ''], 'Its forecast shove never happens.'],
-  'bookend-brace': [['', 'rival', '', '', 'you', '', '', '', ''], ['', 'rival', '', '', 'you after', '', '', '', ''], 'The shove lands. You do not move.'],
-  'book-shield': [['', '', 'rival', '', 'you', '', '', '', ''], ['', '', 'rival', '', 'you', 'after', '', '', ''], 'A book stands up beside you; the rival must go around.'],
-  'quick-turn': [['', '', '', 'you', '', '', '', '', ''], ['', '', 'you after', '', '', '', '', '', ''], 'Two squares in one move, around a corner if needed.'],
-  'open-shortcut': [['', '', '', 'gapt', 'you', '', '', '', ''], ['', '', '', 'after', 'you', '', '', '', ''], 'A marked shelf swings open into floor.'],
-  'call-slip': [['', 'rival', '', '', '', '', '', '', 'you'], ['rival after', '', '', '', '', '', '', '', 'you'], 'You choose where it walks next.'],
-  'catalog-hold': [['', 'stamp', '', '', 'rival', '', '', 'you', ''], ['', 'stamp after', '', '', 'rival', '', '', 'you', ''], 'Reserve the stamp square so it cannot sit there.'],
-  'bookmark-pull': [['', 'rival stamp', '', '', '', '', '', 'you', ''], ['', 'stamp', '', '', 'rival after', '', '', 'you', ''], 'Pull it off its post, 1 square toward you.'],
-  recall: [['', 'stamp', '', '', '', '', '', 'you', ''], ['', '', '', '', 'stamp after', '', '', 'you', ''], 'Slide a loose stamp 1 square toward you.'],
-  mend: [['', '', '', 'gapt', 'you', '', '', '', ''], ['', '', '', 'after', 'you', '', '', '', ''], 'A gap becomes floor for the rest of the duel.'],
-  'second-draft': [['', '', '', '', 'you', '', '', '', ''], ['', '', '', '', '', 'you after', '', '', ''], 'Get a spent move back, and step.'],
+// ============================================================ overlays
+const CHOICE_TEXT = {
+  frame: ['Choose a frame', 'The frame is your Stacksmith\u2019s body. Each one has its own trick. Looks never change strength.'],
+  core: ['Choose a core', 'The core is its glowing heart. It gives a Power Move, charged by fixing repair shelves.'],
+  attack: ['Choose an attack', 'Your first fighting move. Every attack deals 2 or more; each has a different best moment.'],
+  defense: ['Choose a defense', 'Chaos attacks with Scatter, Shove and Tangle. Each defense stops different ones.'],
+  learn: ['Learn a new move', 'Pick a second attack or a second defense. More moves means more ways to answer Chaos.'],
+  upgrade: ['Final form: power up one move', 'An upgraded attack deals 1 extra. An upgraded defense also hits back for 1 when it blocks.'],
 };
 
-function kitCard(kitId, { act, set, pressed, extra = '' } = {}) {
-  const k = KIT_BY_ID[kitId];
-  const limit = (m) => (m.limit.uses ? `${m.limit.uses} use per duel` : m.limit.recharge ? `Recharges after ${m.limit.recharge} turn${m.limit.recharge > 1 ? 's' : ''}` : 'Not two turns in a row');
-  return `<div class="kit-card">
-    <h3>${esc(k.name)} kit</h3>
-    <div class="theme">${esc(k.theme)}</div>
-    ${k.moves.map((m) => {
-      const ex = EXAMPLES[m.id];
-      return `<div><b>${esc(m.name)}</b>: ${esc(m.does)}
-        ${ex ? `<div class="example">${miniBoard(ex[0])}${icon('arrowR')}${miniBoard(ex[1])}<span>${esc(ex[2])}</span></div>` : ''}
-        <table class="move-table"><tr><th>Target</th><td>${esc(m.target)}</td></tr><tr><th>Range</th><td>${m.range ? `${m.range} square${m.range > 1 ? 's' : ''}` : 'Self'}</td></tr><tr><th>Limit</th><td>${limit(m)}</td></tr><tr><th>Counters</th><td>${esc(m.counters)}</td></tr><tr><th>Weak to</th><td>${esc(m.counteredBy)}</td></tr></table>
-      </div>`;
-    }).join('')}
-    ${act ? `<button class="btn ${pressed ? 'btn-brass' : 'btn-primary'}" data-act="${act}" data-kit="${kitId}" ${set ? `data-set="${set}"` : ''} data-key="${act}:${kitId}" aria-pressed="${Boolean(pressed)}">${esc(extra || `Take the ${k.name} kit`)}</button>` : ''}
-  </div>`;
-}
-
-function rewardView(app, setId) {
-  const set = SETS[setId];
-  const chosen = app.data.ledger.choices[setId];
-  return `<section class="scene" style="background-image:url('${art('workshop-bench')}');align-items:center">
-    <div class="panel" style="max-width:1000px">
-      <h2 tabindex="-1">Set mastered: ${esc(set.title)}</h2>
-      <p>${esc(VALE_CARDS.mastered)}</p>
-      <p style="font-size:.95rem">Skill: <b>${esc(set.skill)}</b>. This set gives one choice. Neither kit is a higher tier; each changes a different duel decision.</p>
-      ${chosen ? `<p>${icon('check')} You chose ${esc(KIT_BY_ID[chosen].name)}.</p>` : ''}
-      <div class="choice-grid">${set.rewardChoices.map((k) => kitCard(k, { act: chosen ? null : 'choose-kit', set: setId })).join('')}</div>
-    </div>
-  </section>`;
-}
-
-// ============================================================ duels
-function duelIntroView(app, n) {
-  const intro = DUEL_INTRO[n];
-  const ws = app.data.workshop;
-  const sc = SCENARIOS[intro.scenario];
-  return `<section class="scene" style="background-image:url('${art('duel-arena')}');align-items:center">
-    <div class="panel" style="max-width:900px">
-      <div class="duel-intro-head">
-        <img src="${art('scramble-dog-ear')}" alt="Dog-Ear, a lopsided creature of mismatched books with one big eye and loose paper ribbons.">
-        <div>
-          <h2 tabindex="-1">${esc(intro.title)}</h2>
-          <p>${esc(intro.body)}</p>
-          <p><b>Board:</b> ${esc(sc.name)}. ${esc(sc.about)}</p>
-          <div class="vale-card"><b>Mrs. Vale:</b> ${esc(VALE_CARDS.duel)}</div>
-        </div>
-      </div>
-      <h3 style="margin:14px 0 6px">Your Stacksmith</h3>
-      <div class="body-choice">${STARTER_BODIES.map((id) => `<button class="body-card" data-act="body" data-body="${id}" data-key="intro-body:${id}" aria-pressed="${ws.body === id}"><h3>${esc(BODY_BY_ID[id].name)}</h3><p>${esc(BODY_BY_ID[id].rule)}</p></button>`).join('')}</div>
-      <p class="kit-snap" style="margin-top:8px">Equipped kit: <b>${esc(KIT_BY_ID[app.data.loadout]?.name || 'none')}</b> (${KIT_BY_ID[app.data.loadout]?.moves.map((m) => esc(m.name)).join(', ') || ''}). Always available: Step, Shove, Wait.</p>
-      ${feedbackHTML(app.ui.feedback)}
-      <div class="btn-row"><button class="btn btn-primary" data-act="begin-duel" data-n="${n}" data-key="begin-duel">${icon('play')}Begin duel</button></div>
-    </div>
-  </section>`;
-}
-
-const TILE_CLASS = { '#': 't-wall', _: 't-gap', n: 't-narrow', L: 't-ledge', b: 't-barrier', m: 't-marked', '.': '' };
-const TILE_NAME = { '#': 'shelf', _: 'gap', n: 'narrow slot', L: 'ledge', b: 'low barrier', m: 'marked shelf', '.': 'floor' };
-const TILE_LEGEND = {
-  _: ['t-gap', 'Gap (push out / Glider crosses)'],
-  '#': ['t-wall', 'Shelf wall'],
-  m: ['t-marked', 'Marked shelf (Open Shortcut)'],
-  b: ['t-barrier', 'Low barrier (Hopper jumps)'],
-  L: ['t-ledge', 'Ledge (Spider climbs)'],
-  n: ['t-narrow', 'Narrow slot (Pocket Reader)'],
-};
-const ARROW_ROT = { N: -90, E: 0, S: 90, W: 180 };
-
-function boardLegend(s) {
-  const present = new Set();
-  for (const row of s.rows) for (const ch of row) if (TILE_LEGEND[ch]) present.add(ch);
-  if (!present.size) return '';
-  return `<div class="board-legend" aria-label="Board tiles">${[...present].map((ch) => `<span class="legend-item"><i class="legend-swatch ${TILE_LEGEND[ch][0]}" aria-hidden="true"></i>${esc(TILE_LEGEND[ch][1])}</span>`).join('')}</div>`;
-}
-
-function duelView(app) {
-  const d = app.ui.duel;
-  if (!d) return titleView(app);
-  const s = d.state;
-  const opts = listOptions(s);
-  const groupOpts = d.group ? opts.filter((o) => o.group === d.group) : [];
-  const selected = d.option !== null && d.option !== undefined ? groupOpts[d.option] : null;
-  const fc = describeIntent(s);
-  const fcTiles = fc?.tiles || [];
-  const optTiles = groupOpts.flatMap((o) => o.tiles);
-  const has = (list, x, y) => list.some((t) => t.x === x && t.y === y);
-  const cells = [];
-  for (let y = 0; y < s.h; y++) {
-    for (let x = 0; x < s.w; x++) {
-      const t = tileAt(s, x, y);
-      const you = s.player.x === x && s.player.y === y;
-      const riv = s.rival.x === x && s.rival.y === y;
-      const stamp = s.stamp.x === x && s.stamp.y === y;
-      const isOpt = has(optTiles, x, y);
-      const isSel = selected && has(selected.tiles, x, y);
-      const cls = ['cell', TILE_CLASS[t], has(fcTiles, x, y) ? 'forecast' : '', isOpt ? 'option' : '', isSel ? 'selected' : '', has(s.shields, x, y) ? 'shielded' : '', has(s.reserved, x, y) ? 'reserved' : ''].join(' ');
-      const content = `${you ? `<img class="token you" src="${art('stacksmith')}" alt="">` : ''}${riv ? `<img class="token rival" src="${art('scramble-dog-ear')}" alt="">` : ''}${stamp ? `<span class="token-stamp ${you || riv ? '' : 'alone'}">${icon('stamp')}</span>` : ''}${fc?.dir && has(fcTiles, x, y) && fc.kind === 'shove' && !(fc.from && fc.from.x === x && fc.from.y === y) ? `<span class="arrow" style="transform:rotate(${ARROW_ROT[fc.dir]}deg)">${icon('arrowR')}</span>` : ''}`;
-      const label = `${tileName(x, y)}, ${TILE_NAME[t]}${you ? ', your Stacksmith' : ''}${riv ? ', Dog-Ear' : ''}${stamp ? ', return stamp' : ''}${has(fcTiles, x, y) ? ', in the forecast' : ''}`;
-      cells.push(isOpt && s.status === 'playing'
-        ? `<button class="${cls}" data-act="duel-cell" data-x="${x}" data-y="${y}" data-key="cell:${x}:${y}" aria-label="${esc(label)}. Choose"><span class="coord" aria-hidden="true">${tileName(x, y)}</span>${content}</button>`
-        : `<div class="${cls}" role="img" aria-label="${esc(label)}"><span class="coord" aria-hidden="true">${tileName(x, y)}</span>${content}</div>`);
+function choiceOverlay(app) {
+  const pc = app.data.pendingChoice;
+  if (pc.kind === 'name') return nameOverlay(app);
+  const [title, sub] = CHOICE_TEXT[pc.kind];
+  const opts = app.choiceOptions(pc.kind);
+  const b = app.data.build;
+  const cards = opts.map((o) => {
+    let visual = '';
+    let name = '';
+    let line = '';
+    let does = '';
+    if (o.type === 'frame') {
+      const f = FRAME_BY_ID[o.id];
+      visual = `<div class="card-preview">${framePreview(o.id, b.core, b.trim)}</div>`;
+      name = f.name; line = `${f.blurb} Trick: ${f.trait}.`; does = f.does;
+    } else if (o.type === 'core') {
+      const c = CORE_BY_ID[o.id];
+      visual = coreGlyph(o.id, 64);
+      name = c.name; line = `Power Move: ${c.special}`; does = c.does.replace(/^Power Move: /, '');
+    } else {
+      const m = (o.type === 'attack' ? ATTACK_BY_ID : DEFENSE_BY_ID)[o.id];
+      visual = moveGlyph(o.type, 60);
+      const up = pc.kind === 'upgrade';
+      name = up ? `${m.name} \u2192 ${m.up}` : m.name;
+      line = o.type === 'attack' ? 'Attack' : 'Defense';
+      does = m.does;
     }
-  }
-  const groups = [];
-  const seen = new Set(opts.map((o) => o.group));
-  const addG = (g, label, avail = seen.has(g), status = '') => groups.push(`<button class="btn btn-small" data-act="duel-group" data-group="${g}" data-key="group:${g}" aria-pressed="${d.group === g}" ${avail ? '' : 'aria-disabled="true"'}>${esc(label)}${status ? ` <span style="font-weight:400;font-size:.82rem">(${esc(status)})</span>` : ''}</button>`);
-  addG('step', 'Step');
-  addG('shove', 'Shove', seen.has('shove'), seen.has('shove') ? '' : 'not adjacent');
-  if (BODY_BY_ID[s.body].rules.reachStamp) addG('reach', 'Reach', seen.has('reach'));
-  for (const m of moveSummary(s)) addG(m.id, m.name, seen.has(m.id), m.ready ? (seen.has(m.id) ? '' : 'no target') : m.status);
-  addG('wait', 'Wait');
-
-  let outcome = '';
-  if (s.status === 'won') {
-    outcome = `<div class="panel outcome" style="box-shadow:none">
-      <img src="${art('stacksmith')}" alt="">
-      <h2 tabindex="-1">${s.reason === 'stamp' ? 'You took the return stamp!' : 'Dog-Ear is off the rug!'}</h2>
-      <p>${d.lab ? 'Try another build or board.' : 'The Scramble tumbles apart into loose pages, harmlessly.'}</p>
-      <div class="btn-row" style="justify-content:center"><button class="btn btn-primary" data-act="duel-done" data-key="duel-done" data-autofocus>${d.lab ? 'Back to title' : 'Continue'}${icon('arrowR')}</button>${d.lab ? '<button class="btn" data-act="duel-retry" data-key="duel-retry">Play again</button>' : ''}</div>
-    </div>`;
-  } else if (s.status === 'lost') {
-    outcome = `<div class="panel outcome" style="box-shadow:none">
-      <h2 tabindex="-1">Your Stacksmith slid off the rug</h2>
-      <p>No harm done: it just needs a hand back up. Look at the forecast before each move. Your shelving progress is safe.</p>
-      <div class="btn-row" style="justify-content:center"><button class="btn btn-primary" data-act="duel-retry" data-key="duel-retry" data-autofocus>${icon('undo')}Retry the duel</button></div>
-    </div>`;
-  }
-  const lab = d.lab ? labControls(app) : '';
-  return `<div class="duel">
-    <div class="arena"><div class="arena-inner"><div class="board" style="grid-template-columns:repeat(${s.w},1fr)" role="group" aria-label="Duel board, ${s.w} by ${s.h}. Row 1 is the far side.">${cells.join('')}</div>${boardLegend(s)}</div></div>
-    <div class="duel-panel">
-      ${lab}
-      <h2 class="section-title" tabindex="-1">${d.lab ? 'Duel Lab' : esc(DUEL_INTRO[d.n].title)}</h2>
-      <div class="build-tag"><b>${esc(BODY_BY_ID[s.body].name)}</b>: ${esc(BODY_BY_ID[s.body].short)} <b>Kit:</b> ${esc(KIT_BY_ID[s.kit]?.name || 'none')}. Turn ${s.turn}.</div>
-      ${outcome}
-      ${s.status === 'playing' ? `
-        <div class="forecast-box" role="status"><h3>${icon('warn')}Forecast</h3><p>${esc(fc.text)}</p></div>
-        <div><div style="font-weight:700;margin-bottom:4px">1. Choose an action</div><div class="action-tabs">${groups.join('')}</div></div>
-        ${d.group ? `<div><div style="font-weight:700;margin-bottom:4px">2. Choose a target (or tap a green square)</div><div class="option-list">${groupOpts.map((o, i) => `<button class="btn btn-small" data-act="duel-option" data-i="${i}" data-key="opt:${d.group}:${i}" aria-pressed="${d.option === i}">${esc(o.label)}</button>`).join('') || '<p>No targets right now.</p>'}</div></div>` : ''}
-        ${d.preview ? `<div class="preview" role="status"><h3>3. Preview: ${esc(d.preview.label)}</h3><ul>${d.preview.events.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>${d.preview.status === 'won' ? `<p><b>${icon('check')} This wins the duel.</b></p>` : d.preview.status === 'lost' ? `<p style="color:var(--error)"><b>${icon('warn')} You would be pushed out.</b></p>` : ''}<div class="btn-row" style="margin-top:6px"><button class="btn btn-primary" data-act="duel-confirm" data-key="duel-confirm">${icon('check')}Commit move</button></div></div>` : ''}
-      ` : ''}
-      ${d.log.length ? `<div class="log"><b>What happened</b><ul>${d.log.slice(0, 6).map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
+    return `<button class="choice-card ${o.type}" data-act="choose" data-type="${o.type}" data-id="${o.id}" data-key="choose:${o.type}:${o.id}">
+      ${visual}<span class="cc-name">${esc(name)}</span><span class="cc-line">${esc(line)}</span><span class="cc-does">${esc(does)}</span>
+    </button>`;
+  }).join('');
+  return `<div class="overlay" role="dialog" aria-modal="false" aria-labelledby="ov-title">
+    <div class="overlay-card">
+      <h2 id="ov-title" tabindex="-1" data-autofocus>${esc(title)}</h2>
+      <p>${esc(sub)}</p>
+      <div class="choice-grid choice-${opts.length}">${cards}</div>
+      <p class="small">You can change your frame, core and first moves on the \u201cReady for the fight?\u201d card.</p>
     </div>
   </div>`;
+}
+
+function nameOverlay(app) {
+  const names = app.nameChoices();
+  const sel = app.ui.nameSel && names.includes(app.ui.nameSel) ? app.ui.nameSel : null;
+  const trim = app.data.build.trim;
+  return `<div class="overlay" role="dialog" aria-modal="false" aria-labelledby="ov-title">
+    <div class="overlay-card">
+      <h2 id="ov-title" tabindex="-1" data-autofocus>Name your Stacksmith</h2>
+      <p>Its lamp eyes are almost ready to switch on. Pick a name and a trim color. These are just for looks.</p>
+      <fieldset class="name-set"><legend>Name</legend>
+        <div class="btn-row">${names.map((n) => `<button class="btn name-btn" data-act="pick-name" data-name="${esc(n)}" data-key="name:${esc(n)}" aria-pressed="${sel === n}">${esc(n)}</button>`).join('')}
+        <button class="btn btn-small" data-act="reroll-name" data-key="reroll-name">${icon('rotate')}Show 3 more names</button></div>
+      </fieldset>
+      <fieldset class="name-set"><legend>Trim color</legend>
+        <div class="trim-row">${TRIMS.map((t) => `<button class="trim-swatch" style="--t:${t.color}" data-act="pick-trim" data-trim="${t.id}" data-key="trim:${t.id}" aria-pressed="${trim === t.id}" aria-label="${esc(t.name)} trim"><span aria-hidden="true"></span>${esc(t.name)}</button>`).join('')}</div>
+      </fieldset>
+      <div class="btn-row"><button class="btn btn-brass" data-act="confirm-name" data-key="confirm-name">${icon('check')}${sel ? `Wake up ${esc(sel)}` : `Wake it up as ${esc(names[0])}`}</button></div>
+    </div>
+  </div>`;
+}
+
+function beatOverlay(app, key) {
+  const b = BEATS[key];
+  if (!b) return '';
+  const warn = key === 'warning';
+  return `<div class="overlay beat beat-${key}" role="dialog" aria-modal="false" aria-labelledby="ov-title">
+    <div class="overlay-card ${warn ? 'warning-card' : ''}">
+      ${warn ? `<div class="warning-banner" role="alert">${icon('warn')}WARNING ${icon('warn')}</div>` : ''}
+      <h2 id="ov-title" tabindex="-1">${esc(b.title)}</h2>
+      ${b.body.map((p) => `<p>${esc(p)}</p>`).join('')}
+      ${b.blueprint ? `<div class="blueprint"><span class="bp-title">${esc(b.blueprint.split('.')[0])}.</span> ${esc(b.blueprint.split('.').slice(1).join('.').trim())}${blueprintSketch()}</div>` : ''}
+      ${b.note ? `<div class="vale-note note-drop" role="note"><p>${esc(b.note)}</p></div>` : ''}
+      ${b.thought ? `<p class="thought">\u201c${esc(b.thought)}\u201d</p>` : ''}
+      <div class="btn-row"><button class="btn ${warn ? 'btn-danger' : 'btn-primary'}" data-act="next" data-key="beat-next-${key}" data-autofocus>${esc(b.action)}${icon('arrowR')}</button></div>
+    </div>
+  </div>`;
+}
+
+function blueprintSketch() {
+  return `<svg class="bp-sketch" viewBox="0 0 160 120" aria-hidden="true" focusable="false"><g fill="none" stroke="#cfe3ff" stroke-width="1.5">
+    <rect x="62" y="12" width="36" height="24" rx="3"/><circle cx="73" cy="24" r="4"/><circle cx="87" cy="24" r="4"/><path d="M80 36v6"/>
+    <rect x="58" y="42" width="44" height="40" rx="3"/><circle cx="80" cy="60" r="7"/><path d="M58 50l-16 18M102 50l16 18M68 82l-6 28M92 82l6 28"/>
+    <path d="M10 112h140" stroke-dasharray="4 4"/><path d="M118 20h30M118 30h22M118 40h26" stroke-width="1"/><path d="M12 20h30M12 30h20" stroke-width="1"/></g></svg>`;
+}
+
+// ============================================================ ready card
+function readyView(app, n) {
+  const ft = FIGHT_TEXT[n];
+  const b = app.data.build;
+  const o = app.offers;
+  const row = (kind, label, ids, current, nameOf) => `<div class="swap-row" role="group" aria-label="${esc(label)}">
+    <span class="swap-label">${esc(label)}</span>
+    <div class="swap-opts">${ids.map((id) => `<button class="btn btn-small swap" data-act="swap" data-kind="${kind}" data-id="${id}" data-key="swap:${kind}:${id}" aria-pressed="${current === id}">${esc(nameOf(id))}</button>`).join('')}</div>
+  </div>`;
+  const moves = [
+    ...b.attacks.map((id) => ({ t: 'attack', m: ATTACK_BY_ID[id], up: b.upgrade === id })),
+    ...b.defenses.map((id) => ({ t: 'defense', m: DEFENSE_BY_ID[id], up: b.upgrade === id })),
+  ];
+  return `<div class="split">
+    <section class="pane pane-library on-paper" aria-label="Ready for the fight">
+      <div class="pane-inner ready">
+        <h2 class="section-title" tabindex="-1">Ready for the fight?</h2>
+        <div class="foe-row"><img src="${art(ft.art)}" alt="${esc(ft.alt)}"><p>${esc(ft.intro)}</p></div>
+        <p class="small">Want to try something different? Switch between the options you were offered. No choice is stronger than another; each one fights differently.</p>
+        ${row('frame', 'Frame', o.frame, b.frame, (id) => FRAME_BY_ID[id].name)}
+        ${row('core', 'Core', o.core, b.core, (id) => CORE_BY_ID[id].name)}
+        ${row('attack', 'First attack', o.attack, b.attacks[0], (id) => ATTACK_BY_ID[id].name)}
+        ${row('defense', 'First defense', o.defense, b.defenses[0], (id) => DEFENSE_BY_ID[id].name)}
+        <div class="move-list"><h3>Your moves</h3><ul>
+          ${moves.map(({ t, m, up }) => `<li>${moveGlyph(t, 28)}<span><b>${esc(up ? m.up : m.name)}</b>${up ? ' (powered up)' : ''}: ${esc(m.does)}</span></li>`).join('')}
+          ${b.core ? `<li>${moveGlyph('special', 28)}<span><b>${esc(CORE_BY_ID[b.core].special)}</b> (Power Move): ${esc(CORE_BY_ID[b.core].does.replace(/^Power Move: /, ''))}</span></li>` : ''}
+          ${b.frame ? `<li>${coreGlyph(b.core, 28)}<span><b>${esc(FRAME_BY_ID[b.frame].trait)}</b> (frame trick): ${esc(FRAME_BY_ID[b.frame].does)}</span></li>` : ''}
+        </ul></div>
+        <div class="actions"><span class="spacer"></span><button class="btn btn-danger" data-act="begin-fight" data-n="${n}" data-key="begin-fight">${icon('play')}Begin the fight</button></div>
+      </div>
+    </section>
+    <section class="pane pane-bench" aria-label="Workbench">${benchPane(app)}</section>
+  </div>`;
+}
+
+// ============================================================ fight
+function fightView(app) {
+  const f = app.ui.fight;
+  if (!f) return titleView(app);
+  const s = f.state;
+  const ft = FIGHT_TEXT[f.n];
+  const build = f.lab ? f.build : app.data.build;
+  const pct = Math.round((s.hp / s.maxHp) * 100);
+  const lost = f.events.some((e) => e.t === 'lost');
+  const hitChaos = f.events.some((e) => e.t === 'hit');
+  const mood = app.ui.mood || (s.phase === 'won' ? 'happy' : 'awake');
+  const bot = renderBot({
+    frame: build.frame, core: build.core, trim: build.trim, parts: build.parts, books: app.books, missing: s.missing, mood,
+    arriving: app.ui.arriving.length ? app.ui.arriving[app.ui.arriving.length - 1] : null, id: 'fight',
+  });
+  let panel;
+  if (s.phase === 'won') {
+    panel = `<div class="outcome" role="status">
+      <h2 tabindex="-1" data-autofocus>${f.lab ? 'Lab fight won' : `${esc(ft.name)} is beaten!`}</h2>
+      <p>${esc(ft.won)} It took ${s.turn} turn${s.turn === 1 ? '' : 's'} and ${s.repairsDone} repair shelves.</p>
+      <div class="btn-row"><button class="btn btn-primary" data-act="fight-done" data-key="fight-done">${f.lab ? 'Back to title' : 'Continue'}${icon('arrowR')}</button>${f.lab ? '<button class="btn" data-act="lab-reset" data-key="lab-reset">Fight again</button>' : ''}</div>
+    </div>`;
+  } else if (s.phase === 'repair') {
+    panel = `<div class="repair-alert" role="alert">${icon('warn')}<div><b>Repairs needed!</b> Chaos scattered ${s.repair.size} books. Shelve each one correctly to snap a part back on. ${s.build.core === 'quill' ? 'Quill Core: your Power Move charges after 2 books.' : `Your Power Move charges when the shelf is fixed.`}</div></div>
+      ${f.lab ? `<div class="btn-row"><button class="btn btn-small" data-act="lab-repair" data-key="lab-repair">Auto-complete repair (Fight Lab)</button></div>` : ''}
+      ${shelfPane(app, s.repair.set, { inFight: true })}`;
+  } else {
+    const K = CHAOS_KINDS[s.next];
+    const acts = legalActions(s);
+    const cards = acts.map((a) => moveCard(s, a)).join('');
+    panel = `<div class="forecast-box" role="status"><h3>${icon('warn')}Forecast</h3><p>${esc(ft.name)} is about to <b>${esc(K.name)}</b>: it ${esc(K.does)}.</p></div>
+      ${feedbackHTML(app.ui.feedback)}
+      <div class="move-grid">${cards}</div>`;
+  }
+  const log = f.events.length ? `<ul class="fight-events" aria-label="What just happened">${f.events.map((e) => `<li class="ev-${e.t}">${esc(e.text)}</li>`).join('')}</ul>` : `<p class="fight-events-empty">${esc(ft.intro)}</p>`;
+  return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''}">
+    <div class="stage">
+      <div class="bot-stage ${lost ? 'shake' : ''}">${bot}<p class="stage-name">${esc(build.name || 'Your Stacksmith')}${s.missing.length ? ` \u00b7 ${s.missing.length} part${s.missing.length === 1 ? '' : 's'} on the floor` : ''}</p></div>
+      <div class="stage-mid">
+        <h2 class="fight-title" tabindex="-1">${f.lab ? 'Fight Lab' : `Fight ${f.n}: ${esc(ft.name)}`}</h2>
+        ${log}
+      </div>
+      <div class="chaos-side">
+        <img class="chaos-img ${hitChaos ? 'recoil' : ''} ${s.phase === 'won' ? 'beaten' : ''}" src="${art(ft.art)}" alt="${esc(ft.alt)}">
+        <div class="meter" role="meter" aria-label="${esc(ft.name)} strength" aria-valuemin="0" aria-valuemax="${s.maxHp}" aria-valuenow="${s.hp}"><span style="width:${pct}%"></span></div>
+        <p class="meter-text">${esc(ft.name)}: ${s.hp} of ${s.maxHp}</p>
+      </div>
+    </div>
+    <div class="fight-panel">
+      ${f.lab ? labControls(app) : ''}
+      ${panel}
+    </div>
+  </div>`;
+}
+
+function moveCard(s, a) {
+  let name;
+  let does;
+  let tip = '';
+  let type = a.type === 'defend' ? 'defense' : a.type;
+  if (a.type === 'attack') {
+    const m = ATTACK_BY_ID[a.id];
+    name = s.build.upgrade === a.id ? m.up : m.name;
+    does = s.build.upgrade === a.id ? `${m.does} Powered up: 1 extra damage.` : m.does;
+    const t = attackTip(s, a.id);
+    tip = a.ready ? `Hits for ${attackDamage(s, a.id)} now.${t ? ` ${t}` : ''}` : 'Reloading this turn.';
+  } else if (a.type === 'defend') {
+    const m = DEFENSE_BY_ID[a.id];
+    name = s.build.upgrade === a.id ? m.up : m.name;
+    does = s.build.upgrade === a.id ? `${m.does} Powered up: hits back for 1 when it blocks.` : m.does;
+    const eff = defenseEffect(s, a.id);
+    const K = CHAOS_KINDS[s.next].name;
+    tip = { block: `Good now! Blocks this ${K}.`, soften: `Softens this ${K}.`, mend: 'Glues 2 lost parts back on after the hit.', none: `Does not stop a ${K}.` }[eff];
+  } else {
+    const c = CORE_BY_ID[a.id];
+    name = `${c.special} (Power Move)`;
+    does = c.does.replace(/^Power Move: /, '');
+    tip = a.ready ? 'Charged! Ready to use.' : `Not charged. Fix a repair shelf to charge it${s.build.core === 'quill' ? ` (${chargeNeed(s)} books)` : ''}.`;
+    type = 'special';
+  }
+  const good = a.ready && /^Good now|Charged|extra/.test(tip);
+  return `<button class="move-card ${type} ${good ? 'good' : ''}" data-act="move" data-type="${a.type}" data-id="${a.id}" data-key="move:${a.type}:${a.id}" ${a.ready ? '' : 'aria-disabled="true"'}>
+    <span class="mc-head">${moveGlyph(type, 34)}<span class="mc-name">${esc(name)}</span></span>
+    <span class="mc-does">${esc(does)}</span>
+    <span class="mc-tip">${esc(tip)}</span>
+  </button>`;
 }
 
 function labControls(app) {
   const L = app.ui.lab;
-  const sel = (name, items, val) => `<label class="field" style="margin:0"><span>${name[0].toUpperCase() + name.slice(1)}</span><select data-input="lab" name="${name}" data-key="lab-${name}">${items.map(([v, t]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const sel = (name, label, items, val) => `<label class="field lab-field"><span>${label}</span><select data-input="lab" name="${name}" data-key="lab-${name}">${items.map(([v, t]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   return `<div class="lab-grid">
-    ${sel('body', BODIES.map((b) => [b.id, b.name]), L.body)}
-    ${sel('kit', KITS.map((k) => [k.id, k.name]), L.kit)}
-    ${sel('scenario', Object.values(SCENARIOS).map((s) => [s.id, `${s.name} (${s.kind})`]), L.scenario)}
-    ${sel('script', [['v1', 'Dog-Ear'], ['v2', 'Dog-Ear, Rebound']], L.script)}
-  </div><p style="font-size:.88rem;margin:0">${BODIES.length} bodies x ${KITS.length} kits = ${BODIES.length * KITS.length} builds, all playable here on 3 boards.</p>`;
+    ${sel('frame', 'Frame', FRAMES.map((x) => [x.id, x.name]), L.frame)}
+    ${sel('core', 'Core', CORES.map((x) => [x.id, x.name]), L.core)}
+    ${sel('attack', 'Attack', ATTACKS.map((x) => [x.id, x.name]), L.attack)}
+    ${sel('defense', 'Defense', DEFENSES.map((x) => [x.id, x.name]), L.defense)}
+    ${sel('fight', 'Fight', [['1', 'Fight 1: Dog-Ear'], ['2', 'Fight 2: Chaos']], String(L.fight))}
+  </div>
+  <div class="btn-row"><button class="btn btn-small" data-act="lab-auto" data-key="lab-auto">Suggest and play one move</button><button class="btn btn-small" data-act="lab-reset" data-key="lab-reset2">Restart</button>
+  <span class="small">${FRAMES.length} frames \u00d7 ${CORES.length} cores = ${FRAMES.length * CORES.length} types; ${ATTACKS.length * DEFENSES.length} fighting styles; ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} builds, all tested to win.</span></div>`;
 }
 
-// ============================================================ endings & loadout
-function floorPlan() {
-  return `<svg class="floorplan" viewBox="0 0 520 220" role="img" aria-label="Floor plan: the Fiction Wing on the left (Return Cart restored, Near-Matches and Audit still tangled) and the Dewey Decimal Wing on the right (000 to 999 and decimal shelves tangled).">
-    <rect x="16" y="20" width="236" height="180" rx="6" fill="#d7ead9" stroke="#242019" stroke-width="3"/>
-    <rect x="268" y="20" width="236" height="180" rx="6" fill="#f1e4c8" stroke="#242019" stroke-width="3"/>
-    <path d="M40 58h188" stroke="#176447" stroke-width="5"/>
-    <path d="M40 90h188M40 122h188" stroke="#9C2B31" stroke-width="3" stroke-dasharray="6 6"/>
-    <path d="M292 58h188M292 90h188M292 122h188" stroke="#9C2B31" stroke-width="3" stroke-dasharray="6 6"/>
-    <text x="134" y="168" text-anchor="middle" font-family="Lexend, sans-serif" font-size="17" font-weight="700" fill="#16392F">Fiction Wing</text>
-    <text x="134" y="190" text-anchor="middle" font-family="Lexend, sans-serif" font-size="13" fill="#242019">Level 1 done · Near-Matches next</text>
-    <text x="386" y="168" text-anchor="middle" font-family="Lexend, sans-serif" font-size="17" font-weight="700" fill="#242019">Dewey Decimal Wing</text>
-    <text x="386" y="190" text-anchor="middle" font-family="Lexend, sans-serif" font-size="13" fill="#9C2B31">000–999 &amp; decimals tangled</text>
-  </svg>`;
-}
-
-function end1View(app) {
-  const e = ENDINGS.chapter1;
-  return `<section class="scene" style="background-image:url('${art('library-room')}');align-items:center">
-    <div class="panel"><h2 tabindex="-1">${esc(e.title)}</h2><p>${esc(e.body)}</p>${floorPlan()}
-      <p style="font-size:.95rem">${icon('check')} Chapter complete and saved on this device. You can stop here, or keep going.</p>
-      <div class="btn-row"><button class="btn btn-primary" data-act="after-end1" data-key="after-end1">${esc(e.action)}${icon('arrowR')}</button><button class="btn" data-act="title" data-key="to-title">Stop for now</button></div>
-    </div></section>`;
-}
-
-function end2View(app) {
-  const e = ENDINGS.chapter2;
+// ============================================================ ending & card
+function endView(app) {
+  const b = app.data.build;
   const st = app.data.stats;
-  return `<section class="scene" style="background-image:url('${art('library-room')}');align-items:center">
-    <div class="panel"><h2 tabindex="-1">${esc(e.title)}</h2><p>${esc(e.body)}</p>
-      <p style="font-size:1.2rem;font-family:var(--display);color:var(--forest)">${esc(e.patron)}</p>
-      <p>${esc(e.after)}</p>
-      <p style="font-size:.92rem">Mission complete. Section choices: ${st.section.right} right, ${st.section.wrong} to fix. Shelf placements: ${st.order.right} right, ${st.order.wrong} to fix.</p>
-      <div class="btn-row"><button class="btn btn-primary" data-act="lab" data-key="lab">Open the Duel Lab</button><button class="btn" data-act="title" data-key="to-title">Title screen</button></div>
-    </div></section>`;
+  const books = Object.keys(b.bookSlot).length;
+  return `<section class="scene scene-end" style="background-image:url('${art('sunrise-vale')}')">
+    <div class="panel end-panel">
+      <h2 tabindex="-1">${esc(ENDING.title)}</h2>
+      ${ENDING.body.map((p) => `<p>${esc(p)}</p>`).join('')}
+      <p class="quote">${esc(ENDING.quote)}</p>
+      <p>${esc(ENDING.after)}</p>
+      <p class="quote">${esc(ENDING.quote2)}</p>
+      <p class="small">${esc(b.name || 'Your Stacksmith')}, ${aOrAn(typeName(b.frame, b.core))} ${esc(typeName(b.frame, b.core))}, was built from ${books} books you shelved tonight. Section choices: ${st.section.right} right. Shelf placements: ${st.order.right} right, ${st.order.wrong} fixed along the way. Repair books: ${st.repairs}.</p>
+      <div class="btn-row"><button class="btn btn-brass" data-act="card" data-key="make-card">${icon('card')}Make my Bot Card</button><button class="btn" data-act="title" data-key="to-title">Title screen</button></div>
+    </div>
+  </section>`;
 }
 
-function loadoutView(app) {
-  return `<section class="scene" style="background-image:url('${art('workshop-bench')}');align-items:center">
-    <div class="panel" style="max-width:1100px">
-      <h2 tabindex="-1">Loadout: one kit slot</h2>
-      <p>${esc(VALE_CARDS.loadout)}</p>
-      <div class="choice-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${app.data.kits.map((k) => kitCard(k, { act: 'loadout', pressed: app.data.loadout === k, extra: app.data.loadout === k ? 'Equipped' : 'Equip this kit' })).join('')}</div>
-      <div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" data-act="to-duel2" data-key="to-duel2">Face Dog-Ear again${icon('arrowR')}</button></div>
-    </div></section>`;
+function cardView(app) {
+  const b = app.data.build;
+  const f = FRAME_BY_ID[b.frame];
+  const c = CORE_BY_ID[b.core];
+  const ids = ALL_PARTS.map((s) => b.parts[s]).filter(Boolean);
+  const moves = [
+    ...b.attacks.map((id) => `<li>${moveGlyph('attack', 22)}<b>${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</b></li>`),
+    ...b.defenses.map((id) => `<li>${moveGlyph('defense', 22)}<b>${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</b></li>`),
+  ].join('');
+  return `<div class="card-page">
+    <div class="no-print btn-row card-tools"><button class="btn btn-primary" onclick="window.print()">${icon('print')}Print my Bot Card</button><button class="btn" data-act="back-end" data-key="card-back" data-autofocus>Back</button></div>
+    <article class="bot-card" aria-labelledby="card-name" style="--trim:${TRIM_BY_ID[b.trim]?.color || '#E4B64F'}">
+      <header><p class="card-kicker">Stacksmith Bot Card</p><h2 id="card-name" tabindex="-1">${esc(b.name || 'Unnamed Stacksmith')}</h2><p class="card-type">${esc(typeName(b.frame, b.core))}</p></header>
+      <div class="card-body">
+        <div class="card-bot">${renderBot({ frame: b.frame, core: b.core, trim: b.trim, parts: b.parts, books: app.books, mood: 'awake', id: 'card' })}</div>
+        <div class="card-info">
+          ${b.attacks[0] && b.defenses[0] ? `<p class="card-style">Fighting style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : ''}
+          ${f ? `<p><b>Frame trick, ${esc(f.trait)}:</b> ${esc(f.does)}</p>` : ''}
+          ${c ? `<p><b>Power Move, ${esc(c.special)}:</b> ${esc(c.does.replace(/^Power Move: /, ''))}</p>` : ''}
+          <ul class="card-moves">${moves}</ul>
+          <p><b>Trim:</b> ${esc(TRIM_BY_ID[b.trim]?.name || 'Brass')}</p>
+          <p class="card-serial">Serial ${esc(botSerial(b))}</p>
+        </div>
+      </div>
+      <footer><p><b>Built from ${ids.length} books shelved in one night:</b></p><p class="card-books">${ids.map((id) => `<span style="--c:${app.books[id]?.color}">${esc(shortLabel(app.books[id]))}</span>`).join('')}</p></footer>
+    </article>
+  </div>`;
 }
 
 // ============================================================ print fallback
 function printView(app) {
-  const ids = [...SETS.fiction.anchors, ...SETS.fiction.cart];
-  const labels = ids.map((id) => BOOKS[id]).sort(() => 0).map((b) => `<div style="border:2px solid #242019;width:1.3in;height:1.1in;display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 26px Lexend, sans-serif;line-height:1.1;margin:4px">${parseCallNumber(b.callNumber).map((l) => `<span>${esc(l)}</span>`).join('')}</div>`).join('');
-  return `<div style="background:#fff;color:#000;padding:24px;min-height:100vh">
-    <div class="no-print btn-row" style="margin-bottom:12px"><button class="btn btn-primary" onclick="window.print()">${icon('print')}Print</button><button class="btn" data-act="title" data-key="print-back">Back</button></div>
-    <h2 style="font-family:var(--display)">Physical shelf activity (90 seconds)</h2>
+  const ids = [...SETS.fic5.anchors, ...SETS.fic5.cart];
+  const labels = ids.map((id) => BOOKS[id]).map((b) => `<div class="print-label">${parseCallNumber(b.callNumber).map((l) => `<span>${esc(l)}</span>`).join('')}</div>`).join('');
+  return `<div class="print-page">
+    <div class="no-print btn-row"><button class="btn btn-primary" onclick="window.print()">${icon('print')}Print</button><button class="btn" data-act="title" data-key="print-back" data-autofocus>Back</button></div>
+    <h2>Physical shelf activity (90 seconds)</h2>
     <ol><li>Cut out the spine labels. Shuffle them.</li><li>In pairs, line them up left to right as they would sit on a fiction shelf.</li><li>Check: read each label top to bottom. FIC, then the author label letter by letter.</li><li>Explain one placement out loud using its two neighbors.</li></ol>
-    <div style="display:flex;flex-wrap:wrap">${labels}</div>
+    <div class="print-labels">${labels}</div>
   </div>`;
 }
 
@@ -626,13 +651,13 @@ function modalView(app) {
 function catalogModal(app) {
   const recs = searchCatalog(app.catalog(), app.ui.query, app.ui.field);
   const card = app.data.settings.cardView;
-  return `<div class="field"><label for="cat-q">Search by title or author</label><input id="cat-q" type="search" data-input="query" data-key="cat-q" data-autofocus value="${esc(app.ui.query)}" autocomplete="off" placeholder="Try: owls, or Nasser"></div>
+  return `<div class="field"><label for="cat-q">Search by title or author</label><input id="cat-q" type="search" data-input="query" data-key="cat-q" data-autofocus value="${esc(app.ui.query)}" autocomplete="off" placeholder="Try: bats, or Finn"></div>
     <div class="radio-row" role="radiogroup" aria-label="Search in">${[['any', 'Title or author'], ['title', 'Title'], ['author', 'Author']].map(([v, t]) => `<label><input type="radio" name="field" value="${v}" data-input="field" data-key="field-${v}" ${app.ui.field === v ? 'checked' : ''}>${t}</label>`).join('')}</div>
-    <p style="font-size:.9rem" aria-live="polite">${app.ui.query ? `${recs.length} record${recs.length === 1 ? '' : 's'} found.` : 'Type to search. Records show the exact printed call number.'}</p>
+    <p class="small" aria-live="polite">${app.ui.query ? `${recs.length} record${recs.length === 1 ? '' : 's'} found.` : 'Type to search. Records show the exact printed call number.'}</p>
     ${recs.slice(0, 12).map((r) => `<dl class="record ${card ? 'cardview' : ''}">
       <dt>Title</dt><dd>${esc(r.title)}${r.copy ? ` (copy ${r.copy})` : ''}</dd>
       <dt>Author</dt><dd>${esc(r.author)}</dd>
-      <dt>Call number</dt><dd><b style="font-size:1.1rem">${esc(formatCallNumber(r.callNumber))}</b></dd>
+      <dt>Call number</dt><dd><b class="big-call">${esc(formatCallNumber(r.callNumber))}</b></dd>
       <dt>Section</dt><dd>${esc(app.config.sectionNames[sectionOf(r.callNumber, app.config)] || 'Unknown')}</dd>
       <dt>Shelf range</dt><dd>${esc(r.shelfRange || '\u2014')}</dd>
       <dt>Availability</dt><dd>${availHTML(r.availability)}</dd>
@@ -641,18 +666,18 @@ function catalogModal(app) {
 
 function settingsModal(app) {
   const s = app.data.settings;
-  const chk = (name, label, help) => `<label class="check"><input type="checkbox" name="${name}" data-input="setting" data-key="set-${name}" ${s[name] ? 'checked' : ''}>${esc(label)}</label>${help ? `<p style="margin:0 0 8px 30px;font-size:.88rem">${esc(help)}</p>` : ''}`;
+  const chk = (name, label, help) => `<label class="check"><input type="checkbox" name="${name}" data-input="setting" data-key="set-${name}" ${s[name] ? 'checked' : ''}>${esc(label)}</label>${help ? `<p class="check-help">${esc(help)}</p>` : ''}`;
   return `${chk('sound', 'Sound effects', 'Off by default. Everything is also shown as text.')}
-    ${chk('reduceMotion', 'Reduce motion', 'Turns off echo travel and walking animations.')}
+    ${chk('reduceMotion', 'Reduce motion', 'Turns off flying books and flashing. The warning becomes a steady red glow.')}
     ${chk('magnifier', 'Large label lens', 'Shows the held book\u2019s spine label extra large.')}
     ${chk('cardView', 'Card catalog view', 'Shows catalog records as old-style index cards.')}
-    <p style="font-size:.9rem">Keyboard: Tab to move, Enter or Space to pick up and place, Esc to put down.</p>
+    <p class="small">Keyboard: Tab to move, Enter or Space to pick up and place, Esc to put down.</p>
     <div class="btn-row"><button class="btn" data-act="modal" data-modal="teacher" data-key="settings-teacher">${icon('key')}Teacher tools</button></div>`;
 }
 
 function teacherModal(app) {
   const t = app.ui.teacherTab;
-  const tabs = [['settings', 'Shelving rules'], ['csv', 'Your catalog (CSV)'], ['progress', 'Progress'], ['print', 'Printable'], ['lab', 'Duel Lab']];
+  const tabs = [['settings', 'Shelving rules'], ['csv', 'Your catalog (CSV)'], ['progress', 'Progress'], ['print', 'Printables'], ['lab', 'Fight Lab']];
   let body = '';
   const cfg = app.config;
   if (t === 'settings') {
@@ -664,43 +689,44 @@ function teacherModal(app) {
       <div class="btn-row" style="margin:8px 0"><label class="field" style="margin:0"><span>New prefix</span><input type="text" data-input="newprefix" data-key="newprefix" maxlength="5" value="${esc(app.ui.newPrefix || '')}"></label>
       <label class="field" style="margin:0"><span>Maps to</span><select data-input="newprefixsec" data-key="newprefixsec">${Object.entries(cfg.sectionNames).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
       <button class="btn" data-act="add-prefix" data-key="add-prefix">Add</button></div>
-      <fieldset style="border:2px solid var(--forest);border-radius:8px"><legend>Identical call numbers</legend><div class="radio-row">
+      <fieldset class="tfield"><legend>Identical call numbers</legend><div class="radio-row">
         <label><input type="radio" name="tb" value="none" data-input="tiebreak" ${app.data.teacher.tieBreak === 'none' ? 'checked' : ''}>Either order is fine (default)</label>
-        <label><input type="radio" name="tb" value="title" data-input="tiebreak" ${app.data.teacher.tieBreak === 'title' ? 'checked' : ''}>Break ties by title (ignoring A, An, The)</label></div></fieldset>
-      <fieldset style="border:2px solid var(--forest);border-radius:8px;margin-top:8px"><legend>Fiction Wing audit source</legend><div class="radio-row">
-        <label><input type="radio" name="as" value="fiction" data-input="auditsrc" ${app.data.teacher.auditSource === 'fiction' ? 'checked' : ''}>Sample fiction (default)</label>
-        <label><input type="radio" name="as" value="dewey" data-input="auditsrc" ${app.data.teacher.auditSource === 'dewey' ? 'checked' : ''}>Extra Dewey 500s practice</label>
-        <label><input type="radio" name="as" value="custom" data-input="auditsrc" ${app.data.teacher.auditSource === 'custom' ? 'checked' : ''} ${app.data.teacher.customRecords?.length >= 8 ? '' : 'disabled'}>Your imported catalog (8+ records)</label></div></fieldset>`;
+        <label><input type="radio" name="tb" value="title" data-input="tiebreak" ${app.data.teacher.tieBreak === 'title' ? 'checked' : ''}>Break ties by title (ignoring A, An, The)</label></div></fieldset>`;
   } else if (t === 'csv') {
     const c = app.ui.csv;
-    body = `<p>Add your own records for a custom shelf audit. Nothing leaves this device. Do not include student or patron information.</p>
+    body = `<p>Add your own catalog records. They appear in the catalog search tool so students can look up your real books. Nothing leaves this device. Do not include student or patron information.</p>
       <div class="btn-row"><button class="btn btn-small" data-act="csv-template" data-key="csv-template">${icon('download')}Download template</button>
       <label class="btn btn-small">${icon('upload')}Choose a CSV file<input type="file" accept=".csv,text/csv" data-input="csvfile" class="sr-only"></label></div>
       <div class="field" style="margin-top:8px"><label for="csv-text">Or paste CSV text</label><textarea id="csv-text" data-input="csv" data-key="csv-text">${esc(app.ui.csvText || '')}</textarea></div>
       <div class="btn-row"><button class="btn" data-act="csv-preview" data-key="csv-preview">Preview and check</button>${c?.records?.length ? `<button class="btn btn-primary" data-act="csv-use" data-key="csv-use">Use ${c.records.length} valid records</button>` : ''}</div>
-      ${app.ui.csvSaved ? `<p>${icon('check')} Saved. The shelf audit will use your records.</p>` : ''}
+      ${app.ui.csvSaved ? `<p>${icon('check')} Saved. Your records are now in the catalog search.</p>` : ''}
       ${c ? `<h3>Preview</h3>${c.errors.length ? `<ul class="err-list">${c.errors.map((e) => `<li>Row ${e.row}: ${esc(e.message)}</li>`).join('')}</ul>` : '<p>No errors.</p>'}
       ${c.warnings.length ? `<ul class="warn-list">${c.warnings.map((e) => `<li>Row ${e.row}: ${esc(e.message)}</li>`).join('')}</ul>` : ''}
       ${c.records.length ? `<table class="data-table"><tr><th>Title</th><th>Author</th><th>Call number</th><th>Shelf range</th><th>Availability</th></tr>${c.records.slice(0, 20).map((r) => `<tr><td>${esc(r.title)}</td><td>${esc(r.author)}</td><td>${esc(formatCallNumber(r.callNumber))}</td><td>${esc(r.shelfRange)}</td><td>${esc(r.availability)}</td></tr>`).join('')}</table>` : ''}` : ''}`;
   } else if (t === 'progress') {
     const st = app.data.stats;
-    const ledger = app.data.ledger;
-    const mastered = Object.keys(ledger.sets).map((id) => SETS[id]?.title || id).join(', ');
+    const b = app.data.build;
+    const rounds = ROUND_ORDER.map((r) => `<tr><td>${ROUND_LABEL[r]}: ${esc(SETS[ROUNDS[r].set].title)}</td><td colspan="2">${partsBuilt(b, r)} of ${ROUNDS[r].slots.length} books</td></tr>`).join('');
+    const fights = [1, 2].map((n) => `<tr><td>Fight ${n}: ${esc(FIGHT_TEXT[n].name)}</td><td colspan="2">${app.data.fights[n]?.won ? `Won in ${app.data.fights[n].moves} turns` : 'Not yet'}</td></tr>`).join('');
     body = `<p>This session, on this device only. Nothing is sent anywhere.</p>
       <table class="data-table"><tr><th>Skill</th><th>Right</th><th>To fix</th></tr>
       <tr><td>Section choices (which section)</td><td>${st.section.right}</td><td>${st.section.wrong}</td></tr>
-      <tr><td>Order choices (where in the section)</td><td>${st.order.right}</td><td>${st.order.wrong}</td></tr>
+      <tr><td>Order choices (where on the shelf)</td><td>${st.order.right}</td><td>${st.order.wrong}</td></tr>
       <tr><td>Catalog lookups</td><td>${st.lookups.right}</td><td>${st.lookups.wrong}</td></tr>
       <tr><td>Explanations</td><td>${st.explain.right}</td><td>${st.explain.wrong}</td></tr>
       <tr><td>Hints used</td><td colspan="2">${st.hints}</td></tr>
-      <tr><td>Sets mastered</td><td colspan="2">${esc(mastered || 'none yet')}</td></tr></table>
+      <tr><td>Repair books shelved</td><td colspan="2">${st.repairs}</td></tr>
+      ${rounds}${fights}
+      <tr><td>Stacksmith</td><td colspan="2">${b.frame ? esc(`${b.name || 'Unnamed'}, ${typeName(b.frame, b.core)}`) : 'Not built yet'}</td></tr></table>
       <div class="btn-row" style="margin-top:10px"><button class="btn" data-act="export" data-key="export">${icon('download')}Export progress file</button>
       <label class="btn">${icon('upload')}Import progress file<input type="file" accept=".json,application/json" data-input="savefile" class="sr-only"></label>
-      <button class="btn" data-act="reset" data-key="reset" style="border-color:var(--error);color:var(--error)">${icon('remove')}Erase progress</button></div>`;
+      <button class="btn btn-danger-outline" data-act="reset" data-key="reset">${icon('remove')}Erase progress</button></div>`;
   } else if (t === 'print') {
-    body = `<p>A 90-second paper version: cut-out spine labels for pairs to order and explain. Works with no devices.</p><button class="btn btn-primary" data-act="print" data-key="print">${icon('print')}Open printable labels</button>`;
+    body = `<p>A 90-second paper version: cut-out spine labels for pairs to order and explain. Works with no devices.</p>
+      <div class="btn-row"><button class="btn btn-primary" data-act="print" data-key="print">${icon('print')}Open printable labels</button>
+      <button class="btn" data-act="print-card" data-key="print-card" ${app.data.build.frame ? '' : 'aria-disabled="true"'}>${icon('card')}This student\u2019s Bot Card</button></div>`;
   } else if (t === 'lab') {
-    body = `<p>Try any of the ${BODIES.length * KITS.length} body and kit pairings on the three test boards. Students meet two bodies and up to three kits in the mission; this is for exploring and testing.</p><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Duel Lab</button>`;
+    body = `<p>Try any of the ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} fight builds (${FRAMES.length} frames \u00d7 ${CORES.length} cores \u00d7 ${ATTACKS.length} attacks \u00d7 ${DEFENSES.length} defenses) against either fight. Repairs can be auto-completed. Every build is tested to win in a similar number of moves.</p><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Fight Lab</button>`;
   }
   return `<div class="teacher-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="btn btn-small" role="tab" aria-selected="${t === id}" data-act="teacher-tab" data-tab="${id}" data-key="ttab-${id}">${esc(label)}</button>`).join('')}</div>${body}`;
 }

@@ -1,133 +1,62 @@
-# Design notes
+# Design notes (v2: One Night in the Library)
 
-## Learning loop
+## Core loop: build while shelving
 
-The library is the real skill and the workshop is the reward for it.
-A correctly shelved book stays on the shelf and sends one "echo" copy to the
-workshop. A wrong placement sends nothing. Check Shelf gives one explained
-problem at a time, for example: "FIC / RIV can't go before FIC / REY. The
-second letter decides: I comes after E." Hints come in three levels:
+The screen splits into the **library** (left, 60%) and **Ms. Vale's workbench** (right, 40%). Every correctly placed book stays on the shelf and flies across the screen onto the brass frame as the next part of the student's book automaton ("Stacksmith"), keeping its cover color and short call-number label.
 
-1. how to read the spine;
-2. compare the labels letter by letter;
-3. name the two true neighbours.
+- A wrong placement makes the bot tilt its head ("hmm") and gives specific feedback — nothing is lost and no part is taken away.
+- Hints come in three levels (how to read the spine → compare digit/letter by digit/letter → highlight the two true neighbors). Hints never move books or award parts.
+- Check Shelf explains one misplacement at a time by naming the deciding letter or digit.
 
-A hint never moves a book or grants an echo.
+## Story arc & round sizes
 
-| Set | Skill | Reward choice |
-|---|---|---|
-| The Return Cart (Fiction P–T, 6 books) | Fiction order by author label; catalog availability (patron note) | Plot or Guard |
-| The Mixed Cart (8 books, then 3 fiction) | Section sorting (FIC / GN / BIO / Dewey), multi-copy lookup | Route or Index |
-| The Shelf Audit (Fiction K–L, 3 misplaced) | Find misplaced books with **no hints**, then explain one placement | Rescue or Repair |
+The story runs across one night, from 10:05 PM to sunrise (6:45 AM), gradually warming the room tint and topbar clock. No round ever asks for more than 7 books at once:
 
-Echo rules:
+| Step | Books | Skill | Parts built | Choices |
+|---|---|---|---|---|
+| Round 1 (`sort3`) | 3 | Section sorting (`FIC`, `GN`, `000–999`) | Feet + hip plate (3) | — |
+| *Beat: Reveal* | — | Books fly to the bench and snap on as feet | — | — |
+| Round 2 (`fic5`) | 5 | Fiction order (first letters), guided `FIC / RIV` + quick check | Legs, body, core, back (5) | Frame (after 2), Core (after 4) |
+| *Beat: Blueprints* | — | Ms. Vale's Stacksmith blueprint slides out | — | — |
+| Round 3 (`near7`) | 7 | Fiction near-matches (`MAC`/`MAE`, `MCA`/`MCD`, `SMI`/`SMY`) | Arms, hands, neck, head, lamp eyes (7) | Attack (after 2), Defense (after 4), Name + Trim (after 7) |
+| *Beats: Wake → WARNING → Note* | — | Bot wakes (eyes track pointer), red alarm (< 3 flashes/s; steady glow under reduced motion), note drops from chest | — | — |
+| Ready 1 → **Fight 1: Dog-Ear** | 3 + 3 repairs | Forecast reading + Fiction K–L repair shelves | Snaps fallen parts back on | Swap among offered options on Ready card |
+| *Beat: Retreat* → **Lookup** | — | Catalog search for *Bats at Dusk* (`599.4 / FIN`) | — | — |
+| Round 4 (`dewey5`) | 5 | Dewey whole numbers (`000–999`) | Shoulder armor, chest, knee guards (5) | Learn a 2nd attack or 2nd defense (after 3) |
+| Round 5 (`decimal7`) | 7 | Dewey decimals digit by digit (`599.3` < `599.34` < `599.9`) | Page-wings, crest, ribbons, tail, halo (7) | Final form: power up 1 known move (after 7) |
+| *Beat: Dawn* → Ready 2 → **Fight 2: Chaos** | 3 + 5 repairs | Forecast reading + Dewey whole & decimal repair shelves | Snaps fallen parts back on | Swap among offered options on Ready card |
+| **Sunrise & Bot Card** | — | Ms. Vale returns; printable Bot Card | All 27 books recorded | — |
 
-- One echo per book, ever.
-- Mixed cart: non-fiction books earn their echo on a correct sort. Fiction
-  books earn it when they are shelved.
-- Audit: echoes are held until the shelf passes Check Shelf. Check Shelf on
-  the audit reports how many books are still wrong, never which ones. The
-  counter shows books moved, not books fixed.
+## Variety & fairness
 
-Each set grants exactly one kit choice. In the full campaign each kit is tied
-to its own assignment (see `assignment` in `roster.js`). In this first build
-the three sets each offer two kits, so all six can be seen.
+- **50 bot types:** 10 distinct SVG frames × 5 glowing cores (`src/data/automaton.js`, `src/ui/botsvg.js`).
+- **64 fighting styles:** 8 attacks × 8 defenses.
+- **3,200 base fight builds:** 10 × 5 × 8 × 8, plus a 2nd move in Round 4 and a move upgrade in Round 5, plus 8 trim colors and picker-only names (`NAME_FIRST × NAME_LAST`).
+- **Seeded 3-option offers:** each student gets a random seed (`src/logic/build.js`) that draws 3 distinct choices per step, so a class of 25 students ends up with varied automatons (and reloads keep the same offers).
+- **No typed student text:** names are chosen from 3 generated options with a reroll button, never typed.
+- **Looks never change strength:** trim color, name, and which book colors landed in which slot are purely visual.
 
-Call-number rules (`src/logic/callnumber.js`):
+## Fight design & verification
 
-- Fiction, graphic novels and biography compare the second line letter by
-  letter.
-- Biography files by the subject, not the author.
-- Dewey compares the digits after the point one at a time:
-  599.3 < 599.34 < 599.9, and 599 < 599.1.
-- When two codes are identical, either order is accepted by default. A
-  librarian can switch on a title tie-break, which ignores a leading
-  A / An / The.
-- The prefix-to-section map is configurable in Teacher tools.
+Fights (`src/logic/fight.js`) are deterministic, forecast-driven, and impossible to lose:
 
-## Duel
+- Chaos cycles a balanced 6-move script (2 **Scatter**, 2 **Shove**, 2 **Tangle**) and always forecasts its next move.
+- Outer parts fall onto the floor first; `CORE_PARTS` (`core`, `torso`, `base`, `back`) never fall off.
+- Two planned Chaos surges per fight trigger repair shelves (Fight 1: 3 + 3 Fiction books; Fight 2: 3 + 5 Dewey books), so every student gets the exact same shelving practice regardless of build. Fixing a repair shelf snaps parts back on and charges the Core's Power Move.
+- `tests/fight.test.mjs` simulates **all 3,200 builds** across both fights:
+  - Every build wins Fight 1 in **4–8 actions** and Fight 2 in **5–11 actions**.
+  - Every frame, core, attack, and defense option has a mean action count within **1.0 action** of the overall mean.
+  - Every build runs exactly 2 repair shelves (6 books in Fight 1, 8 books in Fight 2) and never loses a core part.
+  - A broad sample of upgraded 3-move builds is also verified to win both fights.
 
-- The board is 5×5. You win by taking the return stamp or by pushing Dog-Ear
-  off the rug or into a gap.
-- Every turn Dog-Ear shows a forecast, such as "Shove north" or "Step to C2".
-  You choose a move, preview the exact result, then commit.
-- The preview and the commit call the same function (`takeTurn`).
-- Only the **body** changes rules. Parts snapped onto snap points are
-  cosmetic. The UI says "Looks never change its strength."
+## Call-number rules (`src/logic/callnumber.js`)
 
-### Bodies (10)
+- Fiction, graphic novels, and biography compare line 2 letter by letter.
+- Dewey compares whole numbers, then decimal digits one at a time (`599 < 599.1 < 599.3 < 599.34 < 599.9`).
+- Identical call numbers accept either order by default; teachers can enable title tie-break (ignoring leading *A / An / The*) and add custom prefixes in Teacher tools.
 
-| Body | Tier | Rule |
-|---|---|---|
-| Atlas Glider | starter | Step can glide over one gap square in a straight line. |
-| Dictionary Golem | starter | Ordinary shoves cannot move it; only a wound-up Slam pushes it, 1 square. |
-| Bookworm Runner | expansion | Step can go 2 squares if it turns exactly one corner. |
-| Folio Tortoise | campaign | After it Waits it cannot be shoved; its Shove can push sideways. |
-| Pocket Reader | campaign | Can enter narrow squares nobody else can. |
-| Index Spider | campaign | Can stand on ledge squares, and cannot be shoved there. |
-| Accordion Serpent | campaign | Its Shove reaches a rival 2 squares away in a straight line. |
-| Bookend Beetle | campaign | The rival cannot step into the Beetle's column. |
-| Pop-up Hopper | campaign | Step can hop one low barrier in a straight line. |
-| Catalog Crane | campaign | Takes the stamp from one square away, including diagonally. |
+## Saves & schema
 
-### Kits (6 × 2 moves): what each move does and counters
-
-| Kit | Move | Does | Counters | Countered by | Limit |
-|---|---|---|---|---|---|
-| Plot | Plot Twist | Trade places with an adjacent rival | Rival on the stamp; a shove aimed at you | Staying 2 squares away | recharge 1 |
-| Plot | Cliffhanger | Cancel the rival's next action | Any forecast shove or Slam | Range 2, once per duel | 1 use |
-| Guard | Bookend Brace | Cannot be moved until your next turn | Shoves and Slams | Rival blocks the stamp instead; not twice in a row | no repeat |
-| Guard | Book Shield | Block an adjacent square for 2 rival turns | Rival walking to block; pushes toward an edge | Rival walks around it | recharge 2 |
-| Route | Quick Turn | Move up to 2 squares along open floor | A forecast shove (you leave) | Walls and gaps still block | recharge 2 |
-| Route | Open Shortcut | Swing an adjacent marked shelf open into floor | A rival guarding the only way through | No marked shelf nearby | 1 use |
-| Index | Call Slip | Replace the rival's next action with a step you choose | Any forecast; pull it off its post | Only one step; once per duel | 1 use |
-| Index | Catalog Hold | Reserve a square for 2 rival turns | A rival heading back to guard | Not your square or the rival's | recharge 2 |
-| Rescue | Bookmark Pull | Pull the rival 1 square toward you, onto floor | Rival sitting on the stamp | Anything between you; never into a gap | recharge 1 |
-| Rescue | Recall | Pull a loose stamp 1 square toward you | A stamp moved out of reach | Rival standing on the stamp | 1 use |
-| Repair | Mend | Turn an adjacent gap or barrier into floor | A board that forces the long way round | No gap or barrier nearby | 1 use |
-| Repair | Second Draft | Recharge a spent move and take one Step | Running out of a key move | Nothing spent yet | 1 use |
-
-No kit is a strict upgrade. Each one changes a different decision:
-
-- **Plot:** where you stand.
-- **Guard:** whether you can be moved.
-- **Route:** how you path.
-- **Index:** what the rival does next.
-- **Rescue:** where the rival or stamp is.
-- **Repair:** the board itself.
-
-### Rival (Dog-Ear)
-
-Dog-Ear's intents are step, lunge (step and shove), shove, wind-up/Slam
-(against the Golem only) and hold. It guards the post nearest you when it is
-close enough; otherwise it chases. **v2** (duel 2) also reshelves the stamp
-every third turn, and the forecast always shows where.
-
-## Validation (the 60-build requirement)
-
-`tests/roster.test.mjs` runs every body × kit build (10 × 6 = **60**) in the
-three brief scenarios. Each run is an exhaustive search 10 turns deep:
-
-| Scenario | Board | Tests |
-|---|---|---|
-| contested stamp | Dog-Ear starts on the stamp; low barriers, a ledge | Pull/swap/displace answers |
-| shove at a choke point | Walls force a 1-wide lane; marked shelves either side | Shove resistance, shortcuts, rerouting |
-| route with a gap | A row of gap squares with one crossing | Gliding, mending, alternative paths |
-
-Assertions:
-
-- every build can win on every board;
-- no state is ever softlocked (there is always at least Wait);
-- every build has a losing line on at least one board, so Dog-Ear always
-  has a counter;
-- preview equals commit, and the input state is never mutated;
-- every listed option is legal, and illegal actions throw;
-- **no pairing differs only cosmetically**: for each kit, every pair of
-  bodies produces a different search signature (win depth, loss depth, states
-  reached, winning and losing lines, opening options) across the three
-  boards. The same holds for every pair of kits on each body;
-- the mission duels (starter bodies vs Dog-Ear v2 on the choke) are winnable
-  with every kit.
-
-The full per-build table is in [ROSTER-MATRIX.md](ROSTER-MATRIX.md).
-Result: **60 of 60 builds validated; all 60 are playable in the Duel Lab.**
+- Saves use `SCHEMA_VERSION = 2` (`src/logic/save.js`), stripping unknown keys and backing up/recovering corrupt JSON automatically.
+- Older v1 saves migrate cleanly to schema 2, preserving accessibility settings and teacher prefix/tie-break rules while showing a fresh-start notice.
+- Reloading during a live fight safely resumes on that fight's `ready:n` card (`src/ui/resume.js`).

@@ -54,6 +54,10 @@ const CUES = {
   chime: () => { tone(880, 0.6, 0.12); tone(1320, 0.7, 0.08, 'sine', 0.08); tone(1760, 0.8, 0.05, 'sine', 0.16); },
   thunk: () => { tone(90, 0.25, 0.4, 'sine'); noiseBurst(0.08, 400, 1, 0.3); },
   soft: () => tone(330, 0.15, 0.08, 'triangle'),
+  clink: () => { tone(1480, 0.18, 0.09, 'triangle'); tone(2220, 0.25, 0.05, 'sine', 0.03); },
+  hit: () => { tone(120, 0.2, 0.3, 'square'); noiseBurst(0.12, 700, 1.2, 0.25); },
+  // Two slow two-tone pulses (well under 3 per second), quiet.
+  alarm: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 520 : 690, 0.38, 0.07, 'sawtooth', i * 0.45); },
 };
 
 export function play(name) {

@@ -3,10 +3,11 @@
 
 export const SAVE_KEY = 'stacksmiths.save';
 export const BACKUP_KEY = 'stacksmiths.save.corrupt';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+export const NEW_STORY_NOTICE = 'Stacksmiths has a new story! Your settings were kept, and this is a fresh start.';
 
 /** Keys allowed at the top level of a save. Anything else is dropped. */
-const ALLOWED = ['schema', 'chapter', 'step', 'ledger', 'shelves', 'workshop', 'kits', 'loadout', 'stats', 'settings', 'flags', 'duelWins', 'teacher', 'sort', 'resumeStep'];
+const ALLOWED = ['schema', 'step', 'shelves', 'sort', 'build', 'seed', 'stats', 'settings', 'flags', 'fights', 'teacher', 'resumeStep', 'pendingChoice', 'made', 'nameRoll'];
 
 export function sanitizeSave(raw) {
   const out = {};
@@ -21,7 +22,17 @@ export function migrate(raw) {
   const v = Number(raw.schema);
   if (!Number.isInteger(v) || v < 1) throw new Error('Save has no schema version');
   if (v > SCHEMA_VERSION) throw new Error(`Save is from a newer version (${v})`);
-  // (No older schemas yet.)
+  if (v === 1) {
+    // v1 was the two-wing mission. Its progress does not map onto the one-night
+    // story, so only settings and teacher setup carry over.
+    const out = { schema: SCHEMA_VERSION, step: 'title', flags: { fromV1: true } };
+    if (raw.settings && typeof raw.settings === 'object') out.settings = raw.settings;
+    if (raw.teacher && typeof raw.teacher === 'object') {
+      const { auditSource, ...teacher } = raw.teacher;
+      out.teacher = teacher;
+    }
+    return out;
+  }
   return sanitizeSave(raw);
 }
 
@@ -38,7 +49,8 @@ export function loadSave(storage) {
   }
   if (!text) return { data: null, notice: null };
   try {
-    return { data: migrate(JSON.parse(text)), notice: null };
+    const data = migrate(JSON.parse(text));
+    return { data, notice: data.flags?.fromV1 ? NEW_STORY_NOTICE : null };
   } catch (e) {
     try { storage.setItem(BACKUP_KEY, text); } catch { /* ignore */ }
     try { storage.removeItem(SAVE_KEY); } catch { /* ignore */ }

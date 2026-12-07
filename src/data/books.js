@@ -218,26 +218,88 @@ BOOKS['f2-nas'].copy = 1;
 export const DEWEY_AUDIT_IDS = ['d-arn', 'd-nur', 'd-bel', 'd-cos', 'd-kir', 'd-lam', 'd-dav', 'd-ald', 'd-fin', 'd-gra', 'd-hul', 'd-ive'];
 
 export const SETS = {
-  fiction: {
-    id: 'fiction',
-    wing: 'Fiction Wing \u00b7 Level 1 of 3',
-    title: 'The Return Cart',
+  // ---- Round 1 (3 books): sort the left-behind cart into sections ----
+  sort3: {
+    id: 'sort3',
+    kind: 'sort',
+    title: 'The Left-Behind Cart',
+    skill: 'Section sorting',
+    shelfName: 'Sections',
+    bins: ['fiction', 'graphic', 'nonfiction'],
+    cart: ['m-mon', 'm-oka', 'm-ald'],
+  },
+  // ---- Round 2 (5 books): fiction by author, first letters ----
+  fic5: {
+    id: 'fic5',
+    title: 'Fiction Returns',
     skill: 'Fiction order (first letters)',
     shelfName: 'Fiction P\u2013T',
-    anchors: ['f-par', 'f-pel', 'f-pri', 'f-qui', 'f-rey', 'f-rob', 'f-sal', 'f-sim', 'f-sto', 'f-tal', 'f-tor'],
-    cart: ['f-riv', 'f-pin', 'f-san', 'f-tan', 'f-pac', 'f-pek', 'f-pow', 'f-ree', 'f-she', 'f-tuc'],
+    anchors: ['f-pel', 'f-pri', 'f-qui', 'f-rey', 'f-rob', 'f-sal', 'f-sto', 'f-tal'],
+    cart: ['f-riv', 'f-pin', 'f-san', 'f-tan', 'f-pac'],
     tutorialBook: 'f-riv',
-    rewardChoices: ['plot', 'guard'],
   },
-  fiction2: {
-    id: 'fiction2',
-    wing: 'Fiction Wing \u00b7 Level 2 of 3',
-    title: 'Near-Match Shelves',
+  // ---- Round 3 (7 books): fiction near-matches ----
+  near7: {
+    id: 'near7',
+    title: 'Near-Match Shelf',
     skill: 'Fiction order (tricky near-matches)',
     shelfName: 'Fiction M\u2013S',
-    anchors: ['n-mac', 'n-mae', 'n-mar', 'n-mca', 'n-mcc', 'n-mcl', 'n-sal2', 'n-san2', 'n-smi', 'n-smo', 'n-sto2'],
-    cart: ['n-mcb', 'n-mab', 'f-smy', 'n-mad', 'n-sau', 'n-maf', 'n-mcd', 'n-mcn', 'n-sam', 'n-smu'],
+    anchors: ['n-mac', 'n-mae', 'n-mar', 'n-mca', 'n-mcc', 'n-mcl', 'n-smi', 'n-smo'],
+    cart: ['n-mad', 'n-mcb', 'n-maf', 'n-mab', 'n-smu', 'n-mcd', 'f-smy'],
   },
+  // ---- Fight 1 repair shelves (3 books each): fiction scattered by Chaos ----
+  repairF1: {
+    id: 'repairF1',
+    title: 'Repair Shelf',
+    skill: 'Fiction order (repair)',
+    shelfName: 'Fiction K',
+    anchors: ['a-kae', 'a-kea', 'a-ken', 'a-kno', 'a-kra', 'a-lee1'],
+    cart: ['a-kim', 'a-kel', 'a-kow'],
+  },
+  repairF2: {
+    id: 'repairF2',
+    title: 'Repair Shelf',
+    skill: 'Fiction order (repair)',
+    shelfName: 'Fiction L',
+    anchors: ['a-lan', 'a-lev', 'a-lim', 'a-liu', 'a-low', 'a-lun'],
+    cart: ['a-lop', 'a-lin', 'a-luc'],
+  },
+  // ---- Round 5 (5 books): Dewey hundreds and tens ----
+  dewey5: {
+    id: 'dewey5',
+    title: 'Hundreds & Tens',
+    skill: 'Dewey decimal order (whole numbers)',
+    shelfName: 'Nonfiction 000\u2013999',
+    anchors: ['dw1-004', 'dw1-150', 'dw1-292', 'dw1-423', 'dw1-520', 'dw1-629', 'dw1-811', 'dw1-932'],
+    cart: ['dw1-551', 'dw1-133', 'dw1-973', 'dw1-310', 'dw1-741'],
+  },
+  // ---- Round 6 (7 books): Dewey decimal traps ----
+  decimal7: {
+    id: 'decimal7',
+    title: 'Decimal Traps',
+    skill: 'Dewey decimal order (digit by digit)',
+    shelfName: 'Nonfiction 599s',
+    anchors: ['dw2-599', 'dw2-59912', 'dw2-5992', 'dw2-59932', 'dw2-5994', 'dw2-5995', 'dw2-59965', 'dw2-5998'],
+    cart: ['dw2-59934', 'dw2-5991', 'dw2-5993', 'dw2-59915', 'dw2-5999', 'dw2-59945', 'dw2-59975'],
+  },
+  // ---- Final fight repair shelves (3, then 5 books): Dewey ----
+  repairD1: {
+    id: 'repairD1',
+    title: 'Repair Shelf',
+    skill: 'Dewey decimal order (repair)',
+    shelfName: 'Nonfiction 000\u2013999',
+    anchors: ['dw1-004', 'dw1-150', 'dw1-398', 'dw1-520', 'dw1-796', 'dw1-932'],
+    cart: ['dw1-220', 'dw1-031', 'dw1-641'],
+  },
+  repairD2: {
+    id: 'repairD2',
+    title: 'Repair Shelf',
+    skill: 'Dewey decimal order (repair)',
+    shelfName: 'Nonfiction 599s',
+    anchors: ['dw2-599', 'dw2-5992', 'dw2-5994', 'dw2-5995', 'dw2-59965', 'dw2-59991'],
+    cart: ['dw2-59945', 'dw2-59928', 'dw2-59992', 'dw2-5996', 'dw2-59975'],
+  },
+  // ---- Deferred (not in the v2 story; kept for teacher use and tests) ----
   audit: {
     id: 'audit',
     wing: 'Fiction Wing \u00b7 Level 3 of 3',
@@ -248,53 +310,6 @@ export const SETS = {
     culprits: ['a-kan', 'a-kel', 'a-kim', 'a-kow', 'a-lan', 'a-lev', 'a-lin', 'a-lop', 'a-luc', 'a-lyn'],
     explainBook: 'a-kim',
     rewardChoices: ['route', 'index'],
-  },
-  mixed: {
-    id: 'mixed',
-    wing: 'Dewey Wing \u00b7 Entrance',
-    title: 'The Mixed Cart',
-    skill: 'Section sorting',
-    shelfName: 'Sections',
-    sortStages: [
-      {
-        label: 'Round 1 of 3 (3 books)',
-        coach: 'Start simple: just 3 books and 3 sections. Look only at the top line of each spine (FIC, GN, or a number), then tap its section.',
-        bins: ['fiction', 'graphic', 'nonfiction'],
-        cart: ['m-mon', 'm-oka', 'm-ald'],
-      },
-      {
-        label: 'Round 2 of 3 (5 books)',
-        coach: 'Now 5 books \u2014 and a new section: Biography (BIO). Remember, BIO files by the person the book is about.',
-        bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
-        cart: ['m-hal', 'm-mor', 'm-fie', 'm-och', 'm-ben'],
-      },
-      {
-        label: 'Round 3 of 3 (7 books)',
-        coach: 'Last mixed cart: 7 books across all four sections. Read the top line of each spine carefully.',
-        bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
-        cart: ['m-nak', 'm-sol', 'm-cho', 'm-pat', 'm-rey2', 'm-dia', 'm-kim2'],
-      },
-    ],
-    sortCart: ['m-mon', 'm-oka', 'm-ald', 'm-hal', 'm-mor', 'm-fie', 'm-och', 'm-ben', 'm-nak', 'm-sol', 'm-cho', 'm-pat', 'm-rey2', 'm-dia', 'm-kim2'],
-    bins: ['fiction', 'graphic', 'biography', 'nonfiction'],
-  },
-  dewey1: {
-    id: 'dewey1',
-    wing: 'Dewey Wing \u00b7 Level 1 of 3',
-    title: 'Hundreds & Tens',
-    skill: 'Dewey decimal order (whole numbers)',
-    shelfName: 'Nonfiction 000\u2013999',
-    anchors: ['dw1-004', 'dw1-150', 'dw1-292', 'dw1-398', 'dw1-423', 'dw1-520', 'dw1-629', 'dw1-796', 'dw1-811', 'dw1-932'],
-    cart: ['dw1-551', 'dw1-133', 'dw1-973', 'dw1-310', 'dw1-741', 'dw1-031', 'dw1-495', 'dw1-822', 'dw1-220', 'dw1-641'],
-  },
-  dewey2: {
-    id: 'dewey2',
-    wing: 'Dewey Wing \u00b7 Level 2 of 3',
-    title: 'Decimal Traps',
-    skill: 'Dewey decimal order (digit by digit)',
-    shelfName: 'Nonfiction 599s',
-    anchors: ['dw2-599', 'dw2-59912', 'dw2-5992', 'dw2-59932', 'dw2-5994', 'dw2-5995', 'dw2-59965', 'dw2-5998', 'dw2-59991', 'dw2-59995'],
-    cart: ['dw2-59934', 'dw2-5991', 'dw2-5999', 'dw2-5993', 'dw2-59975', 'dw2-59915', 'dw2-59945', 'dw2-59992', 'dw2-59928', 'dw2-5996'],
   },
   dewey3: {
     id: 'dewey3',
@@ -310,6 +325,8 @@ export const SETS = {
 };
 
 export const SET_IDS = Object.keys(SETS);
+/** Sets shelved in the v2 story, in order (repairs happen inside fights). */
+export const STORY_SETS = ['sort3', 'fic5', 'near7', 'repairF1', 'repairF2', 'dewey5', 'decimal7', 'repairD1', 'repairD2'];
 
 /** Catalog records visible in the lookup tool. */
 export function catalogRecords(overrides = {}) {
@@ -319,32 +336,18 @@ export function catalogRecords(overrides = {}) {
 }
 
 export const REQUESTS = {
-  lantern: {
-    id: 'lantern',
-    from: 'A note slid under the door',
-    ask: 'Is "The Lantern Thief" here? I need it for book club tomorrow.',
-    hint: 'Search the catalog by title.',
-    answerRecord: 'c-whi',
+  chaosHid: {
+    id: 'chaosHid',
+    from: 'A torn page from Ms. Vale\u2019s notebook',
+    ask: 'Chaos ripped the spine label off \u201cBats at Dusk\u201d and buried it in the stacks. Look it up so you know exactly where it belongs.',
+    hint: 'Search the catalog by title. Read the call number and the shelf range.',
+    answerRecord: 'dw2-5994',
     options: [
-      { id: 'shelf', text: 'Go to Fiction U\u2013Z and look for FIC / WHI.' },
-      { id: 'returns', text: 'Check the return cart.' },
-      { id: 'hold', text: 'It is checked out. Place a hold instead of searching the shelf.' },
+      { id: 'right', text: '599.4 / FIN, in Nonfiction 599s.' },
+      { id: 'fic', text: 'FIC / FIN, in Fiction. The author is Finn.' },
+      { id: 'whole', text: '594 / FIN, in Nonfiction 500s.' },
     ],
-    correct: 'hold',
-    why: 'The record says Checked out: someone else has it right now. Searching the shelf would waste time.',
-  },
-  fern: {
-    id: 'fern',
-    from: 'A sixth grader at the desk',
-    ask: 'I forget the title. The author is Nasser? I need any copy that is actually here.',
-    hint: 'Search the catalog by author. Read every copy\u2019s availability.',
-    answerRecord: 'f2-nas',
-    options: [
-      { id: 'copy2', text: 'Copy 2: FIC / NAS. Go to Fiction M\u2013N.' },
-      { id: 'copy1', text: 'Copy 1: FIC / NAS. Go to Fiction M\u2013N.' },
-      { id: 'title', text: 'Look under F for "Fern" in Fiction.' },
-    ],
-    correct: 'copy1',
-    why: 'Both copies share the call number FIC / NAS, but only copy 1 is On shelf. Copy 2 is Checked out. Fiction files by author, so "Fern" is not where it lives.',
+    correct: 'right',
+    why: 'The record says 599.4 / FIN. Nonfiction files by Dewey number, not author, and the decimal matters: 599.4 is not 594.',
   },
 };

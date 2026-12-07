@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Stacksmiths: The Last Librarian - a no-login library-skills mission for grades 6-8.",
+  "description": "Stacksmiths: One Night in the Library - a no-login, offline library-skills story for grades 5-8. Every correctly shelved book becomes part of a book automaton.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "node scripts/build.mjs",

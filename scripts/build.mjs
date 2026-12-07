@@ -20,7 +20,12 @@ css = css.replace(/url\('\.\.\/assets\/art\/([^']+)\.webp'\)/g, (_, n) => `url('
 
 // 3. Art map for <img> tags rendered by views.js.
 const art = {};
-for (const f of readdirSync('assets/art').filter((f) => f.endsWith('.webp'))) art[basename(f, '.webp')] = dataUri(join('assets/art', f), 'image/webp');
+// Only art the bundle actually names is embedded (CSS backgrounds are inlined above).
+for (const f of readdirSync('assets/art').filter((f) => f.endsWith('.webp'))) {
+  const name = basename(f, '.webp');
+  if (js.includes(`"${name}"`) || js.includes(`'${name}'`) || js.includes(`(${JSON.stringify(name)})`)) art[name] = dataUri(join('assets/art', f), 'image/webp');
+}
+console.log(`Embedded art: ${Object.keys(art).join(', ')}`);
 
 const safe = (s) => s.replace(/<\/script/gi, '<\\/script');
 const html = `<!doctype html>
@@ -28,7 +33,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stacksmiths: The Last Librarian</title>
+<title>Stacksmiths: One Night in the Library</title>\n<meta name="description" content="A no-login, offline library-skills story for grades 5-8: shelve books by call number and every correct book becomes part of your own book automaton.">
 <meta name="theme-color" content="#16392F">
 <style>${css}</style>
 </head>

@@ -1,40 +1,67 @@
-// App controller: one state object, pure logic modules underneath, a render
-// pass on every change, and local autosave. No network calls.
+// App controller for "One Night in the Library": one state object, pure logic
+// modules underneath, a render pass on every change, and local autosave.
+// No network calls.
 
-import { BOOKS, SETS, REQUESTS, DEWEY_AUDIT_IDS, catalogRecords } from '../data/books.js';
-import { KIT_BY_ID, STARTER_BODIES, BODY_BY_ID } from '../data/roster.js';
-import { DUEL_INTRO } from '../data/story.js';
-import { makeConfig, sectionOf, compareInSection, formatCallNumber, parseCallNumber } from '../logic/callnumber.js';
+import { BOOKS, SETS, REQUESTS, STORY_SETS, catalogRecords } from '../data/books.js';
+import { FRAMES, CORES, ATTACKS, DEFENSES, TRIM_BY_ID, ATTACK_BY_ID, DEFENSE_BY_ID } from '../data/automaton.js';
+import { makeConfig, sectionOf, formatCallNumber, parseCallNumber } from '../logic/callnumber.js';
 import {
-  createShelfState, placeBook, returnToCart, correctlyPlaced, checkShelf, hintFor, isPlacementCorrect,
-  explainQuiz, makeAudit, liveAnchors,
+  createShelfState, placeBook, returnToCart, checkShelf, hintFor, isPlacementCorrect, explainQuiz, liveAnchors, correctlyPlaced,
 } from '../logic/shelf.js';
-import { createLedger, awardEcho, lockSet, chooseReward, sanitizeLedger, echoCount } from '../logic/rewards.js';
-import * as WS from '../logic/workshop.js';
-import { createDuel, takeTurn, listOptions } from '../logic/duel.js';
+import {
+  ROUNDS, ALL_PARTS, PART_NAMES, createBuild, assignPart, partsBuilt, choiceDue, makeOffers, learnOffers, upgradeOffers, nameOffers, sanitizeBuild,
+} from '../logic/build.js';
+import { FIGHTS, ALL_BASE_PARTS, createFight, takeTurn, repairBook, finishRepair, suggestAction } from '../logic/fight.js';
 import { loadSave, writeSave, clearSave, exportSave, importSave, memoryStorage } from '../logic/save.js';
 import { validateCatalogCSV, csvTemplate } from '../logic/catalog.js';
 import { setSound, play } from './audio.js';
 import { renderApp } from './views.js';
 import { resumable } from './resume.js';
 
-const SET_IDS = new Set(Object.keys(SETS));
+/** Linear steps that advance with a single "next" button. */
+export const STEP_NEXT = {
+  'intro:0': 'intro:1',
+  'intro:1': 'round:r1',
+  'beat:reveal': 'round:r2',
+  'beat:blueprint': 'round:r3',
+  'beat:wake': 'beat:warning',
+  'beat:warning': 'beat:note',
+  'beat:note': 'ready:1',
+  'beat:retreat': 'lookup',
+  'beat:dawn': 'ready:2',
+};
+
+/** Which finished round shows (locked) behind a story beat. */
+export const BEAT_BACKDROP = {
+  'beat:reveal': 'r1', 'beat:blueprint': 'r2', 'beat:wake': 'r3', 'beat:warning': 'r3', 'beat:note': 'r3', 'beat:retreat': 'r3', 'beat:dawn': 'r6',
+};
+
+const KNOWN_STEPS = new Set([
+  'title', 'intro:0', 'intro:1', 'round:r1', 'round:r2', 'round:r3', 'round:r5', 'round:r6', 'lookup', 'ready:1', 'ready:2', 'end', 'card',
+  ...Object.keys(BEAT_BACKDROP),
+]);
 
 function freshData() {
   return {
     step: 'title',
-    ledger: createLedger(),
     shelves: {},
-    sort: { stage: 0, placed: {}, locked: false },
-    workshop: WS.createWorkshop(null),
-    kits: [],
-    loadout: null,
-    stats: { section: { right: 0, wrong: 0 }, order: { right: 0, wrong: 0 }, hints: 0, lookups: { right: 0, wrong: 0 }, explain: { right: 0, wrong: 0 } },
+    sort: { placed: {} },
+    build: createBuild(),
+    seed: null,
+    stats: { section: { right: 0, wrong: 0 }, order: { right: 0, wrong: 0 }, hints: 0, lookups: { right: 0, wrong: 0 }, explain: { right: 0, wrong: 0 }, repairs: 0 },
     settings: { sound: false, reduceMotion: false, magnifier: false, cardView: false },
     flags: {},
-    duelWins: {},
-    teacher: { tieBreak: 'none', extraPrefixes: {}, auditSource: 'fiction', customRecords: null, seed: 11 },
+    fights: {},
+    teacher: { tieBreak: 'none', extraPrefixes: {}, customRecords: null },
+    resumeStep: null,
+    pendingChoice: null,
+    made: {},
+    nameRoll: 0,
   };
+}
+
+function newSeed() {
+  return 1 + Math.floor(Math.random() * 2147483000);
 }
 
 export class App {
@@ -43,18 +70,39 @@ export class App {
     this.live = live;
     this.storage = storage || safeStorage();
     const { data, notice } = loadSave(this.storage);
-    this.data = data ? { ...freshData(), ...data } : freshData();
-    this.data.ledger = sanitizeLedger(this.data.ledger, new Set(Object.keys(BOOKS)), SET_IDS);
-    this.data.step = resumable(this.data.step);
+    this.data = this.normalize(data);
     this.ui = {
-      notice, held: null, heldEcho: null, hintLevel: {}, feedback: null, wsMsg: null, tab: 'library', modal: null,
-      cold: 0, query: '', field: 'any', flights: [], duel: null, quiz: null, csv: null, teacherTab: 'settings', walking: false, highlight: [],
+      notice, held: null, hintLevel: {}, feedback: null, modal: null, query: '', field: 'any', flights: [], fight: null, quiz: null,
+      csv: null, teacherTab: 'settings', highlight: [], mood: null, snapped: null, arriving: [], nameSel: null,
     };
     setSound(this.data.settings.sound);
     this.extraBooks = {};
     this.rebuildCustomBooks();
+    this.prepareStep();
     this.bind();
     this.render();
+  }
+
+  normalize(data) {
+    const fresh = freshData();
+    const d = data ? { ...fresh, ...data } : fresh;
+    d.settings = { ...fresh.settings, ...(d.settings || {}) };
+    d.teacher = { ...fresh.teacher, ...(d.teacher || {}) };
+    d.stats = { ...fresh.stats, ...(d.stats || {}) };
+    d.flags = { ...(d.flags || {}) };
+    delete d.flags.fromV1;
+    d.build = sanitizeBuild(d.build, new Set(Object.keys(BOOKS)));
+    if (!Number.isInteger(d.seed) || d.seed < 1) d.seed = newSeed();
+    d.made = d.made && typeof d.made === 'object' ? d.made : {};
+    d.fights = d.fights && typeof d.fights === 'object' ? d.fights : {};
+    d.nameRoll = Number.isInteger(d.nameRoll) ? d.nameRoll : 0;
+    d.sort = { placed: { ...(d.sort?.placed || {}) } };
+    const pc = d.pendingChoice;
+    d.pendingChoice = pc && ROUNDS[pc.round] && Object.values(ROUNDS[pc.round].choices).includes(pc.kind) ? { round: pc.round, kind: pc.kind } : null;
+    d.step = resumable(d.step);
+    if (!KNOWN_STEPS.has(d.step)) d.step = 'title';
+    if (d.resumeStep && !KNOWN_STEPS.has(resumable(d.resumeStep))) d.resumeStep = null;
+    return d;
   }
 
   // ---------- derived ----------
@@ -62,6 +110,7 @@ export class App {
     return makeConfig({ tieBreak: this.data.teacher.tieBreak, sections: this.data.teacher.extraPrefixes || {} });
   }
   get books() { return { ...BOOKS, ...this.extraBooks }; }
+  get offers() { return makeOffers(this.data.seed); }
 
   rebuildCustomBooks() {
     this.extraBooks = {};
@@ -72,95 +121,51 @@ export class App {
 
   catalog() {
     const overrides = {};
-    // Story: Owls of Blackwater reads UNFINDABLE until it is correctly shelved.
-    const riv = this.data.shelves.fiction;
-    const rivShelved = riv && isPlacementCorrect(riv, 'f-riv', BOOKS, this.config);
-    overrides['f-riv'] = rivShelved ? 'on_shelf' : 'unfindable';
-    for (const setId of ['fiction', 'fiction2', 'dewey1', 'dewey2']) {
+    for (const setId of STORY_SETS) {
       const sh = this.data.shelves[setId];
-      if (!sh) continue;
-      for (const id of SETS[setId].cart) {
-        if (id !== 'f-riv' && isPlacementCorrect(sh, id, BOOKS, this.config)) overrides[id] = 'on_shelf';
-      }
+      if (!sh || !SETS[setId].cart) continue;
+      for (const id of SETS[setId].cart) if (isPlacementCorrect(sh, id, BOOKS, this.config)) overrides[id] = 'on_shelf';
     }
-    return catalogRecords(overrides);
+    const custom = (this.data.teacher.customRecords || []).map((r) => ({ ...r }));
+    return [...catalogRecords(overrides), ...custom];
   }
 
-  pieces() {
-    const out = {};
-    for (const id of Object.keys(this.data.ledger.echoes)) {
-      const b = this.books[id];
-      if (b) {
-        const lines = parseCallNumber(b.callNumber);
-        const short = /^\d/.test(lines[0] || '') ? lines[0] : (lines[1] || lines[0] || '');
-        out[id] = { id, color: b.color, thickness: b.thickness, label: formatCallNumber(b.callNumber), short };
-      }
-    }
-    return out;
+  roundId(step = this.data.step) {
+    const m = /^round:(r\d)$/.exec(step);
+    return m ? m[1] : null;
   }
 
-  ownedEchoes() { return Object.keys(this.data.ledger.echoes); }
-
-  // ---------- shelf sets ----------
-  ensureShelf(setId) {
-    const d = this.data;
-    if (d.shelves[setId]) return d.shelves[setId];
-    if (setId === 'fiction' || setId === 'fiction2' || setId === 'dewey1' || setId === 'dewey2') {
-      d.shelves[setId] = createShelfState({ shelf: SETS[setId].anchors, cart: SETS[setId].cart });
-    } else if (setId === 'audit' || setId === 'dewey3') {
-      const src = d.teacher.auditSource;
-      let order = SETS[setId].order;
-      let culprits = SETS[setId].culprits;
-      if (setId === 'audit' && (src === 'dewey' || (src === 'custom' && d.teacher.customRecords?.length >= 8))) {
-        const ids = src === 'dewey' ? DEWEY_AUDIT_IDS : d.teacher.customRecords.map((r) => r.id);
-        const sameSection = src === 'dewey' ? ids : this.largestSection(ids);
-        const count = Math.min(10, Math.floor((sameSection.length - 2) / 2));
-        const a = makeAudit(sameSection, this.books, this.config, d.teacher.seed || 11, count);
-        order = a.order;
-        culprits = a.culprits;
-      }
-      d.shelves[setId] = createShelfState({ shelf: order, cart: [], anchors: order.filter((id) => !culprits.includes(id)), eligible: culprits });
-      d.flags[`${setId}Culprits`] = culprits;
-      if (setId === 'audit') d.flags.auditCulprits = culprits;
-    }
-    return d.shelves[setId];
-  }
-
-  largestSection(ids) {
-    const groups = {};
-    for (const id of ids) {
-      const s = sectionOf(this.books[id].callNumber, this.config);
-      (groups[s] ||= []).push(id);
-    }
-    return Object.values(groups).sort((a, b) => b.length - a.length)[0].slice(0, 16);
-  }
-
+  /** The shelf set the student is working on right now (round or repair). */
   activeSetId() {
-    const s = this.data.step;
-    if (['fiction', 'fiction2', 'audit', 'dewey1', 'dewey2', 'dewey3'].includes(s)) return s;
+    const r = this.roundId();
+    if (r && ROUNDS[r].kind === 'shelf') return ROUNDS[r].set;
+    const f = this.ui.fight;
+    if (f && /^fight:|^lab$/.test(this.data.step) && f.state.phase === 'repair') return f.state.repair.set;
     return null;
   }
 
-  /** Award echoes for any eligible book now correctly placed. One per book, ever. */
-  collectEchoes(setId) {
-    const shelf = this.data.shelves[setId];
-    if (!shelf) return;
-    for (const id of correctlyPlaced(shelf, this.books, this.config)) this.giveEcho(setId, id);
+  ensureShelf(setId, fresh = false) {
+    const d = this.data;
+    if (fresh) delete d.shelves[setId];
+    if (!d.shelves[setId]) d.shelves[setId] = createShelfState({ shelf: SETS[setId].anchors, cart: SETS[setId].cart });
+    return d.shelves[setId];
   }
 
-  giveEcho(setId, bookId) {
-    const r = awardEcho(this.data.ledger, setId, bookId);
-    if (!r.awarded) return;
-    this.data.ledger = r.ledger;
-    this.ui.flights.push(bookId);
-    this.ui.echoPulse = true;
-    play('chime');
-    const n = this.ownedEchoes().length;
-    this.announce(`Echo copy of ${formatCallNumber(this.books[bookId].callNumber)} arrived in the workshop. ${n} echo${n === 1 ? '' : 'es'} total.`);
-    if (!this.data.flags.firstEcho) {
-      this.data.flags.firstEcho = true;
-      this.ui.wsMsg = 'first-echo';
-    }
+  setComplete(setId) {
+    const sh = this.data.shelves[setId];
+    return Boolean(sh) && sh.cart.length === 0 && sh.eligible.every((id) => isPlacementCorrect(sh, id, this.books, this.config));
+  }
+
+  /** Slots built so far, in build order. */
+  builtSlots() { return ALL_PARTS.filter((s) => this.data.build.parts[s]); }
+
+  isAwake() { return Boolean(this.data.made['r3:name']); }
+
+  prepareStep() {
+    const r = this.roundId();
+    if (r && ROUNDS[r].kind === 'shelf') this.ensureShelf(ROUNDS[r].set);
+    const back = BEAT_BACKDROP[this.data.step];
+    if (back && ROUNDS[back].kind === 'shelf') this.ensureShelf(ROUNDS[back].set);
   }
 
   // ---------- events ----------
@@ -185,7 +190,6 @@ export class App {
       if (t.dataset.input === 'setting') { this.data.settings[t.name] = t.checked; if (t.name === 'sound') setSound(t.checked); this.save(); this.render(); }
       if (t.dataset.input === 'newprefixsec') { this.ui.newPrefixSection = t.value; }
       if (t.dataset.input === 'tiebreak') { this.data.teacher.tieBreak = t.value; this.save(); this.render(); }
-      if (t.dataset.input === 'auditsrc') { this.data.teacher.auditSource = t.value; if (!this.data.ledger.sets.audit) delete this.data.shelves.audit; this.save(); this.render(); }
       if (t.dataset.input === 'csvfile' && t.files?.[0]) {
         t.files[0].text().then((txt) => { this.ui.csvText = txt; this.previewCSV(); });
       }
@@ -197,8 +201,30 @@ export class App {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (this.ui.modal) { this.closeModal(); return; }
-        if (this.ui.held || this.ui.heldEcho) { this.ui.held = null; this.ui.heldEcho = null; this.announce('Put down.'); this.render(); }
+        if (this.ui.held) { this.ui.held = null; this.announce('Put down.'); this.render(); }
       }
+    });
+    // Lamp eyes follow the pointer (and keyboard focus). CSS vars on <html>
+    // survive re-renders; the SVG pupils read them.
+    let raf = 0;
+    const look = (x, y) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const bot = this.root.querySelector('.bot-stage .bot, .bench .bot');
+        if (!bot) return;
+        const r = bot.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height * 0.3;
+        const ex = Math.max(-1, Math.min(1, (x - cx) / (r.width * 0.9)));
+        const ey = Math.max(-1, Math.min(1, (y - cy) / (r.height * 0.9)));
+        document.documentElement.style.setProperty('--ex', ex.toFixed(3));
+        document.documentElement.style.setProperty('--ey', ey.toFixed(3));
+      });
+    };
+    document.addEventListener('pointermove', (e) => look(e.clientX, e.clientY), { passive: true });
+    document.addEventListener('focusin', (e) => {
+      const r = e.target?.getBoundingClientRect?.();
+      if (r && r.width) look(r.left + r.width / 2, r.top + r.height / 2);
     });
   }
 
@@ -223,51 +249,96 @@ export class App {
     if (step === 'title' && this.data.step !== 'title') this.data.resumeStep = resumable(this.data.step);
     this.data.step = step;
     this.ui.held = null;
-    this.ui.heldEcho = null;
     this.ui.feedback = null;
     this.ui.highlight = [];
+    this.ui.problem = null;
     this.ui.quiz = null;
     this.ui.focusMain = true;
-    if (['fiction', 'fiction2', 'audit', 'dewey1', 'dewey2', 'dewey3'].includes(step)) this.ensureShelf(step);
+    this.ui.roundDone = false;
+    this.prepareStep();
+    if (step === 'beat:warning') play('alarm');
     window.scrollTo?.(0, 0);
   }
 
   // ---------- navigation ----------
   on_start() {
-    if (this.data.step === 'title') this.go(this.data.flags.coldDone ? 'fiction' : 'cold');
+    this.data.flags.started = true;
+    this.go('intro:0');
   }
   on_resume_saved() {
-    const s = resumable(this.data.resumeStep || 'fiction');
-    this.go(s === 'title' ? (this.data.flags.coldDone ? 'fiction' : 'cold') : s);
+    const s = resumable(this.data.resumeStep || 'intro:0');
+    this.go(s === 'title' ? 'intro:0' : s);
   }
-  on_cold_next() {
-    if (this.ui.cold < 2) { this.ui.cold += 1; play('page'); this.ui.focusMain = true; return; }
-    this.data.flags.coldDone = true;
-    this.go('fiction');
+  on_next() {
+    const next = STEP_NEXT[this.data.step];
+    if (!next) return;
+    play('page');
+    this.go(next);
   }
-  on_cold_skip() { this.data.flags.coldDone = true; this.go('fiction'); }
-  on_tab(ds) { this.ui.tab = ds.tab; if (ds.tab === 'workshop') this.ui.wsSeen = this.ownedEchoes().length; }
+  on_skip_intro() { this.go('round:r1'); }
   on_modal(ds) { this.ui.modal = ds.modal; this.ui.returnFocus = this.ui.lastActKey; if (ds.modal === 'catalog') this.data.flags.openedCatalog = true; }
   on_close_modal() { this.closeModal(); }
   closeModal() { this.ui.modal = null; this.ui.restoreKey = this.ui.returnFocus; this.render(); }
   on_toggle_sound() { this.data.settings.sound = !this.data.settings.sound; setSound(this.data.settings.sound); play('soft'); }
-  on_title() { this.go('title'); }
+  on_title() { this.ui.fight = null; this.go('title'); }
+  on_dismiss_notice() { this.ui.notice = null; }
 
-  // ---------- shelving ----------
+  // ---------- Round 1: the left-behind cart (section sort) ----------
+  on_pick_sort(ds) {
+    if (this.data.step !== 'round:r1') return;
+    this.ui.held = this.ui.held === ds.id ? null : ds.id;
+    if (this.ui.held) {
+      const b = BOOKS[ds.id];
+      this.announce(`Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a section.`);
+      this.ui.focusFirstBin = true;
+    }
+  }
+
+  on_bin(ds) {
+    const id = this.ui.held;
+    if (!id || this.data.step !== 'round:r1') return;
+    const b = BOOKS[id];
+    const correct = sectionOf(b.callNumber, this.config);
+    const ok = ds.bin === correct;
+    const prev = this.data.sort.placed[id];
+    this.data.sort.placed = { ...this.data.sort.placed, [id]: ds.bin };
+    if (prev !== ds.bin) this.data.stats.section[ok ? 'right' : 'wrong'] += 1;
+    this.ui.held = null;
+    play('click');
+    const name = this.config.sectionNames[ds.bin];
+    const first = parseCallNumber(b.callNumber)[0];
+    if (ok) {
+      this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} goes in ${name}.` };
+    } else {
+      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is not ${name}. Its first line, ${first}, means ${this.config.sectionNames[correct]}. Pick it up and move it.` };
+      this.ui.mood = 'hmm';
+      this.ui.highlight = [id];
+    }
+    this.announce(this.ui.feedback.text);
+    this.ui.restoreKey = `pick-sort:${id}`;
+    const cart = SETS.sort3.cart;
+    if (cart.every((x) => this.data.sort.placed[x] === sectionOf(BOOKS[x].callNumber, this.config))) {
+      // The reveal: all three glow and fly to the bench together.
+      for (const x of cart) this.givePart('r1', x);
+      play('chime');
+      this.go('beat:reveal');
+      this.announce('All three books are sorted. They glow, fly across the room, and click onto the brass frame as feet.');
+    }
+  }
+
+  // ---------- shelving (rounds and repair shelves) ----------
   on_pick(ds) {
-    const id = ds.id;
     const setId = this.activeSetId();
-    if (!setId || this.data.ledger.sets[setId]) return;
-    const audit = setId === 'audit' || setId === 'dewey3';
+    if (!setId || this.data.pendingChoice) return;
     const shelf = this.data.shelves[setId];
-    if (!audit && liveAnchors(shelf).includes(id)) return;
-    if (this.ui.held === id) { this.ui.held = null; this.announce('Put down.'); return; }
-    this.ui.held = id;
+    if (liveAnchors(shelf).includes(ds.id) || this.ui.roundDone) return;
+    if (this.ui.held === ds.id) { this.ui.held = null; this.announce('Put down.'); return; }
+    this.ui.held = ds.id;
     this.ui.feedback = null;
     play('page');
-    const b = this.books[id];
+    const b = this.books[ds.id];
     this.announce(`Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a gap on the shelf.`);
-    if (setId === 'fiction' && id === SETS.fiction.tutorialBook && !this.data.flags.coachPlaced) this.data.flags.coachPicked = true;
+    if (setId === 'fic5' && ds.id === SETS.fic5.tutorialBook) this.data.flags.coachPicked = true;
     this.ui.focusFirstGap = true;
   }
 
@@ -275,54 +346,100 @@ export class App {
     const setId = this.activeSetId();
     const id = this.ui.held;
     if (!setId || !id) return;
-    const audit = setId === 'audit' || setId === 'dewey3';
-    const gap = Number(ds.gap);
     const before = this.data.shelves[setId];
-    const wasEligibleCorrect = before.eligible.includes(id) && isPlacementCorrect(before, id, this.books, this.config);
-    this.data.shelves[setId] = placeBook(before, id, gap);
+    const wasCorrect = before.order.includes(id) && isPlacementCorrect(before, id, this.books, this.config);
+    this.data.shelves[setId] = placeBook(before, id, Number(ds.gap));
     const shelf = this.data.shelves[setId];
     this.ui.held = null;
     this.ui.justPlaced = id;
     play('click');
     const b = this.books[id];
-    const ok = shelf.eligible.includes(id) ? isPlacementCorrect(shelf, id, this.books, this.config) : null;
-    if (ok !== null && !wasEligibleCorrect) this.data.stats.order[ok ? 'right' : 'wrong'] += 1;
-    const had = Boolean(this.data.ledger.echoes[id]);
-    // Audits give no feedback until Check Shelf, so their echoes wait too.
-    if (!audit) this.collectEchoes(setId);
-    else if (!(this.data.flags[`${setId}Touched`] || []).includes(id)) {
-      this.data.flags[`${setId}Touched`] = [...(this.data.flags[`${setId}Touched`] || []), id];
-    }
-    const left = shelf.order[shelf.order.indexOf(id) - 1];
-    const right = shelf.order[shelf.order.indexOf(id) + 1];
+    const ok = isPlacementCorrect(shelf, id, this.books, this.config);
+    if (!wasCorrect) this.data.stats.order[ok ? 'right' : 'wrong'] += 1;
+    const i = shelf.order.indexOf(id);
+    const left = shelf.order[i - 1];
+    const right = shelf.order[i + 1];
     const where = `between ${left ? formatCallNumber(this.books[left].callNumber) : 'the start'} and ${right ? formatCallNumber(this.books[right].callNumber) : 'the end'}`;
-    if (ok === true && !audit) {
-      this.ui.feedback = { kind: 'success', text: had ? `${formatCallNumber(b.callNumber)} is ${where}. (Its echo was already sent.)` : `${formatCallNumber(b.callNumber)} fits ${where}. An echo copy is on its way to the workshop.` };
-    } else if (ok === false && !audit) {
-      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}, and no echo came. Compare its label with both neighbors, or ask for a hint.` };
+    const repair = this.ui.fight?.state.phase === 'repair';
+    if (ok) {
+      this.ui.feedback = { kind: 'success', text: repair ? `${formatCallNumber(b.callNumber)} fits ${where}. A part snaps back on.` : `${formatCallNumber(b.callNumber)} fits ${where}. It flies to the bench.` };
     } else {
-      this.ui.feedback = { kind: 'info', text: `Placed ${where}.` };
+      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}. Your Stacksmith tilts its head. Compare the label with both neighbors, or ask for a hint.` };
+      this.ui.mood = 'hmm';
     }
     this.announce(this.ui.feedback.text);
-    if (setId === 'fiction' && id === SETS.fiction.tutorialBook && ok && !this.data.flags.tutorialQuiz) {
+    if (setId === 'fic5' && id === SETS.fic5.tutorialBook && ok && !this.data.flags.tutorialQuiz) {
       this.data.flags.coachPlaced = true;
       this.ui.quiz = { kind: 'tutorial', ...explainQuiz(shelf, id, this.books, this.config) };
       this.ui.focusQuiz = true;
     }
-    if (setId === 'fiction') this.maybeRequest();
     this.ui.restoreKey = `pick:${id}`;
+    if (repair) this.progressRepair(setId);
+    else this.progressRound(setId);
   }
 
-  maybeRequest() {
-    const shelf = this.data.shelves.fiction;
-    const placed = SETS.fiction.cart.filter((x) => shelf.order.includes(x)).length;
-    if (placed >= 3 && !this.data.flags.lantern) this.data.flags.lantern = 'open';
+  /** Give the next part of a round to a correct book and queue its flight. */
+  givePart(roundId, bookId) {
+    const r = assignPart(this.data.build, roundId, bookId);
+    if (!r.slot) return null;
+    this.data.build = r.build;
+    this.ui.flights.push({ bookId, slot: r.slot, color: this.books[bookId].color, label: formatCallNumber(this.books[bookId].callNumber) });
+    return r.slot;
+  }
+
+  progressRound(setId) {
+    const r = this.roundId();
+    if (!r) return;
+    const shelf = this.data.shelves[setId];
+    const fresh = correctlyPlaced(shelf, this.books, this.config).filter((id) => !this.data.build.bookSlot[id]);
+    for (const id of fresh) {
+      const slot = this.givePart(r, id);
+      if (slot) this.announce(`${PART_NAMES[slot]} built from ${formatCallNumber(this.books[id].callNumber)}.`);
+    }
+    if (fresh.length) play('clink');
+    this.refreshChoice();
+    this.afterProgress();
+  }
+
+  refreshChoice() {
+    const r = this.roundId();
+    if (!r || this.data.pendingChoice) return;
+    const kind = choiceDue(this.data.build, r, partsBuilt(this.data.build, r), this.data.made);
+    if (kind) {
+      this.data.pendingChoice = { round: r, kind };
+      this.ui.held = null;
+      this.ui.focusOverlay = true;
+      if (kind === 'name') this.ui.nameSel = null;
+    }
+  }
+
+  afterProgress() {
+    const r = this.roundId();
+    if (!r || this.data.pendingChoice) return;
+    const set = ROUNDS[r].set;
+    if (!this.setComplete(set)) return;
+    play('chime');
+    const next = ROUNDS[r].next;
+    if (next.startsWith('round:')) {
+      this.ui.roundDone = true;
+      this.ui.feedback = { kind: 'success', text: `${SETS[set].title} complete! Every book is in its place.` };
+      this.ui.focusContinue = true;
+      this.announce(this.ui.feedback.text);
+      return;
+    }
+    this.go(next);
+  }
+
+  on_continue() {
+    const r = this.roundId();
+    if (!r || !this.setComplete(ROUNDS[r].set) || this.data.pendingChoice) return;
+    this.go(ROUNDS[r].next);
   }
 
   on_unshelve() {
     const setId = this.activeSetId();
     const id = this.ui.held;
-    if (!setId || !id || setId === 'audit' || setId === 'dewey3') return;
+    if (!setId || !id) return;
     this.data.shelves[setId] = returnToCart(this.data.shelves[setId], id);
     this.ui.held = null;
     this.announce('Back on the cart.');
@@ -330,10 +447,10 @@ export class App {
 
   on_hint() {
     const setId = this.activeSetId();
-    if (!setId || setId === 'audit' || setId === 'dewey3') return;
+    if (!setId) return;
     const shelf = this.data.shelves[setId];
     const id = this.ui.held || shelf.cart[0] || shelf.eligible.find((x) => !isPlacementCorrect(shelf, x, this.books, this.config));
-    if (!id) { this.ui.feedback = { kind: 'info', text: 'Every book is placed. Use Check Shelf.' }; return; }
+    if (!id) { this.ui.feedback = { kind: 'info', text: 'Every book is in its place.' }; return; }
     const level = Math.min(3, (this.ui.hintLevel[id] || 0) + 1);
     this.ui.hintLevel[id] = level;
     this.data.stats.hints += 1;
@@ -346,24 +463,7 @@ export class App {
   on_check_shelf() {
     const setId = this.activeSetId();
     if (!setId) return;
-    const audit = setId === 'audit' || setId === 'dewey3';
-    if (setId === 'fiction' && this.data.flags.lantern === 'open') {
-      this.ui.feedback = { kind: 'info', text: 'Answer the note from the patron first.' };
-      return;
-    }
-    const shelf = this.data.shelves[setId];
-    const res = checkShelf(shelf, this.books, this.config);
-    if (!res.ok && audit) {
-      // No hints on an audit: say how many are still wrong, never which ones.
-      const left = shelf.eligible.filter((id) => !isPlacementCorrect(shelf, id, this.books, this.config)).length || 1;
-      const tip = setId === 'dewey3' ? 'Compare the Dewey decimals digit by digit after the point.' : 'Read the labels left to right and look for one that breaks the A to Z run.';
-      this.ui.feedback = { kind: 'error', text: `${left} book${left === 1 ? ' is' : 's are'} still out of place. ${tip}` };
-      this.ui.highlight = [];
-      this.ui.problem = null;
-      play('soft');
-      this.announce(this.ui.feedback.text);
-      return;
-    }
+    const res = checkShelf(this.data.shelves[setId], this.books, this.config);
     if (!res.ok) {
       this.ui.feedback = { kind: 'error', text: res.problem.message };
       this.ui.highlight = [res.problem.bookId, res.problem.otherId].filter(Boolean);
@@ -374,33 +474,7 @@ export class App {
     }
     this.ui.problem = null;
     this.ui.highlight = [];
-    if (audit && !this.data.flags[`${setId}Explained`]) {
-      const culprits = this.data.flags[`${setId}Culprits`];
-      const target = culprits?.includes(SETS[setId].explainBook) ? SETS[setId].explainBook : culprits?.[0];
-      this.ui.quiz = { kind: setId, bookId: target, ...explainQuiz(shelf, target, this.books, this.config) };
-      this.ui.focusQuiz = true;
-      this.ui.feedback = { kind: 'success', text: 'The shelf reads in order. One last thing: explain one placement.' };
-      return;
-    }
-    this.completeSet(setId);
-  }
-
-  completeSet(setId) {
-    if (setId === 'audit' || setId === 'dewey3') this.collectEchoes(setId);
-    const r = lockSet(this.data.ledger, setId);
-    this.data.ledger = r.ledger;
-    play('chime');
-    if (SETS[setId]?.rewardChoices) {
-      this.announce('Set mastered. Choose a power kit.');
-      this.go(`reward:${setId}`);
-      return;
-    }
-    const next = { fiction2: 'audit', dewey1: 'dewey2', dewey2: 'dewey3' }[setId];
-    if (next) {
-      this.announce(`${SETS[setId].title} complete. Moving to ${SETS[next].title}.`);
-      this.go(next);
-      this.ui.feedback = { kind: 'success', text: `${SETS[setId].title} complete! Next: ${SETS[next].title}.` };
-    }
+    this.ui.feedback = { kind: 'success', text: 'The shelf reads in order.' };
   }
 
   on_quiz(ds) {
@@ -415,251 +489,226 @@ export class App {
         kind: 'error',
         text: opt.id === 'title' ? 'Call numbers file by author or Dewey number, not the title.'
           : opt.id === 'color' ? 'Spine colors are just covers. The label decides.'
-          : q.kind === 'dewey3' ? 'Compare the decimal digits one at a time after the point, not as whole numbers.'
-          : 'Look again: which letter is the first one that differs from the neighbors?',
+            : 'Look again: which letter is the first one that differs from the neighbors?',
       };
       return;
     }
-    if (q.kind === 'tutorial') {
-      this.data.flags.tutorialQuiz = true;
-      this.ui.quiz = null;
-      this.ui.feedback = { kind: 'success', text: 'Exactly. The first letter that differs decides. You have the rest of the cart.' };
-    } else if (q.kind === 'audit' || q.kind === 'dewey3') {
-      this.data.flags[`${q.kind}Explained`] = true;
-      this.ui.quiz = null;
-      this.completeSet(q.kind);
-    }
+    this.data.flags.tutorialQuiz = true;
+    this.ui.quiz = null;
+    this.ui.feedback = { kind: 'success', text: 'Exactly. The first letter that differs decides. Shelve the rest of the cart.' };
   }
 
-  // ---------- catalog requests ----------
+  // ---------- build choices ----------
+  choiceOptions(kind = this.data.pendingChoice?.kind) {
+    const o = this.offers;
+    if (kind === 'frame') return o.frame.map((id) => ({ type: 'frame', id }));
+    if (kind === 'core') return o.core.map((id) => ({ type: 'core', id }));
+    if (kind === 'attack') return o.attack.map((id) => ({ type: 'attack', id }));
+    if (kind === 'defense') return o.defense.map((id) => ({ type: 'defense', id }));
+    if (kind === 'learn') return learnOffers(this.data.seed, this.data.build);
+    if (kind === 'upgrade') return upgradeOffers(this.data.build);
+    return [];
+  }
+
+  on_choose(ds) {
+    const pc = this.data.pendingChoice;
+    if (!pc || pc.kind === 'name') return;
+    const opt = this.choiceOptions(pc.kind).find((x) => x.id === ds.id && x.type === ds.type);
+    if (!opt) return;
+    const b = { ...this.data.build, attacks: [...this.data.build.attacks], defenses: [...this.data.build.defenses] };
+    let text = '';
+    if (pc.kind === 'frame') { b.frame = opt.id; text = `${FRAMES.find((f) => f.id === opt.id).name} frame chosen. Watch the bench.`; }
+    if (pc.kind === 'core') { b.core = opt.id; text = `${CORES.find((c) => c.id === opt.id).name} installed.`; }
+    if (pc.kind === 'attack') { b.attacks = [opt.id]; text = `Attack learned: ${ATTACK_BY_ID[opt.id].name}.`; }
+    if (pc.kind === 'defense') { b.defenses = [opt.id]; text = `Defense learned: ${DEFENSE_BY_ID[opt.id].name}.`; }
+    if (pc.kind === 'learn') {
+      if (opt.type === 'attack' && !b.attacks.includes(opt.id)) b.attacks.push(opt.id);
+      if (opt.type === 'defense' && !b.defenses.includes(opt.id)) b.defenses.push(opt.id);
+      text = `New move learned: ${(opt.type === 'attack' ? ATTACK_BY_ID : DEFENSE_BY_ID)[opt.id].name}.`;
+    }
+    if (pc.kind === 'upgrade') {
+      b.upgrade = opt.id;
+      const m = ATTACK_BY_ID[opt.id] || DEFENSE_BY_ID[opt.id];
+      text = `${m.name} powers up into ${m.up}!`;
+    }
+    this.data.build = b;
+    this.completeChoice(pc, text);
+  }
+
+  completeChoice(pc, text) {
+    this.data.made = { ...this.data.made, [`${pc.round}:${pc.kind}`]: true };
+    this.data.pendingChoice = null;
+    play('clink');
+    this.ui.mood = 'happy';
+    this.ui.feedback = { kind: 'success', text };
+    this.announce(text);
+    this.ui.focusMain = true;
+    this.refreshChoice();
+    this.afterProgress();
+  }
+
+  nameChoices() { return nameOffers(this.data.seed, this.data.nameRoll); }
+  on_pick_name(ds) { if (this.nameChoices().includes(ds.name)) { this.ui.nameSel = ds.name; this.announce(`${ds.name} selected.`); } }
+  on_reroll_name() { this.data.nameRoll += 1; this.ui.nameSel = null; this.announce(`New names: ${this.nameChoices().join(', ')}.`); this.ui.restoreKey = 'reroll-name'; }
+  on_pick_trim(ds) { if (TRIM_BY_ID[ds.trim]) { this.data.build = { ...this.data.build, trim: ds.trim }; this.announce(`${TRIM_BY_ID[ds.trim].name} trim.`); } }
+  on_confirm_name() {
+    const pc = this.data.pendingChoice;
+    if (!pc || pc.kind !== 'name') return;
+    const name = this.ui.nameSel && this.nameChoices().includes(this.ui.nameSel) ? this.ui.nameSel : this.nameChoices()[0];
+    this.data.build = { ...this.data.build, name };
+    this.completeChoice(pc, `Your Stacksmith is named ${name}.`);
+  }
+
+  // ---------- catalog lookup ----------
   on_request_answer(ds) {
-    const reqId = ds.req;
-    const req = REQUESTS[reqId];
+    const req = REQUESTS[ds.req];
+    if (!req) return;
     const ok = ds.id === req.correct;
     this.data.stats.lookups[ok ? 'right' : 'wrong'] += 1;
     if (!ok) {
-      this.ui.feedback = { kind: 'error', text: `Check the record again. ${ds.id === 'title' ? 'Fiction is shelved by author, not title.' : 'Read the availability line for each copy.'}` };
+      this.ui.feedback = { kind: 'error', text: ds.id === 'fic' ? 'Check the record again. Nonfiction files by Dewey number, not by author.' : 'Check the record again. Read every digit of the call number, including after the point.' };
+      this.ui.mood = 'hmm';
       return;
     }
     play('chime');
-    if (reqId === 'lantern') {
-      this.data.flags.lantern = 'done';
-      this.ui.feedback = { kind: 'success', text: req.why };
-    } else if (reqId === 'fern') {
-      this.data.flags.fern = 'done';
-      this.go('mixed:sort');
-      this.ui.feedback = { kind: 'success', text: req.why };
-    }
+    this.go('round:r5');
+    this.ui.feedback = { kind: 'success', text: req.why };
   }
 
-  // ---------- mixed cart sorting ----------
-  sortStage() {
-    const stages = SETS.mixed.sortStages;
-    const idx = Math.min(stages.length - 1, Math.max(0, this.data.sort.stage || 0));
-    return { idx, total: stages.length, ...stages[idx] };
-  }
-  on_pick_sort(ds) {
-    if (this.data.sort.locked) return;
-    this.ui.held = this.ui.held === ds.id ? null : ds.id;
-    if (this.ui.held) {
-      const b = BOOKS[ds.id];
-      this.announce(`Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a section.`);
-      this.ui.focusFirstBin = true;
+  // ---------- ready card ----------
+  on_swap(ds) {
+    const kind = ds.kind;
+    const list = this.offers[kind];
+    if (!list || !list.includes(ds.id)) return;
+    const b = { ...this.data.build, attacks: [...this.data.build.attacks], defenses: [...this.data.build.defenses] };
+    if (kind === 'frame') b.frame = ds.id;
+    if (kind === 'core') b.core = ds.id;
+    if (kind === 'attack' || kind === 'defense') {
+      const key = kind === 'attack' ? 'attacks' : 'defenses';
+      const old = b[key][0];
+      const j = b[key].indexOf(ds.id);
+      if (j > 0) b[key][j] = old;
+      b[key][0] = ds.id;
+      if (b.upgrade === old && j < 0) b.upgrade = ds.id;
     }
-  }
-  on_bin(ds) {
-    const id = this.ui.held;
-    if (!id || this.data.sort.locked) return;
-    const correct = sectionOf(BOOKS[id].callNumber, this.config);
-    const ok = ds.bin === correct;
-    const prev = this.data.sort.placed[id];
-    this.data.sort.placed = { ...this.data.sort.placed, [id]: ds.bin };
-    if (prev !== ds.bin) this.data.stats.section[ok ? 'right' : 'wrong'] += 1;
-    this.ui.held = null;
+    this.data.build = b;
     play('click');
-    const name = this.config.sectionNames[ds.bin];
-    if (ok) this.giveEcho('mixed', id);
-    this.ui.feedback = ok
-      ? { kind: 'success', text: `${formatCallNumber(BOOKS[id].callNumber)} goes to ${name}.` }
-      : { kind: 'error', text: `${formatCallNumber(BOOKS[id].callNumber)} is in ${name}, and no echo came. Read the first line of the spine.` };
-    this.announce(this.ui.feedback.text);
-    this.ui.restoreKey = `pick-sort:${id}`;
-  }
-  on_check_sort() {
-    const st = this.sortStage();
-    const cart = st.cart;
-    const unplaced = cart.filter((id) => !this.data.sort.placed[id]);
-    if (unplaced.length) { this.ui.feedback = { kind: 'error', text: `${unplaced.length} book${unplaced.length > 1 ? 's are' : ' is'} still on the cart.` }; return; }
-    const wrong = cart.find((id) => this.data.sort.placed[id] !== sectionOf(BOOKS[id].callNumber, this.config));
-    if (wrong) {
-      const b = BOOKS[wrong];
-      const sec = sectionOf(b.callNumber, this.config);
-      const first = parseCallNumber(b.callNumber)[0];
-      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is not in the right section. Its first line, ${first}, means ${this.config.sectionNames[sec]}.${sec === 'biography' ? ' Biographies file by the person the book is about.' : ''}` };
-      this.ui.highlight = [wrong];
-      return;
-    }
-    this.ui.highlight = [];
-    this.ui.held = null;
-    play('chime');
-    if (st.idx + 1 < st.total) {
-      this.data.sort.stage = st.idx + 1;
-      const next = this.sortStage();
-      this.ui.focusMain = true;
-      this.ui.feedback = { kind: 'success', text: `Round ${st.idx + 1} sorted! Next up: ${next.label}.` };
-      this.announce(this.ui.feedback.text);
-      return;
-    }
-    this.data.sort.locked = true;
-    this.go('dewey1');
-    this.ui.feedback = { kind: 'success', text: 'All three mixed carts sorted! Now step into the Dewey Decimal Wing: Hundreds & Tens.' };
+    this.announce('Build changed.');
+    this.ui.restoreKey = `swap:${kind}:${ds.id}`;
   }
 
-  // ---------- rewards ----------
-  on_choose_kit(ds) {
-    const setId = ds.set;
-    const r = chooseReward(this.data.ledger, setId, ds.kit, SETS[setId].rewardChoices);
-    if (!r.chosen) return;
-    this.data.ledger = r.ledger;
-    if (!this.data.kits.includes(ds.kit)) this.data.kits = [...this.data.kits, ds.kit];
-    if (!this.data.loadout) this.data.loadout = ds.kit;
-    play('chime');
-    this.announce(`${KIT_BY_ID[ds.kit].name} kit added to your Stacksmith's move deck.`);
-    if (setId === 'fiction') this.go('duel-intro:1');
-    else if (setId === 'audit') this.go('mixed:request');
-    else if (setId === 'dewey3') this.go('loadout');
-  }
-
-  // ---------- workshop ----------
-  on_body(ds) {
-    if (!BODY_BY_ID[ds.body]) return;
-    this.data.workshop = WS.setBody(this.data.workshop, ds.body);
-    this.ui.wsMsg = this.data.flags.walkHint ? null : 'walk';
-    play('click');
-    this.announce(`${BODY_BY_ID[ds.body].name} frame on the bench. ${BODY_BY_ID[ds.body].rule}`);
-  }
-  on_change_body() { this.ui.chooseBody = !this.ui.chooseBody; }
-  on_pick_echo(ds) {
-    this.ui.heldEcho = this.ui.heldEcho === ds.id ? null : ds.id;
-    if (this.ui.heldEcho) { this.announce(`Holding echo of ${this.pieces()[ds.id]?.label}. Choose a snap point.`); this.ui.focusFirstSnap = true; }
-  }
-  on_snap(ds) {
-    const ws = this.data.workshop;
-    if (this.ui.heldEcho) {
-      if (!WS.canPlace(ws, this.ui.heldEcho, ds.snap)) { this.ui.wsMsg = 'That snap point holds two pieces already.'; return; }
-      this.data.workshop = WS.placePart(ws, this.ui.heldEcho, ds.snap);
-      const label = BODY_BY_ID[ws.body].snaps.find((s) => s.id === ds.snap)?.label;
-      this.announce(`Snapped onto ${label}.`);
-      this.ui.heldEcho = null;
-      play('click');
-      if (WS.canWalk(this.data.workshop) && !this.data.flags.firstStep) this.ui.wsMsg = 'ready-walk';
-      return;
-    }
-    const top = (ws.parts[ds.snap] || []).slice(-1)[0];
-    if (top) { this.ui.heldEcho = top; this.announce('Picked up that piece. Choose another snap point, rotate, or remove it.'); }
-  }
-  on_rotate() { if (this.ui.heldEcho) { this.data.workshop = WS.rotatePart(this.data.workshop, this.ui.heldEcho); this.announce('Rotated.'); } }
-  on_remove_part() { if (this.ui.heldEcho) { this.data.workshop = WS.removePart(this.data.workshop, this.ui.heldEcho); this.ui.heldEcho = null; this.announce('Back in the tray.'); } }
-  on_undo_ws() { this.data.workshop = WS.undo(this.data.workshop); this.ui.heldEcho = null; this.announce('Undone.'); }
-  on_test_step() {
-    if (!WS.canWalk(this.data.workshop)) return;
-    this.data.flags.firstStep = true;
-    this.ui.walking = true;
-    this.ui.wsMsg = 'walked';
-    play('thunk');
-    this.announce('Your Stacksmith takes two careful steps. It works.');
-    setTimeout(() => { this.ui.walking = false; this.render(); }, 2600);
-  }
-
-  // ---------- loadout ----------
-  on_loadout(ds) { if (this.data.kits.includes(ds.kit)) { this.data.loadout = ds.kit; this.announce(`${KIT_BY_ID[ds.kit].name} equipped.`); } }
-  on_to_duel2() { this.go('duel-intro:2'); }
-
-  // ---------- duels ----------
-  on_begin_duel(ds) {
+  // ---------- fights ----------
+  on_begin_fight(ds) {
     const n = Number(ds.n);
-    if (!this.data.workshop.body) { this.ui.feedback = { kind: 'error', text: 'Choose a body for your Stacksmith first.' }; return; }
-    const intro = DUEL_INTRO[n];
-    this.ui.duel = { n, state: createDuel({ scenario: intro.scenario, body: this.data.workshop.body, kit: this.data.loadout, script: intro.script, seed: 7 + n }), group: null, option: null, log: [], events: [] };
-    this.go(`duel:${n}`);
-    this.announce(`Duel begins. ${intro.body}`);
+    const cfg = FIGHTS[n];
+    if (!cfg) return;
+    for (const r of cfg.repairs) delete this.data.shelves[r.set];
+    const parts = this.builtSlots();
+    this.ui.fight = { n, state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS }), log: [], events: [] };
+    this.go(`fight:${n}`);
+    this.announce(`The fight begins. Chaos is about to ${this.ui.fight.state.next}.`);
   }
-  on_duel_group(ds) {
-    const d = this.ui.duel;
-    if (!d) return;
-    d.group = ds.group;
-    d.option = null;
-    d.preview = null;
-    const opts = listOptions(d.state).filter((o) => o.group === ds.group);
-    if (opts.length === 1) {
-      d.option = 0;
-      const res = takeTurn(d.state, opts[0].action);
-      d.preview = { label: opts[0].label, events: res.events, status: res.state.status };
-      this.announce(`Preview: ${res.events.join(' ')}`);
-      this.ui.focusConfirm = true;
-    } else {
-      this.ui.focusFirstOption = true;
-    }
-  }
-  on_duel_option(ds) {
-    const d = this.ui.duel;
-    if (!d) return;
-    const opts = listOptions(d.state).filter((o) => o.group === d.group);
-    const o = opts[Number(ds.i)];
-    if (!o) return;
-    d.option = Number(ds.i);
-    const res = takeTurn(d.state, o.action);
-    d.preview = { label: o.label, events: res.events, status: res.state.status };
-    this.announce(`Preview: ${res.events.join(' ')}`);
-    this.ui.focusConfirm = true;
-  }
-  on_duel_cell(ds) {
-    const d = this.ui.duel;
-    if (!d || !d.group) return;
-    const opts = listOptions(d.state).filter((o) => o.group === d.group);
-    const i = opts.findIndex((o) => o.tiles.some((t) => t.x === Number(ds.x) && t.y === Number(ds.y)));
-    if (i >= 0) this.on_duel_option({ i: String(i) });
-  }
-  on_duel_confirm() {
-    const d = this.ui.duel;
-    if (!d || d.option === null) return;
-    const opts = listOptions(d.state).filter((o) => o.group === d.group);
-    const o = opts[d.option];
-    const res = takeTurn(d.state, o.action);
-    d.state = res.state;
-    d.events = res.events;
-    d.log = [...res.events, ...d.log].slice(0, 30);
-    d.group = null; d.option = null; d.preview = null;
-    play(res.state.status === 'won' ? 'thunk' : 'click');
-    this.announce(res.events.join(' '));
-    if (res.state.status === 'won') {
-      if (d.lab) return;
-      this.data.duelWins = { ...this.data.duelWins, [d.n]: true };
-    }
-    this.ui.focusMain = true;
-  }
-  on_duel_retry() {
-    const d = this.ui.duel;
-    if (!d) return;
-    if (d.lab) { this.startLab(); return; }
-    this.on_begin_duel({ n: String(d.n) });
-  }
-  on_duel_done() {
-    const d = this.ui.duel;
-    this.ui.duel = null;
-    if (d?.lab) { this.go('title'); return; }
-    this.go(d.n === 1 ? 'end:1' : 'end:2');
-  }
-  on_after_end1() { this.go('fiction2'); }
 
-  // ---------- Duel Lab (all builds) ----------
-  on_lab() { this.ui.lab = this.ui.lab || { body: 'atlas-glider', kit: 'plot', scenario: 'gap', script: 'v1' }; this.ui.modal = null; this.startLab(); }
-  startLab() {
+  on_move(ds) {
+    const f = this.ui.fight;
+    if (!f || f.state.phase !== 'choose') return;
+    const res = takeTurn(f.state, { type: ds.type, id: ds.id });
+    if (res.events[0]?.t === 'error') { this.ui.feedback = { kind: 'error', text: res.events[0].text }; return; }
+    f.state = res.state;
+    f.events = res.events;
+    f.log = [...res.events.map((e) => e.text), ...f.log].slice(0, 24);
+    this.ui.feedback = null;
+    const lost = res.events.some((e) => e.t === 'lost');
+    this.ui.mood = lost ? 'hit' : res.events.some((e) => e.t === 'hit') ? 'attack' : null;
+    play(res.state.phase === 'won' ? 'chime' : lost ? 'hit' : 'click');
+    if (res.state.phase === 'repair') {
+      this.ensureShelf(res.state.repair.set, true);
+      this.ui.focusMain = true;
+    }
+    if (res.state.phase === 'won') {
+      if (!f.lab) this.data.fights = { ...this.data.fights, [f.n]: { won: true, moves: res.state.turn } };
+      this.ui.focusMain = true;
+    } else {
+      this.ui.restoreKey = `move:${ds.type}:${ds.id}`;
+    }
+    this.announce(res.events.map((e) => e.text).join(' '));
+  }
+
+  progressRepair(setId) {
+    const f = this.ui.fight;
+    if (!f || f.state.phase !== 'repair') return;
+    f.repaired = f.repaired || {};
+    const shelf = this.data.shelves[setId];
+    const fresh = correctlyPlaced(shelf, this.books, this.config).filter((id) => !f.repaired[`${setId}:${id}`]);
+    for (const id of fresh) {
+      f.repaired[`${setId}:${id}`] = true;
+      const r = repairBook(f.state);
+      f.state = r.state;
+      if (r.part) {
+        const pb = this.data.build.parts[r.part] || null;
+        this.ui.flights.push({ bookId: id, slot: r.part, color: (pb && this.books[pb]?.color) || this.books[id].color, label: formatCallNumber(this.books[id].callNumber) });
+      }
+      this.data.stats.repairs += 1;
+    }
+    if (fresh.length) play('clink');
+    if (this.setComplete(setId)) {
+      f.state = finishRepair(f.state);
+      this.ui.feedback = { kind: 'success', text: 'Repair complete! Every part is back on, and your Power Move is charged.' };
+      this.ui.mood = 'happy';
+      this.ui.focusMain = true;
+      play('chime');
+      this.announce(this.ui.feedback.text);
+    }
+  }
+
+  on_fight_done() {
+    const f = this.ui.fight;
+    if (!f || f.state.phase !== 'won') return;
+    this.ui.fight = null;
+    if (f.lab) { this.go('title'); return; }
+    this.go(f.n === 1 ? 'beat:retreat' : 'end');
+  }
+
+  // ---------- Fight Lab (teacher: every build) ----------
+  on_lab() {
+    this.ui.lab = this.ui.lab || { frame: FRAMES[0].id, core: CORES[0].id, attack: ATTACKS[0].id, defense: DEFENSES[0].id, fight: '1' };
+    this.ui.modal = null;
+    this.startLab();
+  }
+  labBuild() {
     const L = this.ui.lab;
-    this.ui.duel = { lab: true, n: 0, state: createDuel({ scenario: L.scenario, body: L.body, kit: L.kit, script: L.script, seed: 9 }), group: null, option: null, log: [], events: [] };
+    const ids = STORY_SETS.flatMap((s) => SETS[s].cart);
+    const parts = {};
+    ALL_BASE_PARTS.forEach((slot, i) => { parts[slot] = ids[i % ids.length]; });
+    return { frame: L.frame, core: L.core, attacks: [L.attack], defenses: [L.defense], upgrade: null, trim: 'brass', name: 'Lab Model', parts };
+  }
+  startLab() {
+    const n = Number(this.ui.lab.fight) === 2 ? 2 : 1;
+    const build = this.labBuild();
+    this.ui.fight = { lab: true, n, build, state: createFight({ build, fight: n, parts: ALL_BASE_PARTS }), log: [], events: [] };
     this.data.step = 'lab';
+    this.ui.focusMain = true;
     this.render();
   }
+  on_lab_auto() {
+    const f = this.ui.fight;
+    if (!f?.lab) return;
+    if (f.state.phase === 'repair') { this.on_lab_repair(); return; }
+    const a = suggestAction(f.state);
+    if (a) this.on_move({ type: a.type, id: a.id });
+  }
+  on_lab_repair() {
+    const f = this.ui.fight;
+    if (!f?.lab || f.state.phase !== 'repair') return;
+    for (let i = 0; i < f.state.repair.size; i++) f.state = repairBook(f.state).state;
+    f.state = finishRepair(f.state);
+    f.log = ['Repair shelf auto-completed (Fight Lab).', ...f.log];
+  }
+  on_lab_reset() { if (this.ui.fight?.lab) this.startLab(); }
+
+  // ---------- ending ----------
+  on_card() { this.go('card'); }
+  on_back_end() { this.go('end'); }
 
   // ---------- teacher ----------
   on_teacher_tab(ds) { this.ui.teacherTab = ds.tab; }
@@ -668,10 +717,7 @@ export class App {
   on_csv_use() {
     if (!this.ui.csv?.records?.length) return;
     this.data.teacher.customRecords = this.ui.csv.records;
-    this.data.teacher.auditSource = 'custom';
     this.rebuildCustomBooks();
-    if (!this.data.ledger.sets.audit) delete this.data.shelves.audit;
-    this.ui.feedback = null;
     this.ui.csvSaved = true;
   }
   on_csv_template() { download('stacksmiths-catalog-template.csv', csvTemplate(), 'text/csv'); }
@@ -679,13 +725,13 @@ export class App {
   importProgress(text) {
     try {
       const data = importSave(text);
-      this.data = { ...freshData(), ...data };
-      this.data.ledger = sanitizeLedger(this.data.ledger, new Set(Object.keys(BOOKS)), SET_IDS);
-      this.data.step = resumable(this.data.step);
+      this.data = this.normalize(data);
       this.rebuildCustomBooks();
       setSound(this.data.settings.sound);
+      this.prepareStep();
       this.ui.modal = null;
-      this.ui.notice = 'Progress imported.';
+      this.ui.fight = null;
+      this.ui.notice = data.flags?.fromV1 ? 'That file is from the old version. Settings were imported; the story starts fresh.' : 'Progress imported.';
       this.save();
     } catch (e) {
       this.ui.notice = `Could not import: ${e.message}`;
@@ -694,14 +740,17 @@ export class App {
   }
   on_reset() {
     if (!globalThis.confirm || globalThis.confirm('Erase all Stacksmiths progress on this device?')) {
-      const teacher = this.data.teacher;
+      const { teacher, settings } = this.data;
       clearSave(this.storage);
       this.data = freshData();
+      this.data.seed = newSeed();
       this.data.teacher = teacher;
-      this.ui = { ...this.ui, modal: null, held: null, heldEcho: null, duel: null, cold: 0, feedback: null, notice: 'Progress erased. Fresh start.' };
+      this.data.settings = settings;
+      this.ui = { ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null, notice: 'Progress erased. Fresh start.' };
     }
   }
   on_print() { this.ui.modal = null; this.data.step = 'print'; }
+  on_print_card() { this.ui.modal = null; if (this.data.build.frame) this.go('card'); }
   on_add_prefix() {
     const p = (this.ui.newPrefix || '').trim().toUpperCase();
     const sec = this.ui.newPrefixSection || 'fiction';
@@ -713,7 +762,6 @@ export class App {
     const { [ds.p]: _, ...rest } = this.data.teacher.extraPrefixes || {};
     this.data.teacher.extraPrefixes = rest;
   }
-  on_dismiss_notice() { this.ui.notice = null; }
 
   // ---------- render ----------
   render() {
@@ -721,23 +769,30 @@ export class App {
     const key = this.ui.restoreKey || active?.dataset?.key || null;
     const sel = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
     this.ui.restoreKey = null;
+    const reduce = this.reducedMotion();
     document.documentElement.classList.toggle('reduce-motion', Boolean(this.data.settings.reduceMotion));
+    const flights = this.ui.flights;
+    this.ui.flights = [];
+    this.ui.arriving = reduce ? [] : flights.map((f) => f.slot);
+    this.ui.snapped = reduce && flights.length ? flights[flights.length - 1].slot : null;
     this.root.innerHTML = renderApp(this);
     this.ui.justPlaced = null;
-    this.ui.echoPulse = false;
+    this.ui.mood = null;
+    this.ui.arriving = [];
+    this.ui.snapped = null;
     // Focus management: keep focus on the same control, or move it sensibly.
     let target = null;
     let preventScroll = false;
     const pick = (s) => this.root.querySelector(s);
-    if (this.ui.focusQuiz) { target = pick('[data-act="quiz"]'); this.ui.focusQuiz = false; }
+    if (this.ui.focusOverlay && pick('.overlay')) { target = pick('.overlay [data-autofocus]') || pick('.overlay h2'); this.ui.focusOverlay = false; this.ui.focusMain = false; }
+    else if (this.ui.focusQuiz) { target = pick('[data-act="quiz"]'); this.ui.focusQuiz = false; }
+    else if (this.ui.focusContinue) { target = pick('[data-act="continue"]'); this.ui.focusContinue = false; }
     else if (this.ui.focusFirstGap) { target = pick('.gap'); this.ui.focusFirstGap = false; }
     else if (this.ui.focusFirstBin) { target = pick('.bin-head:not([disabled])'); this.ui.focusFirstBin = false; }
-    else if (this.ui.focusFirstSnap) { target = pick('.snap.target') || pick('.snap'); this.ui.focusFirstSnap = false; }
-    else if (this.ui.focusFirstOption) { target = pick('.option-list .btn'); this.ui.focusFirstOption = false; preventScroll = Boolean(this.ui.fromPointer); }
-    else if (this.ui.focusConfirm) { target = pick('[data-act="duel-confirm"]'); this.ui.focusConfirm = false; preventScroll = Boolean(this.ui.fromPointer); }
     else if (this.ui.modal && !this.root.querySelector('.modal')?.contains(active)) { target = pick('.modal [data-autofocus]') || pick('.modal h2'); }
-    else if (key) { target = this.root.querySelector(`[data-key="${CSS.escape(key)}"]`); }
-    if (!target && this.ui.focusMain) target = pick('#main h2, #main [data-autofocus]');
+    else if (key && !this.ui.focusMain) { target = this.root.querySelector(`[data-key="${CSS.escape(key)}"]`); preventScroll = Boolean(this.ui.fromPointer); }
+    if (!target && this.ui.focusMain) target = pick('.overlay [data-autofocus], .overlay h2') || pick('#main [data-autofocus], #main h2');
+    if (!target && key) target = this.root.querySelector(`[data-key="${CSS.escape(key)}"]`);
     this.ui.focusMain = false;
     this.ui.fromPointer = false;
     if (target) {
@@ -745,32 +800,41 @@ export class App {
       target.focus({ preventScroll });
       if (sel && 'setSelectionRange' in target && target.dataset.key === key) { try { target.setSelectionRange(sel[0], sel[1]); } catch { /* ignore */ } }
     }
-    this.flyEchoes();
+    if (!reduce) this.flyParts(flights);
   }
 
-  flyEchoes() {
-    const ids = this.ui.flights;
-    this.ui.flights = [];
-    if (!ids.length || this.data.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const dest = this.root.querySelector('.tray') || this.root.querySelector('[data-tab="workshop"]');
-    if (!dest || !dest.getClientRects().length) return;
-    const d = dest.getBoundingClientRect();
-    ids.forEach((id, i) => {
-      const src = this.root.querySelector(`[data-book="${CSS.escape(id)}"]`);
-      if (!src) return;
+  reducedMotion() {
+    return Boolean(this.data.settings.reduceMotion) || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  /** Fly each correctly shelved book from the shelf to its slot on the bot. */
+  flyParts(flights) {
+    flights.forEach((f, i) => {
+      const dest = this.root.querySelector(`.bot [data-slot="${CSS.escape(f.slot)}"]`);
+      const src = this.root.querySelector(`[data-book="${CSS.escape(f.bookId)}"]`);
+      const land = () => {
+        const el = this.root.querySelector(`.bot [data-slot="${CSS.escape(f.slot)}"]`);
+        if (el) { el.classList.remove('arriving'); el.classList.add('snap-in'); }
+      };
+      if (!dest || !src || !src.getClientRects().length || !dest.getClientRects().length) { land(); return; }
       const s = src.getBoundingClientRect();
+      const d = dest.getBoundingClientRect();
       const el = document.createElement('div');
-      el.className = 'echo-flyer';
-      el.style.background = this.books[id].color;
-      el.style.left = `${s.left + s.width / 2 - 13}px`;
-      el.style.top = `${s.top + 10}px`;
+      el.className = 'part-flyer';
+      el.style.setProperty('--c', f.color);
+      el.textContent = f.label;
       el.setAttribute('aria-hidden', 'true');
+      el.style.left = `${s.left + s.width / 2 - 28}px`;
+      el.style.top = `${s.top + s.height / 2 - 40}px`;
+      el.style.transitionDelay = `${i * 0.14}s`;
       document.body.appendChild(el);
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        el.style.transform = `translate(${d.left + d.width / 2 - (s.left + s.width / 2)}px, ${d.top + d.height / 2 - s.top - 10}px) rotate(-20deg)`;
-        el.style.opacity = '0.2';
+        const dx = d.left + d.width / 2 - (s.left + s.width / 2);
+        const dy = d.top + d.height / 2 - (s.top + s.height / 2);
+        el.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx > 0 ? 200 : -200}deg) scale(.45)`;
+        el.classList.add('go');
       }));
-      setTimeout(() => el.remove(), 1000 + i * 50);
+      setTimeout(() => { el.remove(); land(); if (i === flights.length - 1) play('clink'); }, 820 + i * 140);
     });
   }
 }
@@ -795,5 +859,3 @@ function safeStorage() {
     return memoryStorage();
   }
 }
-
-export { STARTER_BODIES, echoCount, compareInSection };

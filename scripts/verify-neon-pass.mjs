@@ -1,264 +1,279 @@
-// Neon Playtest & Accessibility Verification Suite (Prompt 6 + multi-viewport).
-// Verifies:
-//   - Zero clipped spine labels across Fiction + Dewey + Mixed Sort
-//   - Zero horizontal overflow & >= 44px touch targets across 1366x768, 768x1024, 390x844, 683x384 (200% zoom)
-//   - Real student misconceptions (title vs author, decimal as whole number, mixed prefixes, checked-out copy, swapped gap peers)
-//   - Hints 1/2/3 never move books or mint echoes; rapid double-clicks never duplicate rewards
-//   - Audit Explain-It quiz stays uncovered above the shelf; Check Shelf never clips
-//   - Workshop controls stay reachable even with 40+ echoes
-//   - Teacher CSV validation (rejects student_name, accepts template), Settings toggles, corrupt save recovery, Duel Lab, and standalone offline file://
-import { mkdirSync } from 'node:fs';
+// Chromebook + accessibility verification for "One Night in the Library".
+// Verifies, at 1366x768, 1280x800 and 683x384 (1366x768 at 200% zoom):
+//   - no horizontal overflow, no clipped spine labels, every target >= 44px
+//   - Check Shelf / Continue stays on screen in every round, holding a book or not
+//   - the quiz is never hidden behind the sticky action bar
+//   - choice overlays, beats, Ready card, fights (moves + repair shelf), ending, Bot Card
+// Plus: the WARNING wash pulses at <= 3 flashes/s and is a steady glow under
+// reduced motion (OS setting and in-app setting), sound is off by default,
+// corrupt saves recover, CSV rejects student columns, names are picked (no text
+// box), the word "game" never appears, the Fight Lab wins, and the standalone
+// file works offline from file:// with zero network requests.
+//
+//   node scripts/serve.mjs 8080 &  npm run build  then  node scripts/verify-neon-pass.mjs
+// Env: BASE_URL, PLAYWRIGHT_PATH, SHOTS.
+import { mkdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_PATH || 'playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:8080/';
-const SHOTS = process.env.SHOTS || 'dist/e2e/neon-after';
+const SHOTS = process.env.SHOTS || 'dist/e2e/verify';
 mkdirSync(SHOTS, { recursive: true });
 
 const browser = await chromium.launch();
 const fails = [];
-const ok = (msg) => console.log('  OK:', msg);
+let oks = 0;
+const ok = () => { oks += 1; };
 const fail = (msg) => { console.error('FAIL:', msg); fails.push(msg); };
 const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
 
-async function openPage(viewport) {
-  const ctx = await browser.newContext({ viewport });
+async function openPage(viewport, opts = {}) {
+  const ctx = await browser.newContext({ viewport, ...opts });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => fail(`pageerror (${viewport.width}x${viewport.height}): ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error') fail(`console.error: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') fail(`console.${m.type()}: ${m.text()}`); });
   return { ctx, page };
 }
 
-async function auditScreen(page, label, { checkShelfVisible = false, maxTopbarRows = null } = {}) {
+async function audit(page, label, { actionsVisible = false } = {}) {
   const m = await page.evaluate(() => {
     const overflowX = document.documentElement.scrollWidth > innerWidth + 1;
     const labelClips = [];
     for (const el of document.querySelectorAll('.spine-label')) {
-      if (el.scrollWidth > el.clientWidth + 1) {
-        labelClips.push(`${el.innerText.replace(/\n/g, '/')}(${el.scrollWidth}>${el.clientWidth})`);
-      }
+      if (el.scrollWidth > el.clientWidth + 1) labelClips.push(`${el.innerText.replace(/\n/g, '/')}(${el.scrollWidth}>${el.clientWidth})`);
     }
-    const smallTargets = [];
+    const small = [];
     for (const el of document.querySelectorAll('button, a, select, input:not(.sr-only)')) {
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      if (r.width < 43.5 || r.height < 43.5) {
-        smallTargets.push(`${el.dataset.key || el.tagName}(${Math.round(r.width)}x${Math.round(r.height)})`);
-      }
+      if (!r.width || !r.height || el.closest('[inert]')) continue;
+      if (r.width < 43.5 || r.height < 43.5) small.push(`${el.dataset.key || el.tagName}(${Math.round(r.width)}x${Math.round(r.height)})`);
     }
-    const cs = document.querySelector('[data-key="check-shelf"]')?.getBoundingClientRect();
+    const act = document.querySelector('[data-key="check-shelf"], [data-key="continue"], [data-key="begin-fight"]')?.getBoundingClientRect();
     const quiz = document.querySelector('#quiz-q')?.closest('.coach')?.getBoundingClientRect();
-    const actions = document.querySelector('.pane-library .actions')?.getBoundingClientRect();
-    const quizCovered = quiz && actions ? quiz.bottom > actions.top + 2 : false;
-    // Check topbar control buttons (excluding .objective) fit on 1 row
-    const topBtns = [...document.querySelectorAll('.topbar .count-pill, .topbar .btn-ghost')].map((e) => Math.round(e.getBoundingClientRect().top));
-    const topRows = topBtns.length ? new Set(topBtns.map((y) => Math.round(y / 12))).size : 0;
-    return { overflowX, labelClips, smallTargets, csBottom: cs ? Math.round(cs.bottom) : null, vh: innerHeight, quizCovered, topRows };
+    const bar = document.querySelector('.actions')?.getBoundingClientRect();
+    const words = /\bgames?\b/i.test(document.body.innerText);
+    return { overflowX, labelClips, small, actBottom: act ? Math.round(act.bottom) : null, vh: innerHeight, quizCovered: Boolean(quiz && bar && quiz.bottom > bar.top + 2), words };
   });
-  check(!m.overflowX, `${label}: 0px horizontal overflow`);
-  check(m.labelClips.length === 0, `${label}: 0 clipped spine labels${m.labelClips.length ? ` -> ${m.labelClips.slice(0, 4).join(', ')}` : ''}`);
-  check(m.smallTargets.length === 0, `${label}: all targets >= 44px${m.smallTargets.length ? ` -> ${m.smallTargets.slice(0, 4).join(', ')}` : ''}`);
-  check(!m.quizCovered, `${label}: quiz not obscured by sticky actions`);
-  if (checkShelfVisible) check(m.csBottom !== null && m.csBottom <= m.vh, `${label}: Check Shelf visible (${m.csBottom}/${m.vh})`);
-  if (maxTopbarRows) check(m.topRows <= maxTopbarRows, `${label}: topbar controls on ${m.topRows} row(s) (max ${maxTopbarRows})`);
+  check(!m.overflowX, `${label}: horizontal overflow`);
+  check(m.labelClips.length === 0, `${label}: clipped spine labels ${m.labelClips.slice(0, 4).join(', ')}`);
+  check(m.small.length === 0, `${label}: targets under 44px ${m.small.slice(0, 5).join(', ')}`);
+  check(!m.quizCovered, `${label}: quiz hidden behind the action bar`);
+  check(!m.words, `${label}: the word "game" appears`);
+  if (actionsVisible) check(m.actBottom !== null && m.actBottom <= m.vh, `${label}: main action off screen (${m.actBottom}/${m.vh})`);
 }
 
-// ------------------------------------------------------------ 1. Misconceptions, hints, CSV, save recovery, & Chromebook screens
+/** Jump straight to a step with a believable build (parts from all earlier rounds). */
+async function jump(page, step, { pending = null, through = null } = {}) {
+  await page.evaluate(async ({ step, pending, through }) => {
+    const a = globalThis.__stacksmiths;
+    const B = await import(new URL('src/logic/build.js', location.href).href);
+    const { SETS } = await import(new URL('src/data/books.js', location.href).href);
+    const o = a.offers;
+    let b = { ...B.createBuild(), frame: o.frame[0], core: o.core[0], attacks: [o.attack[0]], defenses: [o.defense[0]], name: a.nameChoices()[0], trim: 'copper' };
+    const upto = through ? B.ROUND_ORDER.indexOf(through) : B.ROUND_ORDER.length - 1;
+    for (const r of B.ROUND_ORDER.slice(0, upto + 1)) for (const id of SETS[B.ROUNDS[r].set].cart) b = B.assignPart(b, r, id).build;
+    if (!through || B.ROUND_ORDER.indexOf(through) >= 3) b.attacks = [o.attack[0], o.attack[1]];
+    if (!through) b.upgrade = o.attack[0];
+    a.data.build = b;
+    for (const k of ['r2:frame', 'r2:core', 'r3:attack', 'r3:defense', 'r3:name', 'r5:learn', 'r6:upgrade']) a.data.made[k] = true;
+    a.data.flags.started = true;
+    a.data.flags.coachPicked = true;
+    a.data.flags.coachPlaced = true;
+    a.ui.fight = null;
+    a.go(step);
+    a.data.pendingChoice = pending;
+    a.render();
+  }, { step, pending, through });
+  await page.waitForTimeout(80);
+}
+
+const roundBefore = { r2: 'r1', r3: 'r2', r5: 'r3', r6: 'r5' };
+
+// ------------------------------------------------------------ 1. Screens at every Chromebook size
+for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { width: 683, height: 384 }]) {
+  const tag = `${vp.width}x${vp.height}`;
+  const narrow = vp.width < 900;
+  const { ctx, page } = await openPage(vp);
+  await page.goto(BASE);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  if (vp.width === 1366) {
+    check(await page.evaluate(() => globalThis.__stacksmiths.data.settings.sound === false), 'Sound is off by default');
+  }
+  await audit(page, `${tag} title`);
+  await page.click('[data-key="start"]');
+  await audit(page, `${tag} intro 0`);
+  await page.click('[data-key="intro-next-0"]');
+  await audit(page, `${tag} intro 1`);
+
+  // Round 1 holding a book
+  await jump(page, 'round:r1');
+  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.build = { ...a.data.build, parts: {}, bookSlot: {}, frame: null, core: null, attacks: [], defenses: [], name: null }; a.data.made = {}; a.render(); });
+  await page.click('.cart [data-act="pick-sort"] >> nth=0');
+  await audit(page, `${tag} round 1 holding`);
+  if (!narrow) await page.screenshot({ path: `${SHOTS}/${tag}-r1.png` });
+
+  for (const r of ['r2', 'r3', 'r5', 'r6']) {
+    await jump(page, `round:${r}`, { through: roundBefore[r] });
+    await audit(page, `${tag} round ${r}`, { actionsVisible: !narrow });
+    await page.click('.cart [data-act="pick"] >> nth=0');
+    await audit(page, `${tag} round ${r} holding`, { actionsVisible: !narrow });
+    if (!narrow) {
+      const shelfVisible = await page.evaluate(() => {
+        const barTop = document.querySelector('.pane-library .actions')?.getBoundingClientRect().top ?? innerHeight;
+        return [...document.querySelectorAll('.gap, .shelf-row .spine')].every((el) => el.getBoundingClientRect().bottom <= barTop + 1);
+      });
+      check(shelfVisible, `${tag} round ${r}: every gap and spine visible above actions while holding a book`);
+      await page.screenshot({ path: `${SHOTS}/${tag}-${r}-holding.png` });
+    }
+  }
+  // Tutorial quiz (Round 2) must not hide behind the action bar
+  await page.evaluate(async () => {
+    const a = globalThis.__stacksmiths;
+    const { explainQuiz } = await import(new URL('src/logic/shelf.js', location.href).href);
+    a.go('round:r2');
+    const sh = a.data.shelves.fic5;
+    a.ui.quiz = { kind: 'tutorial', ...explainQuiz({ ...sh, order: [...sh.order, sh.cart[0]], cart: sh.cart.slice(1) }, sh.cart[0], a.books, a.config) };
+    a.render();
+  });
+  await audit(page, `${tag} round 2 quiz`, { actionsVisible: !narrow });
+
+  // Choice overlays
+  for (const [round, kind] of [['r2', 'frame'], ['r2', 'core'], ['r3', 'attack'], ['r3', 'defense'], ['r5', 'learn'], ['r6', 'upgrade'], ['r3', 'name']]) {
+    await jump(page, `round:${round}`, { pending: { round, kind }, through: kind === 'name' ? 'r3' : roundBefore[round] });
+    check(await page.$('.overlay'), `${tag} ${kind} overlay shows`);
+    if (kind === 'name') check(!(await page.$('.overlay input[type="text"], .overlay textarea')), 'Names are picked, never typed');
+    await audit(page, `${tag} choice ${kind}`);
+    const fits = await page.evaluate(() => { const c = document.querySelector('.overlay-card').getBoundingClientRect(); return c.bottom <= innerHeight + 1; });
+    if (!narrow) check(fits, `${tag} choice ${kind}: card fits on screen`);
+    if (!narrow && (kind === 'frame' || kind === 'name')) await page.screenshot({ path: `${SHOTS}/${tag}-choice-${kind}.png` });
+  }
+
+  // Beats
+  for (const key of ['reveal', 'blueprint', 'wake', 'warning', 'note', 'retreat', 'dawn']) {
+    await jump(page, `beat:${key}`, { through: { reveal: 'r1', blueprint: 'r2', wake: 'r3', warning: 'r3', note: 'r3', retreat: 'r3', dawn: null }[key] });
+    await audit(page, `${tag} beat ${key}`);
+  }
+
+  // Lookup, Ready, fights
+  await jump(page, 'lookup', { through: 'r3' });
+  await audit(page, `${tag} lookup`);
+  await jump(page, 'ready:1', { through: 'r3' });
+  await audit(page, `${tag} ready 1`, { actionsVisible: !narrow });
+  await page.click('[data-key="begin-fight"]');
+  await audit(page, `${tag} fight 1`);
+  if (!narrow) {
+    const movesOnScreen = await page.evaluate(() => [...document.querySelectorAll('.move-card')].every((c) => c.getBoundingClientRect().bottom <= innerHeight));
+    check(movesOnScreen, `${tag} fight 1: every move card on screen`);
+  }
+  for (let i = 0; i < 12; i++) {
+    const phase = await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.phase);
+    if (phase !== 'choose') break;
+    const a = await page.evaluate(async () => (await import(new URL('src/logic/fight.js', location.href).href)).suggestAction(globalThis.__stacksmiths.ui.fight.state));
+    await page.click(`[data-act="move"][data-type="${a.type}"][data-id="${a.id}"]`);
+  }
+  check(await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.phase === 'repair'), `${tag} fight 1 reaches a repair shelf`);
+  await audit(page, `${tag} fight 1 repair`, { actionsVisible: !narrow });
+  await page.click('.cart [data-act="pick"] >> nth=0');
+  await audit(page, `${tag} fight 1 repair holding`, { actionsVisible: !narrow });
+  if (!narrow) {
+    const repairShelfVisible = await page.evaluate(() => {
+      const barTop = document.querySelector('.fight-panel .actions')?.getBoundingClientRect().top ?? innerHeight;
+      return [...document.querySelectorAll('.gap, .shelf-row .spine')].every((el) => el.getBoundingClientRect().bottom <= barTop + 1);
+    });
+    check(repairShelfVisible, `${tag} fight repair: every gap and spine visible above actions while holding a book`);
+    await page.screenshot({ path: `${SHOTS}/${tag}-repair-holding.png` });
+  }
+
+  await jump(page, 'ready:2');
+  await page.click('[data-key="begin-fight"]');
+  await audit(page, `${tag} fight 2`);
+  if (!narrow) await page.screenshot({ path: `${SHOTS}/${tag}-fight2.png` });
+
+  await jump(page, 'end');
+  await audit(page, `${tag} ending`);
+  await jump(page, 'card');
+  await audit(page, `${tag} Bot Card`);
+  await ctx.close();
+}
+
+// ------------------------------------------------------------ 2. WARNING: flash rate and reduced motion
 {
   const { ctx, page } = await openPage({ width: 1366, height: 768 });
   await page.goto(BASE);
-  // Corrupt save recovery
+  await jump(page, 'beat:warning', { through: 'r3' });
+  const a = await page.$eval('.alarm-wash', (el) => { const cs = getComputedStyle(el); return { name: cs.animationName, dur: parseFloat(cs.animationDuration), dir: cs.animationDirection }; });
+  const flashesPerSecond = a.dir === 'alternate' ? 1 / (2 * a.dur) : 1 / a.dur;
+  check(a.name === 'alarm-pulse', `Warning wash animates (${a.name})`);
+  check(flashesPerSecond <= 3, `Warning wash flashes ${flashesPerSecond}/s (must be under 3)`);
+  check(Boolean(await page.$('.warning-banner')), 'Warning banner shows');
+  await page.screenshot({ path: `${SHOTS}/warning.png` });
+  // in-app Reduce motion setting
+  await page.evaluate(() => { const app = globalThis.__stacksmiths; app.data.settings.reduceMotion = true; app.render(); });
+  const inApp = await page.$eval('.alarm-wash', (el) => ({ name: getComputedStyle(el).animationName, op: Number(getComputedStyle(el).opacity) }));
+  check(inApp.name === 'none' && inApp.op > 0.5, `Reduce motion setting: steady red glow (${inApp.name}, ${inApp.op})`);
+  await ctx.close();
+  const r = await openPage({ width: 1366, height: 768 }, { reducedMotion: 'reduce' });
+  await r.page.goto(BASE);
+  await jump(r.page, 'beat:warning', { through: 'r3' });
+  const os = await r.page.$eval('.alarm-wash', (el) => getComputedStyle(el).animationName);
+  check(os === 'none', `OS reduced motion: steady red glow (${os})`);
+  check(Boolean(await r.page.$('.warning-banner')), 'OS reduced motion: banner still shows');
+  await r.page.screenshot({ path: `${SHOTS}/warning-reduced-motion.png` });
+  await r.ctx.close();
+}
+
+// ------------------------------------------------------------ 3. Save recovery, CSV, Fight Lab
+{
+  const { ctx, page } = await openPage({ width: 1366, height: 768 });
+  await page.goto(BASE);
   await page.evaluate(() => localStorage.setItem('stacksmiths.save', '{broken'));
   await page.reload();
-  const notice = await page.textContent('.notice');
-  check(/fresh start/i.test(notice || ''), 'Corrupt save triggers safe fresh-start notice');
-  const backedUp = await page.evaluate(() => localStorage.getItem('stacksmiths.save.corrupt'));
-  check(backedUp === '{broken', 'Corrupt save backed up before clearing');
+  check(/fresh start/i.test((await page.textContent('.notice')) || ''), 'Corrupt save gives a fresh-start notice');
   await page.click('[data-key="dismiss-notice"]');
 
-  // Audio off by default
-  const soundDefault = await page.evaluate(() => globalThis.__stacksmiths.data.settings.sound);
-  check(soundDefault === false, 'Sound is off by default');
-  await page.click('[data-key="toggle-sound"]');
-  await page.click('[data-key="toggle-sound"]');
-
-  // Cold open -> Fiction 1
-  await page.click('[data-key="start"]');
-  await page.click('[data-key="cold-next-0"]');
-  await page.click('[data-key="cold-next-1"]');
-  await page.screenshot({ path: `${SHOTS}/cb-cold-drawer.png` });
-  await page.click('[data-key="cold-next-2"]');
-
-  // Misconception 1: Sorting by title ("Owls of Blackwater" placed at start before PAR)
-  await page.click('[data-key="pick:f-riv"]');
-  await page.click('[data-key="gap:0"]');
-  const titleErr = await page.textContent('.feedback');
-  const echoesAfterWrong = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
-  check(/no echo/i.test(titleErr || '') && echoesAfterWrong === 0, 'Misconception (title sort): rejected with 0 echoes');
-
-  // Hints 1, 2, 3 never move book or award echo
-  const orderBeforeHints = await page.evaluate(() => [...globalThis.__stacksmiths.data.shelves.fiction.order]);
-  await page.click('[data-key="hint"]');
-  await page.click('[data-key="hint"]');
-  await page.click('[data-key="hint"]');
-  const orderAfterHints = await page.evaluate(() => [...globalThis.__stacksmiths.data.shelves.fiction.order]);
-  const echoesAfterHints = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
-  check(JSON.stringify(orderBeforeHints) === JSON.stringify(orderAfterHints) && echoesAfterHints === 0, 'Hints 1-3 never move books or mint echoes');
-
-  // Misconception 2: Swapped gap peers (POW before PIN between PEL and PRI)
-  await page.click('[data-key="pick:f-pin"]');
-  const pinGap = await page.evaluate(() => globalThis.__stacksmiths.data.shelves.fiction.order.indexOf('f-pri'));
-  await page.click(`[data-key="gap:${pinGap}"]`);
-  const echoesAfterPin = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
-  await page.click('[data-key="pick:f-pow"]');
-  const beforePinGap = await page.evaluate(() => globalThis.__stacksmiths.data.shelves.fiction.order.indexOf('f-pin'));
-  await page.click(`[data-key="gap:${beforePinGap}"]`);
-  const echoesAfterWrongPow = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
-  check(echoesAfterPin === 1 && echoesAfterWrongPow === 1, 'Misconception (swapped peers POW before PIN): POW rejected with no premature echo');
-
-  // Fix POW after PIN -> echo awarded; double-moving PIN never mints duplicate echo
-  await page.click('[data-key="pick:f-pow"]');
-  const afterPinGap = await page.evaluate(() => {
-    const o = globalThis.__stacksmiths.data.shelves.fiction.order.filter((x) => x !== 'f-pow');
-    return o.indexOf('f-pin') + 1;
-  });
-  await page.click(`[data-key="gap:${afterPinGap}"]`);
-  const echoesAfterFixedPow = await page.evaluate(() => Object.keys(globalThis.__stacksmiths.data.ledger.echoes).length);
-  check(echoesAfterFixedPow === 2, 'Fixing peer order awards POW echo (2 total)');
-
-  // Check catalog status: RIV still UNFINDABLE, PIN flipped to ON SHELF
-  await page.click('[data-key="open-catalog"]');
-  await page.fill('[data-input="query"]', 'Owls');
-  const rivAvail = await page.textContent('.avail');
-  check(/UNFINDABLE/.test(rivAvail || ''), 'Catalog shows Owls of Blackwater as UNFINDABLE before shelving');
-  await page.fill('[data-input="query"]', 'Saltwater Clock');
-  const pinAvail = await page.textContent('.avail');
-  check(/On shelf/i.test(pinAvail || ''), 'Catalog flips shelved book to On shelf');
-  // Backdrop click closes modal
-  await page.mouse.click(5, 5);
-  check(!(await page.$('.modal')), 'Clicking modal backdrop closes modal');
-
-  // Settings: toggle magnifier, reduceMotion, cardView
-  await page.click('[data-key="open-settings"]');
-  await page.click('[data-key="set-magnifier"]');
-  await page.click('[data-key="set-reduceMotion"]');
-  await page.click('[data-key="set-cardView"]');
-  check(await page.evaluate(() => document.documentElement.classList.contains('reduce-motion')), 'Reduce motion toggles class');
-  await page.click('[data-key="set-reduceMotion"]');
-  await page.click('[data-key="close-modal"]');
-
-  // Misconception 3: Dewey decimal as whole number (599.34 placed after 599.9) + 40-echo workshop check
-  await page.evaluate(() => {
-    const a = globalThis.__stacksmiths;
-    Object.keys(a.books).slice(0, 42).forEach((id) => { a.data.ledger.echoes[id] = { setId: 'fiction' }; });
-    a.data.workshop.body = 'atlas-glider';
-    a.go('dewey2'); a.render();
-  });
-  await page.screenshot({ path: `${SHOTS}/cb-dewey2.png` });
-  await auditScreen(page, 'CB dewey2 (42 echoes)', { checkShelfVisible: true });
-  const wsToolbarBottom = await page.evaluate(() => document.querySelector('[data-key="test-step"]').getBoundingClientRect().bottom);
-  check(wsToolbarBottom <= 768, `Workshop controls stay above 768px fold even with 42 echoes (${Math.round(wsToolbarBottom)}/768)`);
-
-  await page.click('[data-key="pick:dw2-59934"]');
-  const lastGap = await page.evaluate(() => globalThis.__stacksmiths.data.shelves.dewey2.order.length);
-  await page.click(`[data-key="gap:${lastGap}"]`);
-  const decErr = await page.textContent('.feedback');
-  check(/no echo/i.test(decErr || ''), 'Misconception (599.34 > 599.95 whole-number trap): rejected with feedback');
-
-  // Dewey 3 audit + Explain-It quiz uncovered check
-  await page.evaluate(async () => {
-    const { placeBook, isPlacementCorrect } = await import('/src/logic/shelf.js');
-    const { compareInSection } = await import('/src/logic/callnumber.js');
-    const a = globalThis.__stacksmiths;
-    a.go('dewey3');
-    let s = a.data.shelves.dewey3;
-    for (const c of [...a.data.flags.dewey3Culprits]) {
-      for (let g = 0; g <= s.order.length - 1; g++) {
-        const t = placeBook(s, c, g); const i = t.order.indexOf(c); const L = t.order[i - 1], R = t.order[i + 1];
-        if (isPlacementCorrect(t, c, a.books) && (!L || compareInSection(a.books[L], a.books[c]) <= 0) && (!R || compareInSection(a.books[c], a.books[R]) <= 0)) { s = t; break; }
-      }
-    }
-    a.data.shelves.dewey3 = s; a.render();
-  });
-  await page.click('[data-key="check-shelf"]');
-  await page.screenshot({ path: `${SHOTS}/cb-dewey3-explain.png` });
-  await auditScreen(page, 'CB dewey3 audit explain', { checkShelfVisible: true });
-
-  // Duel active + board legend + Wait auto-preview + Duel Lab
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.loadout = 'plot'; a.on_begin_duel({ n: '1' }); a.render(); });
-  await page.click('[data-key="group:wait"]');
-  check(Boolean(await page.$('[data-key="duel-confirm"]')), 'Duel Wait auto-previews so Commit move is ready in 1 step');
-  check(Boolean(await page.$('.board-legend')), 'Duel board shows tile legend');
-  await page.screenshot({ path: `${SHOTS}/cb-duel-active.png` });
-  await auditScreen(page, 'CB duel active');
-
-  // Teacher CSV: reject student_name column
-  await page.click('[data-key="open-settings"]');
-  await page.click('[data-key="settings-teacher"]');
+  await page.click('[data-key="open-teacher"]');
   await page.click('[data-key="ttab-csv"]');
   await page.fill('[data-input="csv"]', 'title,author,call_number,section,shelf_range,availability,student_name\nBook,Auth,FIC / AUT,fiction,Fiction A,on_shelf,Sam');
   await page.click('[data-key="csv-preview"]');
-  const csvErr = await page.textContent('.err-list');
-  check(/student/i.test(csvErr || '') && !(await page.$('[data-key="csv-use"]')), 'Teacher CSV rejects student_name and hides Use button');
-
+  check(/student|patron/i.test((await page.textContent('.err-list')) || ''), 'CSV with a student column is rejected');
+  await page.click('[data-key="ttab-lab"]');
+  await page.click('[data-key="lab-open"]');
+  let won = false;
+  for (let i = 0; i < 40 && !won; i++) {
+    won = await page.evaluate(() => globalThis.__stacksmiths.ui.fight?.state.phase === 'won');
+    if (won) break;
+    if (await page.$('[data-key="lab-repair"]')) await page.click('[data-key="lab-repair"]');
+    else await page.click('[data-key="lab-auto"]');
+  }
+  check(won, 'Fight Lab: suggested moves win');
+  await audit(page, 'Fight Lab');
   await ctx.close();
 }
 
-// ------------------------------------------------------------ 2. Phone 390x844
+// ------------------------------------------------------------ 4. Standalone file works offline from file://
 {
-  const { ctx, page } = await openPage({ width: 390, height: 844 });
-  await page.goto(BASE);
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.flags.coldDone = true; a.data.workshop.body = 'atlas-glider'; a.data.loadout = 'plot'; a.go('duel-intro:1'); a.render(); });
-  await page.screenshot({ path: `${SHOTS}/ph-duel-intro.png` });
-  await auditScreen(page, 'PH duel intro');
-
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.go('dewey2'); a.render(); });
-  await page.screenshot({ path: `${SHOTS}/ph-dewey2.png` });
-  await auditScreen(page, 'PH dewey2', { maxTopbarRows: 1 });
-
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.go('mixed:sort'); a.render(); });
-  await page.screenshot({ path: `${SHOTS}/ph-sort.png` });
-  await auditScreen(page, 'PH mixed:sort', { maxTopbarRows: 1 });
-
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.on_begin_duel({ n: '1' }); a.render(); });
-  await page.click('[data-key="group:step"]');
-  const boardTop = await page.evaluate(() => document.querySelector('.board').getBoundingClientRect().top);
-  check(boardTop >= 0, `PH duel board stays visible after tapping Step (top=${Math.round(boardTop)})`);
-  await page.screenshot({ path: `${SHOTS}/ph-duel-active.png` });
-  await auditScreen(page, 'PH duel active');
-
-  await ctx.close();
-}
-
-// ------------------------------------------------------------ 3. Tablet 768x1024 & 200% zoom 683x384
-{
-  const { ctx, page } = await openPage({ width: 768, height: 1024 });
-  await page.goto(BASE);
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.flags.coldDone = true; a.go('dewey2'); a.render(); });
-  await auditScreen(page, 'TAB dewey2', { maxTopbarRows: 1 });
-  await ctx.close();
-}
-{
-  const { ctx, page } = await openPage({ width: 683, height: 384 });
-  await page.goto(BASE);
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.flags.coldDone = true; a.go('dewey2'); a.render(); });
-  await auditScreen(page, 'ZOOM 200% dewey2', { maxTopbarRows: 1 });
-  await ctx.close();
-}
-
-// ------------------------------------------------------------ 4. Offline standalone file://
-{
-  const { ctx, page } = await openPage({ width: 1366, height: 768 });
-  const netReqs = [];
-  page.on('request', (r) => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:')) netReqs.push(r.url()); });
-  await page.goto(`file://${resolve('dist/stacksmiths-standalone.html')}`);
-  await page.click('[data-key="start"]');
-  await page.click('[data-key="cold-skip"]');
-  await auditScreen(page, 'Offline standalone file://', { checkShelfVisible: true });
-  check(netReqs.length === 0, 'Offline standalone makes 0 network requests');
-  await ctx.close();
+  const file = resolve('dist/stacksmiths-standalone.html');
+  if (!existsSync(file)) fail('dist/stacksmiths-standalone.html missing (run npm run build)');
+  else {
+    const { ctx, page } = await openPage({ width: 1366, height: 768 });
+    const remote = [];
+    page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) remote.push(r.url()); });
+    await page.goto(`file://${file}`);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    const heroOk = await page.$eval('.hero', (img) => img.complete && img.naturalWidth > 0);
+    check(heroOk, 'Standalone: art loads from inside the file');
+    await page.click('[data-key="start"]');
+    await page.click('[data-key="skip-intro"]');
+    check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r1'), 'Standalone: story starts');
+    const benchBg = await page.$eval('.pane-bench', (el) => getComputedStyle(el).backgroundImage);
+    check(/url\("data:/.test(benchBg), `Standalone: bench art is embedded (${benchBg.slice(0, 40)})`);
+    check(remote.length === 0, `Standalone: zero network requests ${remote.slice(0, 3).join(', ')}`);
+    await ctx.close();
+  }
 }
 
 await browser.close();
-console.log(fails.length ? `\nNEON VERIFY FAILED (${fails.length}):\n${fails.join('\n')}` : '\nNEON VERIFY OK: every viewport, misconception, layout, and offline check passed.');
-process.exit(fails.length ? 1 : 0);
+if (fails.length) { console.error(`\n${fails.length} FAILED, ${oks} passed`); process.exit(1); }
+console.log(`PASS: ${oks} checks`);
