@@ -56,7 +56,7 @@ function freshData() {
     build: createBuild(),
     seed: null,
     stats: { section: { right: 0, wrong: 0 }, order: { right: 0, wrong: 0 }, hints: 0, lookups: { right: 0, wrong: 0 }, explain: { right: 0, wrong: 0 }, repairs: 0, audits: 0 },
-    settings: { sound: false, reduceMotion: false, magnifier: false, cardView: false, readAloud: false },
+    settings: { sound: false, reduceMotion: false, magnifier: false, cardView: false, readAloud: false, fastCombat: false },
     flags: {},
     fights: {},
     teacher: { tieBreak: 'none', extraPrefixes: {}, customRecords: null },
@@ -972,6 +972,12 @@ export class App {
     this.ui.pendingIntro = f.n;
   }
 
+  on_toggle_speed() {
+    this.data.settings.fastCombat = !this.data.settings.fastCombat;
+    play('soft');
+    this.announce(`Animation speed ${this.data.settings.fastCombat ? '2x fast' : '1x normal'}.`);
+  }
+
   on_move(ds) {
     const f = this.ui.fight;
     if (!f || f.state.phase !== 'choose' || this.ui.animating) return;
@@ -1032,7 +1038,9 @@ export class App {
           books: this.books,
           partBooks: build.parts || {},
           frameId: build.frame,
+          build,
           foeName,
+          fast: Boolean(this.data.settings.fastCombat),
           isAlive,
           onSfx: play,
         });

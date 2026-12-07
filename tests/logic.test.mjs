@@ -294,3 +294,15 @@ test('deciding-mark helper highlights exact deciding letter and Dewey decimal di
   const strip = compareStripHTML(BOOKS['f-rey'], BOOKS['f-riv'], BOOKS['f-rob']);
   assert.ok(strip.includes('Deciding mark:') && strip.includes('cmp-held'), 'renders neutral deciding-mark strip');
 });
+
+test('per-form combat kinetic profiles differentiate heavy, agile, and precision guardians', async () => {
+  const { combatKineticProfile } = await import('../src/ui/fx.js');
+  const heavy = combatKineticProfile('dictionary-golem');
+  const agile = combatKineticProfile('atlas-glider');
+  const prec = combatKineticProfile('catalog-crane');
+  assert.equal(heavy.archetype, 'heavy');
+  assert.equal(agile.archetype, 'agile');
+  assert.equal(prec.archetype, 'precision');
+  assert.ok(heavy.hopCount >= 2 && heavy.hitstopMs > agile.hitstopMs, 'heavy form stomps with deeper hitstop');
+  assert.ok(Math.abs(agile.arcY) > Math.abs(heavy.arcY) && agile.ghostTimes.length >= 4, 'agile form soars higher with faster ghosts');
+});

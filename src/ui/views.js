@@ -569,27 +569,45 @@ function fightView(app) {
   const replayBtn = s.phase === 'choose' && !busy
     ? `<button class="btn-replay" data-act="replay-intro" data-key="replay-intro" title="Replay entrance animation">${icon('rotate')}<span>Replay intro</span></button>`
     : '';
+  const fast = Boolean(app.data.settings.fastCombat);
+  const speedBtn = s.phase === 'choose' && !busy
+    ? `<button class="btn-replay btn-speed" data-act="toggle-speed" data-key="toggle-speed" aria-pressed="${fast}" aria-label="Animation speed ${fast ? '2x fast' : '1x normal'}" title="Switch animation speed">${fast ? '2\u00d7' : '1\u00d7'}</button>`
+    : '';
   const telegraph = s.phase === 'choose'
     ? `<div class="foe-telegraph tele-${s.next}" aria-hidden="true">${icon('warn')}<span>Next: ${esc(CHAOS_KINDS[s.next].name)}</span></div>`
     : '';
-  return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''} ${busy ? 'is-animating' : ''}">
+  const stance = s.turn % 3;
+  const botCls = [
+    s.missing.length >= 2 ? 'is-wobbly' : '',
+    s.staggered ? 'is-staggered' : '',
+    s.charge >= chargeNeed(s) ? 'is-charged' : '',
+  ].filter(Boolean).join(' ');
+  const foeCls = [
+    s.snared ? 'is-snared' : '',
+    s.hp > 0 && s.hp / s.maxHp <= 0.35 ? 'is-critical-foe' : '',
+  ].filter(Boolean).join(' ');
+  return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''} ${busy ? 'is-animating' : ''}" data-fight-n="${f.n}">
     <div class="stage">
-      <div class="arena-motes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="arena-motes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      ${f.n === 2 ? '<div class="arena-storm-flecks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>' : ''}
       <div class="stage-hud">
         <div class="stage-title-row">
           <h2 class="fight-title" tabindex="-1">${f.lab ? 'Defense Lab' : `Defend ${f.n}: ${esc(ft.name)}`}</h2>
           ${replayBtn}
+          ${speedBtn}
         </div>
         <div class="stage-log">${log}</div>
       </div>
       <div class="stage-arena">
-        <div class="bot-stage">
+        <div class="bot-stage ${botCls}" data-stance="${stance}">
           <div class="fighter-wrap bot-wrap">${bot}</div>
+          <div class="stage-shadow bot-shadow-floor" aria-hidden="true"></div>
           <p class="stage-name">${esc(build.name || 'Your Stacksmith')}${s.missing.length ? ` \u00b7 ${s.missing.length} part${s.missing.length === 1 ? '' : 's'} on the floor` : ''}</p>
         </div>
-        <div class="foe-stage">
+        <div class="foe-stage ${foeCls}" data-stance="${(stance + 1) % 3}">
           ${telegraph}
           <div class="fighter-wrap foe-wrap">${foe}</div>
+          <div class="stage-shadow foe-shadow-floor" aria-hidden="true"></div>
           <div class="foe-hud">
             <div class="meter" role="meter" aria-label="${esc(ft.name)} strength" aria-valuemin="0" aria-valuemax="${s.maxHp}" aria-valuenow="${s.hp}"><span style="width:${pct}%"></span></div>
             <p class="meter-text">${esc(ft.name)}: ${s.hp} of ${s.maxHp}</p>

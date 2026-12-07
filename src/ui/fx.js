@@ -7,8 +7,35 @@
 
 import { sprite, spineSpriteFor } from './sprites.js';
 import { renderChaos } from './foesvg.js';
+import { ATTACK_BY_ID, CORE_BY_ID } from '../data/automaton.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Per-form kinetic profiles so heavy tomes stomp, gliders/hoppers soar, and precision frames whip cleanly. */
+export function combatKineticProfile(frameId) {
+  if (frameId === 'dictionary-golem' || frameId === 'folio-tortoise' || frameId === 'bookend-beetle') {
+    return {
+      archetype: 'heavy',
+      coilX: -22, arcY: -36, hopCount: 2, rushMs: 420, retMs: 360,
+      tiltPeak: 19, scalePeak: 1.18, ghostTimes: [0.22, 0.48, 0.74],
+      camScale: 1.088, hitstopMs: 112, knockPx: 36, heavySlash: true,
+    };
+  }
+  if (frameId === 'atlas-glider' || frameId === 'popup-hopper' || frameId === 'bookworm-runner' || frameId === 'pocket-reader') {
+    return {
+      archetype: 'agile',
+      coilX: -14, arcY: -66, hopCount: 1, rushMs: 330, retMs: 300,
+      tiltPeak: 24, scalePeak: 1.13, ghostTimes: [0.16, 0.36, 0.56, 0.76],
+      camScale: 1.062, hitstopMs: 84, knockPx: 28, heavySlash: false,
+    };
+  }
+  return {
+    archetype: 'precision',
+    coilX: -18, arcY: -46, hopCount: 1, rushMs: 370, retMs: 330,
+    tiltPeak: 17, scalePeak: 1.15, ghostTimes: [0.18, 0.44, 0.70],
+    camScale: 1.074, hitstopMs: 96, knockPx: 32, heavySlash: false,
+  };
+}
 
 function miniBookHTML(book, color = '#7a2e2e') {
   const url = spineSpriteFor(book || { color });
@@ -162,6 +189,221 @@ function cameraFocus(arena, tx = 0, zoom = 1.058, dur = 820, peak = 0.48) {
     { transform: `translate(${(tx * 0.85).toFixed(1)}px, -4px) scale(${(1 + (zoom - 1) * 0.85).toFixed(3)})`, offset: holdEnd, easing: 'ease-in-out' },
     { transform: 'translate(0, 0) scale(1)' },
   ], { duration: dur, easing: 'linear' });
+}
+
+/** Color-tinted fighter silhouette afterimage ghost trailing lunges, dodges, and Power Moves. */
+function spawnDuelAfterimage(layer, arenaRect, baseRect, sourceWrap, { dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, tint = 'gold' } = {}) {
+  if (!layer || !sourceWrap || !baseRect) return null;
+  const svg = sourceWrap.querySelector('svg');
+  if (!svg) return null;
+  const clone = svg.cloneNode(true);
+  clone.removeAttribute('id');
+  for (const el of clone.querySelectorAll('[id]')) el.removeAttribute('id');
+  for (const el of clone.querySelectorAll('.eye-lid, .bot-shadow, .foe-shadow')) el.remove();
+  const host = document.createElement('div');
+  host.className = `vfx-afterimage is-${tint}`;
+  host.style.left = `${(baseRect.left - arenaRect.left).toFixed(1)}px`;
+  host.style.top = `${(baseRect.top - arenaRect.top).toFixed(1)}px`;
+  host.style.width = `${baseRect.width.toFixed(1)}px`;
+  host.style.height = `${baseRect.height.toFixed(1)}px`;
+  host.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  host.appendChild(clone);
+  layer.appendChild(host);
+  setTimeout(() => host.remove(), 380);
+  return host;
+}
+
+/** 3-layer glowing crescent slash arc (outer glow + mid hue + white-hot core). */
+function spawnSlashArc(layer, x, y, { flip = false, style = 'gold', heavy = false } = {}) {
+  if (!layer) return null;
+  const palettes = {
+    gold: ['#ffffff', '#ffe98a', '#ff9a2e'],
+    crimson: ['#fff2f0', '#ff786e', '#d91f2a'],
+    teal: ['#ffffff', '#9ff0c0', '#1d8a64'],
+    power: ['#ffffff', '#ffe484', '#d48b1c'],
+  };
+  const [cCore, cMid, cOuter] = palettes[style] || palettes.gold;
+  const size = heavy ? 174 : 142;
+  const el = document.createElement('div');
+  el.className = `vfx-slash-arc ${heavy ? 'is-heavy' : ''}`;
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  const sx = flip ? -1 : 1;
+  el.innerHTML = `<svg viewBox="0 0 200 200" width="${size}" height="${size}" aria-hidden="true">
+    <g transform="translate(100 100) scale(${sx} 1) translate(-100 -100)">
+      <path d="M 32 156 Q 16 52 154 22 Q 82 72 64 166 Z" fill="${cOuter}" opacity=".78"/>
+      <path d="M 40 150 Q 30 62 156 28 Q 92 78 72 158 Z" fill="${cMid}"/>
+      <path d="M 48 142 Q 44 74 150 34 Q 100 82 80 148 Z" fill="${cCore}"/>
+    </g></svg>`;
+  layer.appendChild(el);
+  el.animate([
+    { transform: 'translate(-50%, -50%) scale(.42) rotate(-26deg)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(1.16) rotate(4deg)', opacity: 1, offset: 0.34 },
+    { transform: 'translate(-50%, -50%) scale(1.28) rotate(14deg)', opacity: 0 },
+  ], { duration: 340, easing: 'cubic-bezier(.16,.84,.32,1)', fill: 'forwards' });
+  setTimeout(() => el.remove(), 380);
+  return el;
+}
+
+/** True impact hit-stop freeze with damped per-frame micro-vibration on the struck fighter. */
+async function triggerHitstop(stage, targetEl, ms = 90, { heavy = false, isPower = false } = {}) {
+  if (!stage || ms < 24 || typeof requestAnimationFrame !== 'function') {
+    await wait(ms);
+    return;
+  }
+  stage.classList.add('is-hitstop');
+  const prev = targetEl?.style.transform || '';
+  const amp = isPower ? 9.5 : heavy ? 7.5 : 5;
+  try {
+    await new Promise((resolve) => {
+      let t0 = 0;
+      let step = 0;
+      const tick = (ts) => {
+        if (!t0) t0 = ts;
+        const elapsed = ts - t0;
+        if (elapsed >= ms) { resolve(); return; }
+        step += 1;
+        const decay = 1 - (elapsed / ms) * 0.38;
+        const jx = (step % 2 === 0 ? 1 : -1) * amp * decay;
+        const jy = ((step % 3) - 1) * 0.42 * amp * decay;
+        if (targetEl) targetEl.style.transform = `translate(${jx.toFixed(1)}px, ${jy.toFixed(1)}px)`;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  } finally {
+    if (targetEl) targetEl.style.transform = prev;
+    stage.classList.remove('is-hitstop');
+  }
+}
+
+/** Weighted landing foot-settle micro-compression pivoting strictly on planted floor feet. */
+function triggerFootSettle(wrapEl, layer, x, floorY, dir = -1) {
+  if (!wrapEl) return;
+  wrapEl.classList.remove('is-foot-settle');
+  void wrapEl.offsetWidth;
+  wrapEl.classList.add('is-foot-settle');
+  if (layer) spawnDustPuff(layer, x, floorY, dir, 2);
+  setTimeout(() => wrapEl.classList.remove('is-foot-settle'), 220);
+}
+
+/** Paired pre-strike beat: attacker coils into the rug while defender plants into a guard brace. */
+async function playPreStrikeTell(attackerEl, defenderEl, layer, x, floorY, dir = -1, speedMult = 1) {
+  if (!attackerEl) return () => {};
+  attackerEl.classList.remove('is-spot-coil', 'is-spot-brace');
+  void attackerEl.offsetWidth;
+  attackerEl.classList.add('is-spot-coil');
+  if (layer) spawnDustPuff(layer, x, floorY, dir, 4);
+  if (defenderEl) {
+    defenderEl.classList.remove('is-spot-coil', 'is-spot-brace');
+    void defenderEl.offsetWidth;
+    defenderEl.classList.add('is-spot-brace');
+  }
+  await wait(Math.max(55, Math.round(165 * speedMult)));
+  return () => {
+    attackerEl.classList.remove('is-spot-coil', 'is-spot-brace');
+    if (defenderEl) defenderEl.classList.remove('is-spot-coil', 'is-spot-brace');
+  };
+}
+
+/** Floor-shadow-tracked kinetic lunge/retreat arc with silhouette afterimages and live camera pan/zoom. */
+async function animateTrackedArc(wrapEl, shadowEl, arena, layer, arenaRect, {
+  fromX = 0, toX = 140, arcY = -44, hopCount = 1, durationMs = 360,
+  tiltPeak = 18, scalePeak = 1.14, ghostTint = 'gold', ghostTimes = [],
+  camScale = 1.07, trackCamera = true, originRect = null, isAlive = () => true,
+} = {}) {
+  if (!wrapEl || typeof requestAnimationFrame !== 'function') return;
+  const baseRect = originRect || wrapEl.getBoundingClientRect();
+  wrapEl.classList.add('is-kinetic-move');
+  const firedGhosts = new Set();
+  const maxLift = Math.max(24, Math.abs(arcY));
+  const dur = Math.max(80, durationMs);
+  try {
+    await new Promise((resolve) => {
+      let t0 = 0;
+      const tick = (ts) => {
+        if (!isAlive()) { resolve(); return; }
+        if (!t0) t0 = ts;
+        const u = Math.min(1, (ts - t0) / dur);
+        const ease = 1 - Math.pow(1 - u, 2.35);
+        const x = fromX + (toX - fromX) * ease;
+        const y = hopCount > 1
+          ? -Math.abs(arcY) * Math.abs(Math.sin(Math.PI * hopCount * u))
+          : arcY * Math.sin(Math.PI * u);
+        const sCurve = Math.sin(Math.PI * u);
+        const rot = tiltPeak * sCurve;
+        const sx = 1 + (scalePeak - 1) * sCurve;
+        const sy = 1 + (scalePeak - 1) * sCurve * 0.86;
+        wrapEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+        if (shadowEl) {
+          const liftRatio = Math.min(1, Math.abs(y) / maxLift);
+          shadowEl.style.transform = `translateX(${x.toFixed(1)}px) scale(${(1 - liftRatio * 0.42).toFixed(3)})`;
+          shadowEl.style.opacity = (1 - liftRatio * 0.48).toFixed(2);
+        }
+        if (trackCamera && arena) {
+          const camX = Math.max(-36, Math.min(36, -x * 0.16));
+          const camY = Math.max(-10, Math.min(6, y * 0.08));
+          const camS = 1 + (camScale - 1) * Math.sin(Math.PI * u);
+          arena.style.transform = `translate(${camX.toFixed(1)}px, ${camY.toFixed(1)}px) scale(${camS.toFixed(4)})`;
+        }
+        for (const gt of ghostTimes) {
+          if (!firedGhosts.has(gt) && u >= gt) {
+            firedGhosts.add(gt);
+            spawnDuelAfterimage(layer, arenaRect, baseRect, wrapEl, { dx: x, dy: y, rot, sx, sy, tint: ghostTint });
+          }
+        }
+        if (u >= 1) { resolve(); return; }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  } finally {
+    if (Math.abs(toX) < 1) {
+      wrapEl.style.transform = '';
+      wrapEl.classList.remove('is-kinetic-move');
+      if (shadowEl) { shadowEl.style.transform = ''; shadowEl.style.opacity = ''; }
+      if (trackCamera && arena) arena.style.transform = '';
+    }
+  }
+}
+
+/** Theatrical RPG angled cut-in banner flashing across the hall for Power Moves & FINAL FORM strikes. */
+async function flashPowerCutin(stage, { botEl, name = 'Your Stacksmith', tag = 'POWER MOVE', title = '', variant = 'power', speedMult = 1, onSfx = () => {}, isAlive = () => true } = {}) {
+  if (!stage || !title) return;
+  const el = document.createElement('div');
+  el.className = `vfx-cutin is-${variant}`;
+  el.setAttribute('aria-hidden', 'true');
+  let portraitMarkup = '';
+  const svg = botEl?.querySelector('svg');
+  if (svg) {
+    const clone = svg.cloneNode(true);
+    clone.removeAttribute('id');
+    for (const n of clone.querySelectorAll('[id]')) n.removeAttribute('id');
+    for (const lid of clone.querySelectorAll('.eye-lid, .bot-shadow, .alcove-dust')) lid.remove();
+    portraitMarkup = clone.outerHTML;
+  }
+  el.innerHTML = `<div class="vfx-cutin-inner">
+    <div class="vfx-cutin-portrait">${portraitMarkup}</div>
+    <div class="vfx-cutin-copy">
+      <span class="vfx-cutin-tag">${tag}</span>
+      <strong class="vfx-cutin-title">${title}</strong>
+      <span class="vfx-cutin-sub">${name}</span>
+    </div>
+  </div>`;
+  stage.appendChild(el);
+  onSfx('reveal');
+  const dur = Math.max(300, Math.round(620 * speedMult));
+  el.animate([
+    { transform: 'translateY(-50%) skewY(-2deg) scaleY(.18)', opacity: 0, easing: 'cubic-bezier(.16,.88,.28,1)' },
+    { transform: 'translateY(-50%) skewY(-2deg) scaleY(1)', opacity: 1, offset: 0.2, easing: 'linear' },
+    { transform: 'translateY(-50%) skewY(-2deg) scaleY(1)', opacity: 1, offset: 0.78, easing: 'ease-in' },
+    { transform: 'translateY(-50%) skewY(-2deg) scaleY(.12)', opacity: 0 },
+  ], { duration: dur, easing: 'linear', fill: 'forwards' });
+  await wait(Math.round(dur * 0.85));
+  el.remove();
+  if (!isAlive()) return;
 }
 
 function spawnParticles(layer, x, y, { count = 10, kind = 'page', color = '#FAF1DF', spread = 105, dur = 820 } = {}) {
@@ -946,13 +1188,19 @@ export async function playFightEntranceFX({ root, fightNum, isAlive, onSfx = () 
  * flashes, comic speed-lines, floor dust puffs, lingering parrying shields, and
  * real-time part pop-offs. State math stays 100% pure in fight.js.
  */
-export async function playTurnFX({ root, prevState, nextState, action, events, books, partBooks = {}, frameId = null, foeName, isAlive, onSfx = () => {} }) {
+export async function playTurnFX({ root, prevState, nextState, action, events, books, partBooks = {}, frameId = null, build = null, foeName, fast = false, isAlive, onSfx = () => {} }) {
   const arena = root.querySelector('.stage-arena');
   const layer = root.querySelector('.arena-vfx');
   const botEl = root.querySelector('.bot-wrap');
   const foeEl = root.querySelector('.foe-wrap');
+  const botShadow = root.querySelector('.bot-shadow-floor');
+  const foeShadow = root.querySelector('.foe-shadow-floor');
   const stage = root.querySelector('.stage');
   if (!arena || !layer || !botEl || !foeEl) return;
+
+  const speedMult = fast ? 0.55 : 1;
+  const W = (ms) => wait(Math.max(40, Math.round(ms * speedMult)));
+  const D = (ms) => Math.max(80, Math.round(ms * speedMult));
 
   const ar = arena.getBoundingClientRect();
   const br = botEl.getBoundingClientRect();
@@ -966,6 +1214,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
   // Real point-blank contact distances across the entire moonlit rug!
   const contactX = Math.max(105, dist - 114);
   const foeContactX = Math.max(105, dist - 118);
+  const prof = combatKineticProfile(frameId);
 
   let pCount = 1;
   if (action.type === 'special' && (action.id === 'quill' || action.id === 'hourglass')) pCount += 1;
@@ -980,432 +1229,521 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
   const pDmg = sumDamage(pEvents);
   const fBounceDmg = sumDamage(fEvents);
   const hpAfterPlayer = Math.max(0, prevState.hp - pDmg);
+  const isFinalForm = Boolean(build?.upgrade && build.upgrade === action.id);
 
   let activeShield = null;
+  const resetTransient = () => {
+    arena.style.transform = '';
+    botEl.style.transform = '';
+    foeEl.style.transform = '';
+    botEl.classList.remove('is-kinetic-move', 'is-spot-coil', 'is-spot-brace');
+    foeEl.classList.remove('is-kinetic-move', 'is-spot-coil', 'is-spot-brace');
+    if (botShadow) { botShadow.style.transform = ''; botShadow.style.opacity = ''; }
+    if (foeShadow) { foeShadow.style.transform = ''; foeShadow.style.opacity = ''; }
+    stage?.classList.remove('is-hitstop');
+  };
 
-  // ---- BEAT 1: Player Studio Multi-Limb Action ----
-  if (action.type === 'attack') {
-    const id = action.id;
-    onSfx('click');
-    if (id === 'tome-drop') {
-      // Heroic full-hall meteor leap-slam with giant painted Encyclopedia Hammer!
-      spawnDustPuff(layer, bx, floorY, -1, 4);
-      cameraFocus(arena, -Math.min(36, dist * 0.055), 1.062, 1200, 0.52);
-      botEl.animate([
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', easing: 'ease-in' },
-        { transform: 'translate(-18px, 12px) scale(1.18, .8) rotate(-11deg)', offset: 0.16, easing: 'ease-out' },
-        { transform: `translate(${(contactX * 0.58).toFixed(0)}px, -98px) scale(.94, 1.1) rotate(8deg)`, offset: 0.38, easing: 'cubic-bezier(.6,.04,.85,.25)' },
-        { transform: `translate(${contactX.toFixed(0)}px, -2px) scale(1.18, .84) rotate(18deg)`, offset: 0.52, easing: 'linear' },
-        { transform: `translate(${contactX.toFixed(0)}px, 0px) scale(1.12, .9) rotate(16deg)`, offset: 0.62, easing: 'ease-out' },
-        { transform: `translate(${(contactX * 0.46).toFixed(0)}px, -58px) scale(.95, 1.07) rotate(-16deg)`, offset: 0.82, easing: 'ease-in' },
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-      ], { duration: 1200, easing: 'linear' });
-      animateBotArms(botEl, [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-145deg)', offset: 0.38 },
-        { transform: 'rotate(48deg)', offset: 0.52 },
-        { transform: 'rotate(42deg)', offset: 0.62 },
-        { transform: 'rotate(0deg)' },
-      ], [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(124deg)', offset: 0.38 },
-        { transform: 'rotate(-26deg)', offset: 0.52 },
-        { transform: 'rotate(0deg)' },
-      ], 1200);
-      animateBotStride(botEl, 1180);
-      spawnHammerSlam(layer, fx, fy);
-      await wait(620);
-      if (!isAlive()) return;
-      onSfx('thunk');
-      shakeStage(stage, 1.25);
-      spawnHitStopFlash(layer, fx, fy);
-      spawnSpeedLines(layer, 440);
-      spawnBeam(layer, bx, by, fx, fy, 'hammer-arc');
-      spawnShockwave(layer, fx, fy, '#ffe082', 112);
-      spawnShockwave(layer, fx, floorY - 6, '#e4b64f', 92);
-      spawnStarburst(layer, fx, fy, '#ffe082', 108);
-      spawnDustPuff(layer, fx - 26, floorY, -1, 4);
-      spawnDustPuff(layer, fx + 26, floorY, 1, 4);
-      spawnParticles(layer, fx, fy, { count: 14, kind: 'page', spread: 132 });
-      spawnParticles(layer, fx, fy, { count: 10, kind: 'spark', color: '#ffe082', spread: 106 });
-      recoilEl(foeEl, 34);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 48, `-${pDmg}!`, 'hit');
-      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx, floorY, -1, 3); }, 520);
-      await wait(580);
-    } else if (id === 'page-storm' || id === 'footnote-barrage' || id === 'quill-volley') {
-      // Levitating magical cast pose unleashing a 6-projectile comet wave + triple micro-recoils!
-      const kind = id === 'quill-volley' ? 'quill' : id === 'footnote-barrage' ? 'footnote' : 'book';
-      spawnShockwave(layer, bx, floorY - 4, '#ffe082', 78);
-      botEl.animate([
-        { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-out' },
-        { transform: 'translate(-12px, -24px) scale(1.04) rotate(-8deg)', offset: 0.24, easing: 'ease-in-out' },
-        { transform: 'translate(26px, -18px) scale(1.06) rotate(11deg)', offset: 0.56, easing: 'ease-in' },
-        { transform: 'translate(0, 0) rotate(0deg)' },
-      ], { duration: 960, easing: 'linear' });
-      animateBotArms(botEl, [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-118deg)', offset: 0.24 },
-        { transform: 'rotate(30deg)', offset: 0.56 },
-        { transform: 'rotate(0deg)' },
-      ], [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(95deg)', offset: 0.28 },
-        { transform: 'rotate(-18deg)', offset: 0.6 },
-        { transform: 'rotate(0deg)' },
-      ], 960);
-      for (let i = 0; i < 6; i++) {
-        const k = kind === 'book' ? (i % 3 === 0 ? 'book' : i % 3 === 1 ? 'book2' : 'page') : kind;
-        spawnProjectile(layer, bx + 34, by - 16 + (i - 2.5) * 11, fx, fy + (i - 2.5) * 11, {
-          kind: k,
-          dur: 460,
-          delay: i * 68,
-          arc: -24 - (i % 3) * 18,
+  try {
+    // ---- BEAT 1: Player Studio Multi-Limb Action ----
+    if (action.type === 'attack') {
+      const id = action.id;
+      if (isFinalForm) {
+        const upName = ATTACK_BY_ID[id]?.up || 'FINAL STRIKE';
+        await flashPowerCutin(stage, {
+          botEl, name: build?.name || 'Your Stacksmith', tag: 'FINAL FORM', title: `${upName.toUpperCase()}!`, variant: 'final', speedMult, onSfx, isAlive,
         });
+        if (!isAlive()) return;
       }
-      await wait(440);
-      if (!isAlive()) return;
-      // Rhythmic triple impact flutter!
       onSfx('click');
-      spawnHitStopFlash(layer, fx - 12, fy - 10);
-      recoilEl(foeEl, 14, 240);
-      await wait(140);
-      if (!isAlive()) return;
-      onSfx('hit');
-      cameraFocus(arena, -Math.min(24, dist * 0.04), 1.045, 620, 0.3);
-      shakeStage(stage, 0.9);
-      spawnHitStopFlash(layer, fx, fy);
-      spawnShockwave(layer, fx, fy, '#ffe082', 98);
-      spawnStarburst(layer, fx, fy, '#ffe082', 94);
-      spawnParticles(layer, fx, fy, { count: 14, kind: 'page', spread: 118 });
-      spawnParticles(layer, fx, fy, { count: 8, kind: 'spark', color: '#ffe082', spread: 88 });
-      recoilEl(foeEl, 28);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 44, `-${pDmg}!`, 'hit');
-      await wait(520);
-    } else if (id === 'bookmark-whip' || id === 'ribbon-lash') {
-      // Athletic forward lunge + undulating S-curve silk whip crack + golden snare rings!
-      const lunge = Math.min(dist * 0.32, 175);
-      spawnDustPuff(layer, bx, floorY, -1, 3);
-      cameraFocus(arena, -Math.min(26, dist * 0.045), 1.048, 920, 0.46);
-      botEl.animate([
-        { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-in' },
-        { transform: 'translate(-18px, 6px) scale(1.1, .9) rotate(-13deg)', offset: 0.2, easing: 'ease-out' },
-        { transform: `translate(${lunge.toFixed(0)}px, -6px) scale(1.06, .95) rotate(16deg)`, offset: 0.44, easing: 'linear' },
-        { transform: `translate(${lunge.toFixed(0)}px, -4px) scale(1.04, .96) rotate(14deg)`, offset: 0.56, easing: 'ease-out' },
-        { transform: `translate(${(lunge * 0.45).toFixed(0)}px, -18px) rotate(-6deg)`, offset: 0.78, easing: 'ease-in' },
-        { transform: 'translate(0, 0) rotate(0deg)' },
-      ], { duration: 960, easing: 'linear' });
-      animateBotArms(botEl, [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-134deg)', offset: 0.22 },
-        { transform: 'rotate(38deg)', offset: 0.44 },
-        { transform: 'rotate(32deg)', offset: 0.56 },
-        { transform: 'rotate(0deg)' },
-      ], [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(48deg)', offset: 0.3 },
-        { transform: 'rotate(0deg)' },
-      ], 960);
-      animateBotStride(botEl, 920);
-      await wait(220);
-      if (!isAlive()) return;
-      spawnBeam(layer, bx + lunge * 0.72 + 26, by, fx - 8, fy, 'whip');
-      await wait(210);
-      if (!isAlive()) return;
-      onSfx('hit');
-      shakeStage(stage, 0.88);
-      spawnHitStopFlash(layer, fx, fy, '#ffd0d0');
-      spawnStarburst(layer, fx, fy, '#ff9898', 94);
-      spawnShockwave(layer, fx, fy, '#e4b64f', 86);
-      spawnParticles(layer, fx, fy, { count: 12, kind: 'spark', color: '#E4B64F', spread: 100 });
-      if (id === 'ribbon-lash') {
-        spawnBeam(layer, bx, by, fx, fy, 'snare');
-        spawnCallout(layer, fx, fy + 16, 'SNARED!', 'special');
-      }
-      recoilEl(foeEl, 28);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 44, `-${pDmg}!`, 'hit');
-      await wait(520);
-    } else {
-      // Full-hall melee sprint (Spine Slam / Index Strike): 3-step dust sprint to point-blank contact + hit-stop hold + acrobatic backflip!
-      spawnDustPuff(layer, bx, floorY, -1, 4);
-      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx + contactX * 0.36, floorY, -1, 3); }, 260);
-      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx + contactX * 0.76, floorY, -1, 3); }, 430);
-      cameraFocus(arena, -Math.min(36, dist * 0.055), 1.062, 1180, 0.48);
-      botEl.animate([
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', easing: 'ease-in' },
-        { transform: 'translate(-16px, 10px) scale(1.14, .84) rotate(-10deg)', offset: 0.14, easing: 'ease-out' },
-        { transform: `translate(${(contactX * 0.48).toFixed(0)}px, -22px) scale(.98, 1.04) rotate(12deg)`, offset: 0.34, easing: 'ease-in' },
-        { transform: `translate(${contactX.toFixed(0)}px, 0px) scale(1.18, .86) rotate(20deg)`, offset: 0.48, easing: 'linear' },
-        { transform: `translate(${contactX.toFixed(0)}px, 0px) scale(1.1, .92) rotate(18deg)`, offset: 0.59, easing: 'ease-out' },
-        { transform: `translate(${(contactX * 0.48).toFixed(0)}px, -68px) scale(.94, 1.08) rotate(-22deg)`, offset: 0.8, easing: 'ease-in' },
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-      ], { duration: 1180, easing: 'linear' });
-      animateBotStride(botEl, 1160);
-      animateBotArms(botEl, [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-118deg)', offset: 0.32 },
-        { transform: 'rotate(50deg)', offset: 0.48 },
-        { transform: 'rotate(42deg)', offset: 0.59 },
-        { transform: 'rotate(0deg)' },
-      ], [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(54deg)', offset: 0.34 },
-        { transform: 'rotate(-24deg)', offset: 0.52 },
-        { transform: 'rotate(0deg)' },
-      ], 1160);
-      await wait(570);
-      if (!isAlive()) return;
-      onSfx('thunk');
-      shakeStage(stage, 1.15);
-      spawnHitStopFlash(layer, fx - 12, fy);
-      spawnSpeedLines(layer, 420);
-      spawnBeam(layer, bx, by, fx, fy, 'slash');
-      spawnShockwave(layer, fx - 10, fy, '#ffe082', 102);
-      spawnStarburst(layer, fx - 10, fy, '#ffe082', 100);
-      spawnDustPuff(layer, fx - 14, floorY, 1, 3);
-      spawnParticles(layer, fx, fy, { count: 12, kind: 'page', spread: 118 });
-      spawnParticles(layer, fx, fy, { count: 8, kind: 'spark', color: '#ffe082', spread: 96 });
-      recoilEl(foeEl, 32);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 46, `-${pDmg}!`, 'hit');
-      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx, floorY, -1, 3); }, 530);
-      await wait(600);
-    }
-  } else if (action.type === 'defend') {
-    onSfx('clink');
-    spawnDustPuff(layer, bx - 16, floorY, -1, 2);
-    spawnDustPuff(layer, bx + 16, floorY, 1, 2);
-    botEl.animate([
-      { transform: 'translateY(0) scale(1)', easing: 'ease-in' },
-      { transform: 'translateY(10px) scale(1.14, .85)', offset: 0.28, easing: 'ease-out' },
-      { transform: 'translateY(-6px) scale(1.03)', offset: 0.66, easing: 'ease-in-out' },
-      { transform: 'translateY(0) scale(1)' },
-    ], { duration: 720, easing: 'linear' });
-    animateBotArms(botEl, null, [
-      { transform: 'rotate(0deg)' },
-      { transform: 'rotate(76deg)', offset: 0.28 },
-      { transform: 'rotate(60deg)', offset: 0.78 },
-      { transform: 'rotate(0deg)' },
-    ], 860);
-    activeShield = spawnShieldDome(layer, bx + 26, by, action.id, { persist: true });
-    spawnShockwave(layer, bx + 20, by, '#b8ecd0', 84);
-    const tag = action.id === 'glue-mend' ? 'GLUE READY!' : action.id === 'page-flutter-dodge' ? 'DODGE READY!' : 'SHIELD UP!';
-    spawnCallout(layer, bx, by - 50, tag, 'block');
-    await wait(620);
-  } else if (action.type === 'special') {
-    // Theatrical Studio Power Move with background spotlight dim, camera zoom, and radial speed-lines!
-    const cid = action.id;
-    onSfx('chime');
-    spawnSuperDim(stage, 1220, 0.56);
-    spawnSpeedLines(layer, 640, 'rgba(255,228,132,.48)');
-    cameraFocus(arena, cid === 'quill' ? -18 : 16, 1.068, 1080, 0.44);
-    spawnDustPuff(layer, bx - 18, floorY, -1, 3);
-    spawnDustPuff(layer, bx + 18, floorY, 1, 3);
-    botEl.animate([
-      { transform: 'translateY(0) scale(1)', filter: 'brightness(1)', easing: 'ease-out' },
-      { transform: 'translateY(-36px) scale(1.16)', filter: 'brightness(1.45)', offset: 0.42, easing: 'linear' },
-      { transform: 'translateY(-34px) scale(1.14)', filter: 'brightness(1.38)', offset: 0.58, easing: 'ease-in' },
-      { transform: 'translateY(0) scale(1)', filter: 'brightness(1)' },
-    ], { duration: 960, easing: 'linear' });
-    animateBotArms(botEl, [
-      { transform: 'rotate(0deg)' },
-      { transform: 'rotate(-130deg)', offset: 0.42 },
-      { transform: 'rotate(-122deg)', offset: 0.58 },
-      { transform: 'rotate(0deg)' },
-    ], [
-      { transform: 'rotate(0deg)' },
-      { transform: 'rotate(130deg)', offset: 0.42 },
-      { transform: 'rotate(122deg)', offset: 0.58 },
-      { transform: 'rotate(0deg)' },
-    ], 960);
-    spawnShockwave(layer, bx, by, '#ffe082', 112);
-    spawnParticles(layer, bx, by, { count: 12, kind: 'spark', color: '#ffe082', spread: 100 });
-    if (cid === 'lamp') {
-      spawnBeam(layer, bx + 22, by - 28, fx, fy, 'spotlight');
-      spawnParticles(layer, fx, fy, { count: 14, kind: 'spark', color: '#fff3b0', spread: 118 });
-      spawnCallout(layer, (bx + fx) / 2, by - 54, 'SPOTLIGHT!', 'special');
-      await wait(780);
-    } else if (cid === 'quill') {
-      spawnBeam(layer, bx + 28, by, fx, fy, 'ink');
-      await wait(340);
-      if (!isAlive()) return;
-      onSfx('thunk');
-      shakeStage(stage, 1.2);
-      spawnHitStopFlash(layer, fx, fy, '#b8ecff');
-      spawnShockwave(layer, fx, fy, '#8ce0ff', 116);
-      spawnStarburst(layer, fx, fy, '#8ce0ff', 108);
-      spawnParticles(layer, fx, fy, { count: 16, kind: 'ink', color: '#70d2ff', spread: 128 });
-      spawnParticles(layer, fx, fy, { count: 10, kind: 'page', spread: 118 });
-      recoilEl(foeEl, 34);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 46, `-${pDmg || 3}!`, 'special');
-      await wait(540);
-    } else if (cid === 'hourglass') {
-      spawnBeam(layer, bx, by, fx, fy, 'clock');
-      spawnStarburst(layer, bx, by, '#ffb38a', 102);
-      spawnProjectile(layer, bx + 26, by - 10, fx, fy - 8, { kind: 'bolt', dur: 420, arc: -26 });
-      spawnProjectile(layer, bx + 26, by + 10, fx, fy + 8, { kind: 'bolt', dur: 460, delay: 90, arc: 22 });
-      await wait(480);
-      if (!isAlive()) return;
-      onSfx('hit');
-      shakeStage(stage, 1.0);
-      spawnHitStopFlash(layer, fx, fy, '#ffd8b0');
-      spawnStarburst(layer, fx, fy, '#ffb38a', 98);
-      spawnShockwave(layer, fx, fy, '#ffb38a', 100);
-      recoilEl(foeEl, 28);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 44, `-${pDmg || 2}!`, 'special');
-      spawnCallout(layer, bx, by - 54, 'EXTRA TURN!', 'special');
-      await wait(520);
-    } else {
-      activeShield = spawnShieldDome(layer, bx + 24, by, cid === 'clasp' ? 'clasp-lock' : 'laminate-coat', { persist: true });
-      spawnCallout(layer, bx, by - 52, cid === 'clasp' ? 'COUNTER-CLASP!' : 'REDIRECT!', 'special');
-      await wait(640);
-    }
-  }
-
-  if (!isAlive()) { activeShield?.fadeOut(); return; }
-
-  // ---- BEAT 2: Foe Full-Hall Counterattack + Real-Time Part Pop-Offs / Parries ----
-  if (fEvents.length > 0 && prevState.next) {
-    await wait(220);
-    if (!isAlive()) { activeShield?.fadeOut(); return; }
-    const kind = prevState.next;
-    const foeArmR = foeEl.querySelector('.foe-arm-r');
-    const foeArmL = foeEl.querySelector('.foe-arm-l');
-    const foeLegL = foeEl.querySelector('.foe-leg-l');
-    const foeLegR = foeEl.querySelector('.foe-leg-r');
-
-    if (kind === 'shove') {
-      // Full-hall enemy bull-charge across the moonlit rug right to Stacksmith's face!
-      spawnDustPuff(layer, fx, floorY, 1, 4);
-      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, fx - foeContactX * 0.45, floorY, 1, 3); }, 250);
-      cameraFocus(arena, Math.min(34, dist * 0.052), 1.055, 1020, 0.45);
-      foeEl.animate([
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', easing: 'ease-in' },
-        { transform: 'translate(26px, 8px) scale(1.12, .88) rotate(12deg)', offset: 0.18, easing: 'ease-in' },
-        { transform: `translate(${-foeContactX.toFixed(0)}px, -4px) scale(1.16, .88) rotate(-18deg)`, offset: 0.45, easing: 'linear' },
-        { transform: `translate(${-foeContactX.toFixed(0)}px, -2px) scale(1.1, .92) rotate(-15deg)`, offset: 0.55, easing: 'ease-out' },
-        { transform: `translate(${(-foeContactX * 0.52).toFixed(0)}px, -28px) rotate(10deg)`, offset: 0.76, easing: 'ease-in' },
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-      ], { duration: 1020, easing: 'linear' });
-      if (foeArmR) foeArmR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-86deg)', offset: 0.2 }, { transform: 'rotate(56deg)', offset: 0.46 }, { transform: 'rotate(48deg)', offset: 0.55 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
-      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(46deg)', offset: 0.2 }, { transform: 'rotate(-54deg)', offset: 0.46 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
-      if (foeLegL) foeLegL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(34deg)', offset: 0.28 }, { transform: 'rotate(-30deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
-      if (foeLegR) foeLegR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-34deg)', offset: 0.28 }, { transform: 'rotate(30deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
-    } else if (kind === 'tangle') {
-      foeEl.animate([
-        { transform: 'scale(1)', easing: 'ease-in' },
-        { transform: 'translateX(18px) rotate(8deg)', offset: 0.2, easing: 'ease-out' },
-        { transform: 'translateX(-46px) scale(1.12, .92) rotate(-10deg)', offset: 0.46, easing: 'ease-in-out' },
-        { transform: 'scale(1)' },
-      ], { duration: 860, easing: 'linear' });
-      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-56deg)', offset: 0.42 }, { transform: 'rotate(0deg)' }], { duration: 840, easing: 'linear' });
-      spawnBeam(layer, fx - 24, fy, bx + 16, by, 'tangle');
-    } else {
-      foeEl.animate([
-        { transform: 'translateX(0) rotate(0deg)', easing: 'ease-in' },
-        { transform: 'translateX(14px) rotate(8deg) scale(1.08)', offset: 0.2, easing: 'ease-out' },
-        { transform: 'translateX(-48px) rotate(-16deg) scale(1.1)', offset: 0.46, easing: 'ease-in-out' },
-        { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 860, easing: 'linear' });
-      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(44deg)', offset: 0.24 }, { transform: 'rotate(-48deg)', offset: 0.48 }, { transform: 'rotate(0deg)' }], { duration: 840, easing: 'linear' });
-      for (let i = 0; i < 5; i++) {
-        spawnProjectile(layer, fx - 22, fy + (i - 2) * 13, bx, by + (i - 2) * 13, {
-          kind: i === 0 ? 'book' : i === 2 ? 'book2' : 'page',
-          dur: 450,
-          delay: i * 72,
-          arc: -24 - (i % 2) * 18,
+      if (id === 'tome-drop') {
+        // Paired coil/brace + heroic full-hall meteor leap-slam with silhouette afterimages & damped hitstop!
+        const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
+        if (!isAlive()) { endTell(); return; }
+        endTell();
+        animateBotArms(botEl, [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(-145deg)', offset: 0.45 },
+          { transform: 'rotate(48deg)', offset: 0.65 },
+          { transform: 'rotate(0deg)' },
+        ], [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(124deg)', offset: 0.45 },
+          { transform: 'rotate(-26deg)', offset: 0.65 },
+          { transform: 'rotate(0deg)' },
+        ], D(980));
+        animateBotStride(botEl, D(940));
+        spawnHammerSlam(layer, fx, fy);
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: 0, toX: contactX, arcY: -94, hopCount: 1, durationMs: D(prof.rushMs + 70),
+          tiltPeak: 22, scalePeak: 1.18, ghostTint: isFinalForm ? 'power' : 'gold',
+          ghostTimes: prof.ghostTimes, camScale: prof.camScale + 0.014, originRect: br, isAlive,
         });
-      }
-    }
-
-    await wait(460);
-    if (!isAlive()) { activeShield?.fadeOut(); return; }
-
-    const blocked = fEvents.some((e) => e.t === 'block' || e.t === 'miss') || (action.type === 'special' && action.id === 'compass');
-    const fLost = fEvents.filter((e) => e.t === 'lost').flatMap((e) => e.parts || []);
-    const healed = fEvents.some((e) => e.t === 'heal');
-    const restored = fEvents.some((e) => e.t === 'restore');
-
-    if (blocked && fLost.length === 0) {
-      onSfx('clink');
-      activeShield?.flareParry();
-      activeShield = null;
-      spawnHitStopFlash(layer, bx + 28, by, '#c9ffe0');
-      spawnShockwave(layer, bx + 28, by, '#b8ecd0', 102);
-      spawnStarburst(layer, bx + 28, by, '#b8ecd0', 88);
-      spawnParticles(layer, bx + 28, by, { count: 12, kind: 'spark', color: '#E4B64F', spread: 96 });
-      const bText = action.type === 'special' && action.id === 'compass' ? 'REDIRECTED!'
-        : fEvents.some((e) => /dodge/i.test(e.text)) ? 'DODGED!'
-        : fEvents.some((e) => /miss/i.test(e.text)) ? 'MISSED!'
-        : fEvents.some((e) => /coil/i.test(e.text)) ? 'ABSORBED!'
-        : 'BLOCKED!';
-      if (/dodge|miss/i.test(bText)) {
-        spawnParticles(layer, bx, by, { count: 10, kind: 'page', spread: 74, dur: 540 });
+        if (!isAlive()) return;
+        onSfx('thunk');
+        shakeStage(stage, 1.25);
+        spawnHitStopFlash(layer, fx, fy);
+        spawnSlashArc(layer, fx - 8, fy, { style: isFinalForm ? 'power' : 'gold', heavy: true });
+        spawnSpeedLines(layer, D(440));
+        spawnBeam(layer, bx, by, fx, fy, 'hammer-arc');
+        spawnShockwave(layer, fx, fy, '#ffe082', 114);
+        spawnShockwave(layer, fx, floorY - 6, '#e4b64f', 92);
+        spawnStarburst(layer, fx, fy, '#ffe082', 108);
+        spawnDustPuff(layer, fx - 26, floorY, -1, 4);
+        spawnDustPuff(layer, fx + 26, floorY, 1, 4);
+        spawnParticles(layer, fx, fy, { count: 14, kind: 'page', spread: 132 });
+        spawnParticles(layer, fx, fy, { count: 10, kind: 'spark', color: '#ffe082', spread: 106 });
+        updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+        if (pDmg) spawnCallout(layer, fx, fy - 48, `-${pDmg}!`, isFinalForm ? 'special' : 'hit');
+        await triggerHitstop(stage, foeEl, D(prof.hitstopMs + 18), { heavy: true, isPower: isFinalForm });
+        if (!isAlive()) return;
+        recoilEl(foeEl, prof.knockPx + 4);
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: contactX, toX: 0, arcY: -56, hopCount: 1, durationMs: D(prof.retMs + 40),
+          tiltPeak: -18, scalePeak: 1.04, ghostTint: 'gold', ghostTimes: [0.35],
+          camScale: 1.02, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        await W(160);
+      } else if (id === 'page-storm' || id === 'footnote-barrage' || id === 'quill-volley') {
+        // Levitating magical cast pose unleashing a 6-projectile comet wave + triple micro-recoils + hitstop!
+        const kind = id === 'quill-volley' ? 'quill' : id === 'footnote-barrage' ? 'footnote' : 'book';
+        const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
+        if (!isAlive()) { endTell(); return; }
+        endTell();
+        spawnShockwave(layer, bx, floorY - 4, '#ffe082', 78);
         botEl.animate([
           { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-out' },
-          { transform: 'translate(-18px, -62px) rotate(-24deg)', offset: 0.44, easing: 'ease-in' },
+          { transform: 'translate(-12px, -24px) scale(1.04) rotate(-8deg)', offset: 0.24, easing: 'ease-in-out' },
+          { transform: 'translate(26px, -18px) scale(1.06) rotate(11deg)', offset: 0.56, easing: 'ease-in' },
           { transform: 'translate(0, 0) rotate(0deg)' },
-        ], { duration: 680, easing: 'linear' });
-        setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx, floorY, -1, 2); }, 580);
+        ], { duration: D(880), easing: 'linear' });
+        animateBotArms(botEl, [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(-118deg)', offset: 0.24 },
+          { transform: 'rotate(30deg)', offset: 0.56 },
+          { transform: 'rotate(0deg)' },
+        ], [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(95deg)', offset: 0.28 },
+          { transform: 'rotate(-18deg)', offset: 0.6 },
+          { transform: 'rotate(0deg)' },
+        ], D(880));
+        for (let i = 0; i < 6; i++) {
+          const k = kind === 'book' ? (i % 3 === 0 ? 'book' : i % 3 === 1 ? 'book2' : 'page') : kind;
+          spawnProjectile(layer, bx + 34, by - 16 + (i - 2.5) * 11, fx, fy + (i - 2.5) * 11, {
+            kind: k,
+            dur: D(440),
+            delay: Math.round(i * 64 * speedMult),
+            arc: -24 - (i % 3) * 18,
+          });
+        }
+        await W(420);
+        if (!isAlive()) return;
+        onSfx('click');
+        spawnHitStopFlash(layer, fx - 12, fy - 10);
+        recoilEl(foeEl, 14, D(220));
+        await W(130);
+        if (!isAlive()) return;
+        onSfx('hit');
+        cameraFocus(arena, -Math.min(24, dist * 0.04), 1.052, D(560), 0.3);
+        shakeStage(stage, 0.92);
+        spawnHitStopFlash(layer, fx, fy);
+        spawnSlashArc(layer, fx, fy, { style: isFinalForm ? 'power' : 'gold', heavy: isFinalForm });
+        spawnShockwave(layer, fx, fy, '#ffe082', 98);
+        spawnStarburst(layer, fx, fy, '#ffe082', 94);
+        spawnParticles(layer, fx, fy, { count: 14, kind: 'page', spread: 118 });
+        spawnParticles(layer, fx, fy, { count: 8, kind: 'spark', color: '#ffe082', spread: 88 });
+        updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+        if (pDmg) spawnCallout(layer, fx, fy - 44, `-${pDmg}!`, isFinalForm ? 'special' : 'hit');
+        await triggerHitstop(stage, foeEl, D(prof.hitstopMs), { heavy: isFinalForm, isPower: isFinalForm });
+        if (!isAlive()) return;
+        recoilEl(foeEl, prof.knockPx);
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        await W(360);
+      } else if (id === 'bookmark-whip' || id === 'ribbon-lash') {
+        // Paired coil/brace + tracked forward lunge with afterimages + undulating silk whip + hitstop!
+        const lunge = Math.min(dist * 0.34, 185);
+        const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
+        if (!isAlive()) { endTell(); return; }
+        endTell();
+        animateBotArms(botEl, [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(-134deg)', offset: 0.28 },
+          { transform: 'rotate(38deg)', offset: 0.56 },
+          { transform: 'rotate(0deg)' },
+        ], [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(48deg)', offset: 0.4 },
+          { transform: 'rotate(0deg)' },
+        ], D(860));
+        animateBotStride(botEl, D(820));
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: 0, toX: lunge, arcY: -28, hopCount: 1, durationMs: D(prof.rushMs - 30),
+          tiltPeak: 16, scalePeak: 1.09, ghostTint: isFinalForm ? 'power' : 'gold',
+          ghostTimes: [0.25, 0.58], camScale: 1.055, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        spawnBeam(layer, bx + lunge * 0.72 + 26, by, fx - 8, fy, 'whip');
+        await W(160);
+        if (!isAlive()) return;
+        onSfx('hit');
+        shakeStage(stage, 0.9);
+        spawnHitStopFlash(layer, fx, fy, '#ffd0d0');
+        spawnSlashArc(layer, fx - 6, fy, { style: id === 'ribbon-lash' ? 'crimson' : (isFinalForm ? 'power' : 'gold'), heavy: isFinalForm });
+        spawnStarburst(layer, fx, fy, '#ff9898', 94);
+        spawnShockwave(layer, fx, fy, '#e4b64f', 86);
+        spawnParticles(layer, fx, fy, { count: 12, kind: 'spark', color: '#E4B64F', spread: 100 });
+        if (id === 'ribbon-lash') {
+          spawnBeam(layer, bx, by, fx, fy, 'snare');
+          spawnCallout(layer, fx, fy + 16, 'SNARED!', 'special');
+        }
+        updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+        if (pDmg) spawnCallout(layer, fx, fy - 44, `-${pDmg}!`, isFinalForm ? 'special' : 'hit');
+        await triggerHitstop(stage, foeEl, D(prof.hitstopMs), { heavy: isFinalForm, isPower: isFinalForm });
+        if (!isAlive()) return;
+        recoilEl(foeEl, prof.knockPx);
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: lunge, toX: 0, arcY: -24, hopCount: 1, durationMs: D(prof.retMs - 30),
+          tiltPeak: -10, scalePeak: 1.02, ghostTint: 'gold', ghostTimes: [],
+          camScale: 1.01, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        await W(160);
+      } else {
+        // Full-hall melee sprint (Spine Slam / Index Strike) driven by per-form kinetic profile + silhouette afterimages + hitstop + foot-settle!
+        const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
+        if (!isAlive()) { endTell(); return; }
+        endTell();
+        setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx + contactX * 0.42, floorY, -1, 3); }, D(160));
+        animateBotStride(botEl, D(920));
+        animateBotArms(botEl, [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(-118deg)', offset: 0.36 },
+          { transform: 'rotate(50deg)', offset: 0.56 },
+          { transform: 'rotate(0deg)' },
+        ], [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(54deg)', offset: 0.4 },
+          { transform: 'rotate(-24deg)', offset: 0.62 },
+          { transform: 'rotate(0deg)' },
+        ], D(920));
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: 0, toX: contactX, arcY: prof.arcY, hopCount: prof.hopCount, durationMs: D(prof.rushMs),
+          tiltPeak: prof.tiltPeak, scalePeak: prof.scalePeak, ghostTint: isFinalForm ? 'power' : 'gold',
+          ghostTimes: prof.ghostTimes, camScale: prof.camScale, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        onSfx('thunk');
+        shakeStage(stage, prof.heavySlash || isFinalForm ? 1.2 : 1.05);
+        spawnHitStopFlash(layer, fx - 12, fy);
+        spawnSlashArc(layer, fx - 12, fy, { style: isFinalForm ? 'power' : 'gold', heavy: prof.heavySlash || isFinalForm });
+        spawnSpeedLines(layer, D(400));
+        spawnBeam(layer, bx, by, fx, fy, 'slash');
+        spawnShockwave(layer, fx - 10, fy, '#ffe082', 102);
+        spawnStarburst(layer, fx - 10, fy, '#ffe082', 100);
+        spawnDustPuff(layer, fx - 14, floorY, 1, 3);
+        spawnParticles(layer, fx, fy, { count: 12, kind: 'page', spread: 118 });
+        spawnParticles(layer, fx, fy, { count: 8, kind: 'spark', color: '#ffe082', spread: 96 });
+        updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+        if (pDmg) spawnCallout(layer, fx, fy - 46, `-${pDmg}!`, isFinalForm ? 'special' : 'hit');
+        await triggerHitstop(stage, foeEl, D(prof.hitstopMs), { heavy: prof.heavySlash, isPower: isFinalForm });
+        if (!isAlive()) return;
+        recoilEl(foeEl, prof.knockPx);
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: contactX, toX: 0, arcY: -64, hopCount: 1, durationMs: D(prof.retMs),
+          tiltPeak: -22, scalePeak: 1.04, ghostTint: 'gold', ghostTimes: [0.35],
+          camScale: 1.02, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        await W(160);
       }
-      spawnCallout(layer, bx, by - 50, bText, 'block');
-    } else if (fLost.length > 0) {
-      activeShield?.fadeOut();
-      activeShield = null;
-      onSfx('hit');
-      shakeStage(stage, 1.1);
-      spawnHitStopFlash(layer, bx, by, '#ffcece');
-      spawnStarburst(layer, bx, by, '#ff9c9c', 92);
-      recoilEl(botEl, -28);
-      // Real-time anatomical part pop-off on impact + heirloom book!
-      detachLiveParts(botEl, layer, ar, bx, by, floorY, fLost, books, partBooks, frameId);
-      spawnParticles(layer, bx, by, { count: 10, kind: 'page', spread: 96 });
-      spawnCallout(layer, bx, by - 48, `-${fLost.length} PART${fLost.length === 1 ? '' : 'S'}!`, 'lost');
-    } else if (fEvents.some((e) => e.t === 'soften')) {
-      activeShield?.flareParry();
-      activeShield = null;
+    } else if (action.type === 'defend') {
       onSfx('clink');
-      spawnShockwave(layer, bx + 22, by, '#b8ecd0', 84);
-      spawnCallout(layer, bx, by - 48, 'SOFTENED!', 'block');
+      spawnDustPuff(layer, bx - 16, floorY, -1, 2);
+      spawnDustPuff(layer, bx + 16, floorY, 1, 2);
+      botEl.animate([
+        { transform: 'translateY(0) scale(1)', easing: 'ease-in' },
+        { transform: 'translateY(10px) scale(1.14, .85)', offset: 0.28, easing: 'ease-out' },
+        { transform: 'translateY(-6px) scale(1.03)', offset: 0.66, easing: 'ease-in-out' },
+        { transform: 'translateY(0) scale(1)' },
+      ], { duration: D(680), easing: 'linear' });
+      animateBotArms(botEl, null, [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(76deg)', offset: 0.28 },
+        { transform: 'rotate(60deg)', offset: 0.78 },
+        { transform: 'rotate(0deg)' },
+      ], D(780));
+      activeShield = spawnShieldDome(layer, bx + 26, by, action.id, { persist: true });
+      spawnShockwave(layer, bx + 20, by, '#b8ecd0', 84);
+      const tag = action.id === 'glue-mend' ? 'GLUE READY!' : action.id === 'page-flutter-dodge' ? 'DODGE READY!' : 'SHIELD UP!';
+      spawnCallout(layer, bx, by - 50, tag, 'block');
+      await W(560);
+    } else if (action.type === 'special') {
+      // Theatrical Studio Power Move with RPG Cut-In Strip, background spotlight dim, afterimages, and hitstop!
+      const cid = action.id;
+      const specName = CORE_BY_ID[cid]?.special || 'Power Move';
+      await flashPowerCutin(stage, {
+        botEl, name: build?.name || 'Your Stacksmith', tag: 'POWER MOVE', title: `${specName.toUpperCase()}!`, variant: 'power', speedMult, onSfx, isAlive,
+      });
+      if (!isAlive()) return;
+      onSfx('chime');
+      spawnSuperDim(stage, D(1140), 0.56);
+      spawnSpeedLines(layer, D(600), 'rgba(255,228,132,.48)');
+      cameraFocus(arena, cid === 'quill' ? -20 : 16, 1.076, D(980), 0.44);
+      spawnDustPuff(layer, bx - 18, floorY, -1, 3);
+      spawnDustPuff(layer, bx + 18, floorY, 1, 3);
+      spawnDuelAfterimage(layer, ar, br, botEl, { dx: 0, dy: -16, rot: -4, sx: 1.08, sy: 1.08, tint: 'power' });
+      botEl.animate([
+        { transform: 'translateY(0) scale(1)', filter: 'brightness(1)', easing: 'ease-out' },
+        { transform: 'translateY(-36px) scale(1.16)', filter: 'brightness(1.45)', offset: 0.42, easing: 'linear' },
+        { transform: 'translateY(-34px) scale(1.14)', filter: 'brightness(1.38)', offset: 0.58, easing: 'ease-in' },
+        { transform: 'translateY(0) scale(1)', filter: 'brightness(1)' },
+      ], { duration: D(880), easing: 'linear' });
+      animateBotArms(botEl, [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(-130deg)', offset: 0.42 },
+        { transform: 'rotate(-122deg)', offset: 0.58 },
+        { transform: 'rotate(0deg)' },
+      ], [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(130deg)', offset: 0.42 },
+        { transform: 'rotate(122deg)', offset: 0.58 },
+        { transform: 'rotate(0deg)' },
+      ], D(880));
+      spawnShockwave(layer, bx, by, '#ffe082', 112);
+      spawnParticles(layer, bx, by, { count: 12, kind: 'spark', color: '#ffe082', spread: 100 });
+      if (cid === 'lamp') {
+        spawnBeam(layer, bx + 22, by - 28, fx, fy, 'spotlight');
+        spawnParticles(layer, fx, fy, { count: 14, kind: 'spark', color: '#fff3b0', spread: 118 });
+        spawnCallout(layer, (bx + fx) / 2, by - 54, 'SPOTLIGHT!', 'special');
+        await W(700);
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+      } else if (cid === 'quill') {
+        spawnBeam(layer, bx + 28, by, fx, fy, 'ink');
+        await W(320);
+        if (!isAlive()) return;
+        onSfx('thunk');
+        shakeStage(stage, 1.22);
+        spawnHitStopFlash(layer, fx, fy, '#b8ecff');
+        spawnSlashArc(layer, fx, fy, { style: 'power', heavy: true });
+        spawnShockwave(layer, fx, fy, '#8ce0ff', 116);
+        spawnStarburst(layer, fx, fy, '#8ce0ff', 108);
+        spawnParticles(layer, fx, fy, { count: 16, kind: 'ink', color: '#70d2ff', spread: 128 });
+        spawnParticles(layer, fx, fy, { count: 10, kind: 'page', spread: 118 });
+        updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+        spawnCallout(layer, fx, fy - 46, `-${pDmg || 3}!`, 'special');
+        await triggerHitstop(stage, foeEl, D(118), { heavy: true, isPower: true });
+        if (!isAlive()) return;
+        recoilEl(foeEl, 36);
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        await W(420);
+      } else if (cid === 'hourglass') {
+        spawnBeam(layer, bx, by, fx, fy, 'clock');
+        spawnStarburst(layer, bx, by, '#ffb38a', 102);
+        spawnProjectile(layer, bx + 26, by - 10, fx, fy - 8, { kind: 'bolt', dur: D(400), arc: -26 });
+        spawnProjectile(layer, bx + 26, by + 10, fx, fy + 8, { kind: 'bolt', dur: D(440), delay: Math.round(80 * speedMult), arc: 22 });
+        await W(440);
+        if (!isAlive()) return;
+        onSfx('hit');
+        shakeStage(stage, 1.05);
+        spawnHitStopFlash(layer, fx, fy, '#ffd8b0');
+        spawnSlashArc(layer, fx, fy, { style: 'power', heavy: true });
+        spawnStarburst(layer, fx, fy, '#ffb38a', 98);
+        spawnShockwave(layer, fx, fy, '#ffb38a', 100);
+        updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+        spawnCallout(layer, fx, fy - 44, `-${pDmg || 2}!`, 'special');
+        spawnCallout(layer, bx, by - 54, 'EXTRA TURN!', 'special');
+        await triggerHitstop(stage, foeEl, D(108), { heavy: true, isPower: true });
+        if (!isAlive()) return;
+        recoilEl(foeEl, 30);
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        await W(420);
+      } else {
+        activeShield = spawnShieldDome(layer, bx + 24, by, cid === 'clasp' ? 'clasp-lock' : 'laminate-coat', { persist: true });
+        spawnCallout(layer, bx, by - 52, cid === 'clasp' ? 'COUNTER-CLASP!' : 'REDIRECT!', 'special');
+        await W(560);
+        triggerFootSettle(botEl, layer, bx, floorY, -1);
+      }
+    }
+
+    if (!isAlive()) { activeShield?.fadeOut(); return; }
+
+    // ---- BEAT 2: Foe Full-Hall Counter-Move + Real-Time Part Pop-Offs / Parries ----
+    if (fEvents.length > 0 && prevState.next) {
+      await W(180);
+      if (!isAlive()) { activeShield?.fadeOut(); return; }
+      const kind = prevState.next;
+      const foeArmR = foeEl.querySelector('.foe-arm-r');
+      const foeArmL = foeEl.querySelector('.foe-arm-l');
+      const foeLegL = foeEl.querySelector('.foe-leg-l');
+      const foeLegR = foeEl.querySelector('.foe-leg-r');
+      let foeNeedsReturn = false;
+
+      if (kind === 'shove') {
+        // Paired enemy coil + Stacksmith guard brace -> full-hall bull-charge with crimson afterimages!
+        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, speedMult);
+        if (!isAlive()) { endTell(); activeShield?.fadeOut(); return; }
+        endTell();
+        setTimeout(() => { if (isAlive()) spawnDustPuff(layer, fx - foeContactX * 0.45, floorY, 1, 3); }, D(160));
+        if (foeArmR) foeArmR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-86deg)', offset: 0.25 }, { transform: 'rotate(56deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
+        if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(46deg)', offset: 0.25 }, { transform: 'rotate(-54deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
+        if (foeLegL) foeLegL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(34deg)', offset: 0.3 }, { transform: 'rotate(-30deg)', offset: 0.6 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
+        if (foeLegR) foeLegR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-34deg)', offset: 0.3 }, { transform: 'rotate(30deg)', offset: 0.6 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
+        await animateTrackedArc(foeEl, foeShadow, arena, layer, ar, {
+          fromX: 0, toX: -foeContactX, arcY: -34, hopCount: 2, durationMs: D(410),
+          tiltPeak: -18, scalePeak: 1.15, ghostTint: 'crimson', ghostTimes: [0.22, 0.5, 0.74],
+          camScale: 1.064, originRect: fr, isAlive,
+        });
+        foeNeedsReturn = true;
+      } else if (kind === 'tangle') {
+        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, speedMult);
+        if (!isAlive()) { endTell(); activeShield?.fadeOut(); return; }
+        endTell();
+        foeEl.animate([
+          { transform: 'scale(1)', easing: 'ease-in' },
+          { transform: 'translateX(18px) rotate(8deg)', offset: 0.2, easing: 'ease-out' },
+          { transform: 'translateX(-46px) scale(1.12, .92) rotate(-10deg)', offset: 0.46, easing: 'ease-in-out' },
+          { transform: 'scale(1)' },
+        ], { duration: D(780), easing: 'linear' });
+        if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-56deg)', offset: 0.42 }, { transform: 'rotate(0deg)' }], { duration: D(760), easing: 'linear' });
+        spawnBeam(layer, fx - 24, fy, bx + 16, by, 'tangle');
+        await W(400);
+      } else {
+        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, speedMult);
+        if (!isAlive()) { endTell(); activeShield?.fadeOut(); return; }
+        endTell();
+        foeEl.animate([
+          { transform: 'translateX(0) rotate(0deg)', easing: 'ease-in' },
+          { transform: 'translateX(14px) rotate(8deg) scale(1.08)', offset: 0.2, easing: 'ease-out' },
+          { transform: 'translateX(-48px) rotate(-16deg) scale(1.1)', offset: 0.46, easing: 'ease-in-out' },
+          { transform: 'translateX(0) rotate(0deg)' },
+        ], { duration: D(780), easing: 'linear' });
+        if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(44deg)', offset: 0.24 }, { transform: 'rotate(-48deg)', offset: 0.48 }, { transform: 'rotate(0deg)' }], { duration: D(760), easing: 'linear' });
+        for (let i = 0; i < 5; i++) {
+          spawnProjectile(layer, fx - 22, fy + (i - 2) * 13, bx, by + (i - 2) * 13, {
+            kind: i === 0 ? 'book' : i === 2 ? 'book2' : 'page',
+            dur: D(420),
+            delay: Math.round(i * 64 * speedMult),
+            arc: -24 - (i % 2) * 18,
+          });
+        }
+        await W(400);
+      }
+
+      if (!isAlive()) { activeShield?.fadeOut(); return; }
+
+      const blocked = fEvents.some((e) => e.t === 'block' || e.t === 'miss') || (action.type === 'special' && action.id === 'compass');
+      const fLost = fEvents.filter((e) => e.t === 'lost').flatMap((e) => e.parts || []);
+      const healed = fEvents.some((e) => e.t === 'heal');
+      const restored = fEvents.some((e) => e.t === 'restore');
+
+      if (blocked && fLost.length === 0) {
+        onSfx('clink');
+        activeShield?.flareParry();
+        activeShield = null;
+        spawnHitStopFlash(layer, bx + 28, by, '#c9ffe0');
+        spawnSlashArc(layer, bx + 26, by, { flip: true, style: 'teal' });
+        spawnShockwave(layer, bx + 28, by, '#b8ecd0', 102);
+        spawnStarburst(layer, bx + 28, by, '#b8ecd0', 88);
+        spawnParticles(layer, bx + 28, by, { count: 12, kind: 'spark', color: '#E4B64F', spread: 96 });
+        const bText = action.type === 'special' && action.id === 'compass' ? 'REDIRECTED!'
+          : fEvents.some((e) => /dodge/i.test(e.text)) ? 'DODGED!'
+          : fEvents.some((e) => /miss/i.test(e.text)) ? 'MISSED!'
+          : fEvents.some((e) => /coil/i.test(e.text)) ? 'ABSORBED!'
+          : 'BLOCKED!';
+        if (/dodge|miss/i.test(bText)) {
+          spawnParticles(layer, bx, by, { count: 10, kind: 'page', spread: 74, dur: D(500) });
+          spawnDuelAfterimage(layer, ar, br, botEl, { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, tint: 'silver' });
+          spawnDuelAfterimage(layer, ar, br, botEl, { dx: -14, dy: -40, rot: -16, sx: 0.96, sy: 1.04, tint: 'silver' });
+          botEl.animate([
+            { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-out' },
+            { transform: 'translate(-20px, -62px) rotate(-24deg)', offset: 0.44, easing: 'ease-in' },
+            { transform: 'translate(0, 0) rotate(0deg)' },
+          ], { duration: D(620), easing: 'linear' });
+          setTimeout(() => { if (isAlive()) triggerFootSettle(botEl, layer, bx, floorY, -1); }, D(540));
+        } else {
+          // Crisp braced parry micro-slide!
+          botEl.animate([
+            { transform: 'translateX(0)' },
+            { transform: 'translateX(-14px) scale(1.06, .94)', offset: 0.35 },
+            { transform: 'translateX(0)' },
+          ], { duration: D(320), easing: 'ease-out' });
+        }
+        spawnCallout(layer, bx, by - 50, bText, 'block');
+      } else if (fLost.length > 0) {
+        activeShield?.fadeOut();
+        activeShield = null;
+        onSfx('hit');
+        shakeStage(stage, 1.15);
+        spawnHitStopFlash(layer, bx, by, '#ffcece');
+        spawnSlashArc(layer, bx + 10, by, { flip: true, style: 'crimson', heavy: fLost.length >= 2 });
+        spawnStarburst(layer, bx, by, '#ff9c9c', 92);
+        // Real-time anatomical part pop-off on impact + damped hitstop!
+        detachLiveParts(botEl, layer, ar, bx, by, floorY, fLost, books, partBooks, frameId);
+        spawnParticles(layer, bx, by, { count: 10, kind: 'page', spread: 96 });
+        spawnCallout(layer, bx, by - 48, `-${fLost.length} PART${fLost.length === 1 ? '' : 'S'}!`, 'lost');
+        await triggerHitstop(stage, botEl, D(92), { heavy: fLost.length >= 2 });
+        if (!isAlive()) return;
+        recoilEl(botEl, -28);
+      } else if (fEvents.some((e) => e.t === 'soften')) {
+        activeShield?.flareParry();
+        activeShield = null;
+        onSfx('clink');
+        spawnShockwave(layer, bx + 22, by, '#b8ecd0', 84);
+        spawnCallout(layer, bx, by - 48, 'SOFTENED!', 'block');
+      } else {
+        activeShield?.fadeOut();
+        activeShield = null;
+      }
+
+      if (foeNeedsReturn && isAlive()) {
+        await animateTrackedArc(foeEl, foeShadow, arena, layer, ar, {
+          fromX: -foeContactX, toX: 0, arcY: -34, hopCount: 1, durationMs: D(320),
+          tiltPeak: 12, scalePeak: 1.03, ghostTint: 'crimson', ghostTimes: [0.4],
+          camScale: 1.01, originRect: fr, isAlive,
+        });
+        if (isAlive()) triggerFootSettle(foeEl, layer, fx, floorY, 1);
+      }
+
+      if (fBounceDmg > 0) {
+        await W(180);
+        if (!isAlive()) return;
+        spawnProjectile(layer, bx + 26, by, fx, fy, { kind: 'bolt', dur: D(360), arc: -26 });
+        await W(340);
+        if (!isAlive()) return;
+        onSfx('thunk');
+        shakeStage(stage, 0.95);
+        spawnHitStopFlash(layer, fx, fy);
+        spawnSlashArc(layer, fx, fy, { style: 'teal' });
+        spawnStarburst(layer, fx, fy, '#ffe082', 96);
+        spawnShockwave(layer, fx, fy, '#ffe082', 92);
+        updateMeterDom(root, nextState.hp, prevState.maxHp, foeName);
+        spawnCallout(layer, fx, fy - 44, `-${fBounceDmg}!`, 'special');
+        await triggerHitstop(stage, foeEl, D(84));
+        if (!isAlive()) return;
+        recoilEl(foeEl, 28);
+      } else if (healed) {
+        updateMeterDom(root, nextState.hp, prevState.maxHp, foeName);
+        spawnCallout(layer, fx, fy - 44, '+1 PAGE', 'lost');
+      }
+
+      if (restored) {
+        onSfx('clink');
+        spawnShockwave(layer, bx, by, '#9ff0c0', 78);
+        spawnParticles(layer, bx, by + 16, { count: 14, kind: 'spark', color: '#9ff0c0', spread: 82 });
+        spawnCallout(layer, bx, by - 10, 'SNAPPED BACK!', 'block');
+      }
+
+      await W(340);
     } else {
       activeShield?.fadeOut();
       activeShield = null;
     }
-
-    if (fBounceDmg > 0) {
-      await wait(220);
-      if (!isAlive()) return;
-      spawnProjectile(layer, bx + 26, by, fx, fy, { kind: 'bolt', dur: 380, arc: -26 });
-      await wait(360);
-      if (!isAlive()) return;
-      onSfx('thunk');
-      shakeStage(stage, 0.9);
-      spawnHitStopFlash(layer, fx, fy);
-      spawnStarburst(layer, fx, fy, '#ffe082', 96);
-      spawnShockwave(layer, fx, fy, '#ffe082', 92);
-      recoilEl(foeEl, 28);
-      updateMeterDom(root, nextState.hp, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 44, `-${fBounceDmg}!`, 'special');
-    } else if (healed) {
-      updateMeterDom(root, nextState.hp, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 44, '+1 PAGE', 'lost');
-    }
-
-    if (restored) {
-      onSfx('clink');
-      spawnShockwave(layer, bx, by, '#9ff0c0', 78);
-      spawnParticles(layer, bx, by + 16, { count: 14, kind: 'spark', color: '#9ff0c0', spread: 82 });
-      spawnCallout(layer, bx, by - 10, 'SNAPPED BACK!', 'block');
-    }
-
-    await wait(460);
-  } else {
-    activeShield?.fadeOut();
-    activeShield = null;
+  } finally {
+    resetTransient();
   }
 
   if (!isAlive()) return;
