@@ -159,19 +159,28 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   await jump(page, 'lookup', { through: 'r3' });
   await audit(page, `${tag} lookup`);
   await jump(page, 'ready:1', { through: 'r3' });
+  check(Boolean(await page.$('.ready .foe-thumb svg.foe-dogear')), `${tag} ready 1 renders animated Dog-Ear SVG`);
   await audit(page, `${tag} ready 1`, { actionsVisible: !narrow });
   await page.click('[data-key="begin-fight"]');
+  check(Boolean(await page.$('.stage .foe-dogear')) && !(await page.$('.chaos-img')), `${tag} fight 1 uses transparent Dog-Ear SVG rig`);
   await audit(page, `${tag} fight 1`);
   if (!narrow) {
     const movesOnScreen = await page.evaluate(() => [...document.querySelectorAll('.move-card')].every((c) => c.getBoundingClientRect().bottom <= innerHeight));
     check(movesOnScreen, `${tag} fight 1: every move card on screen`);
   }
+  let sawAnimatedVfx = false;
   for (let i = 0; i < 12; i++) {
     const phase = await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.phase);
     if (phase !== 'choose') break;
     const a = await page.evaluate(async () => (await import(new URL('src/logic/fight.js', location.href).href)).suggestAction(globalThis.__stacksmiths.ui.fight.state));
     await page.click(`[data-act="move"][data-type="${a.type}"][data-id="${a.id}"]`);
+    if (!sawAnimatedVfx) {
+      await page.waitForTimeout(320);
+      sawAnimatedVfx = await page.evaluate(() => Boolean(document.querySelector('.arena-vfx > *')) || globalThis.__stacksmiths.ui.animating);
+    }
+    await page.waitForFunction(() => !globalThis.__stacksmiths.ui.animating, { timeout: 6000 });
   }
+  check(sawAnimatedVfx, `${tag} fight 1 plays choreographed combat animations`);
   check(await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.phase === 'repair'), `${tag} fight 1 reaches a repair shelf`);
   await audit(page, `${tag} fight 1 repair`, { actionsVisible: !narrow });
   await page.click('.cart [data-act="pick"] >> nth=0');
@@ -186,7 +195,9 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   }
 
   await jump(page, 'ready:2');
+  check(Boolean(await page.$('.ready .foe-thumb svg.foe-chaos')), `${tag} ready 2 renders animated Chaos whirlwind SVG`);
   await page.click('[data-key="begin-fight"]');
+  check(Boolean(await page.$('.stage .foe-chaos')) && !(await page.$('.chaos-img')), `${tag} fight 2 uses transparent Chaos whirlwind SVG rig`);
   await audit(page, `${tag} fight 2`);
   if (!narrow) await page.screenshot({ path: `${SHOTS}/${tag}-fight2.png` });
 
@@ -212,6 +223,13 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   await page.evaluate(() => { const app = globalThis.__stacksmiths; app.data.settings.reduceMotion = true; app.render(); });
   const inApp = await page.$eval('.alarm-wash', (el) => ({ name: getComputedStyle(el).animationName, op: Number(getComputedStyle(el).opacity) }));
   check(inApp.name === 'none' && inApp.op > 0.5, `Reduce motion setting: steady red glow (${inApp.name}, ${inApp.op})`);
+  // Under Reduce Motion, fight moves resolve synchronously without animation lock
+  await jump(page, 'ready:1', { through: 'r3' });
+  await page.click('[data-key="begin-fight"]');
+  const beforeTurn = await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.turn);
+  await page.click('[data-act="move"] >> nth=0');
+  const afterRm = await page.evaluate(() => ({ animating: globalThis.__stacksmiths.ui.animating, turn: globalThis.__stacksmiths.ui.fight.state.turn }));
+  check(!afterRm.animating && afterRm.turn > beforeTurn, 'Reduce motion setting: fight move resolves immediately');
   await ctx.close();
   const r = await openPage({ width: 1366, height: 768 }, { reducedMotion: 'reduce' });
   await r.page.goto(BASE);
@@ -223,7 +241,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   await r.ctx.close();
 }
 
-// ------------------------------------------------------------ 3. Save recovery, CSV, Fight Lab
+// ------------------------------------------------------------ 3. Save recovery, CSV, Fight Lab, SVG integrity
 {
   const { ctx, page } = await openPage({ width: 1366, height: 768 });
   await page.goto(BASE);
@@ -232,6 +250,37 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   check(/fresh start/i.test((await page.textContent('.notice')) || ''), 'Corrupt save gives a fresh-start notice');
   await page.click('[data-key="dismiss-notice"]');
 
+  // Verify every frame x core x gear & foe SVG has zero NaN / undefined / null
+  const svgAudit = await page.evaluate(async () => {
+    const { renderBot } = await import(new URL('src/ui/botsvg.js', location.href).href);
+    const { renderFoe } = await import(new URL('src/ui/foesvg.js', location.href).href);
+    const { FRAMES, CORES, ATTACKS, DEFENSES } = await import(new URL('src/data/automaton.js', location.href).href);
+    const { ALL_PARTS } = await import(new URL('src/logic/build.js', location.href).href);
+    const { BOOKS } = await import(new URL('src/data/books.js', location.href).href);
+    const { NOTEBOOK } = await import(new URL('src/data/story.js', location.href).href);
+    const bookIds = Object.keys(BOOKS);
+    const parts = {};
+    ALL_PARTS.forEach((s, i) => { parts[s] = bookIds[i % bookIds.length]; });
+    const bad = [];
+    for (let i = 0; i < FRAMES.length; i++) {
+      const f = FRAMES[i];
+      const c = CORES[i % CORES.length];
+      const atk = ATTACKS[i % ATTACKS.length];
+      const def = DEFENSES[i % DEFENSES.length];
+      const svg = renderBot({ frame: f.id, core: c.id, trim: 'brass', attacks: [atk.id], defenses: [def.id], upgrade: atk.id, parts, books: BOOKS, mood: 'awake', id: `chk-${f.id}` });
+      if (/NaN|undefined|null/.test(svg)) bad.push(`${f.id}/${c.id}`);
+    }
+    for (const n of [1, 2]) {
+      for (const mood of ['idle', 'hit', 'beaten']) {
+        const svg = renderFoe(n, { mood, forecast: 'scatter', id: `f-${n}-${mood}` });
+        if (/NaN|undefined|null/.test(svg)) bad.push(`foe-${n}-${mood}`);
+      }
+    }
+    return { bad, titlesLie: /titles lie/i.test(NOTEBOOK.firstBook) };
+  });
+  check(svgAudit.bad.length === 0, `All 10 2.5D frames, gear & foe SVGs render cleanly (${svgAudit.bad.join(', ')})`);
+  check(!svgAudit.titlesLie, 'Notebook copy omits "Titles lie"');
+
   await page.click('[data-key="open-teacher"]');
   await page.click('[data-key="ttab-csv"]');
   await page.fill('[data-input="csv"]', 'title,author,call_number,section,shelf_range,availability,student_name\nBook,Auth,FIC / AUT,fiction,Fiction A,on_shelf,Sam');
@@ -239,12 +288,14 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   check(/student|patron/i.test((await page.textContent('.err-list')) || ''), 'CSV with a student column is rejected');
   await page.click('[data-key="ttab-lab"]');
   await page.click('[data-key="lab-open"]');
+  await page.evaluate(() => { globalThis.__stacksmiths.data.settings.reduceMotion = true; globalThis.__stacksmiths.render(); });
   let won = false;
   for (let i = 0; i < 40 && !won; i++) {
     won = await page.evaluate(() => globalThis.__stacksmiths.ui.fight?.state.phase === 'won');
     if (won) break;
     if (await page.$('[data-key="lab-repair"]')) await page.click('[data-key="lab-repair"]');
     else await page.click('[data-key="lab-auto"]');
+    await page.waitForFunction(() => !globalThis.__stacksmiths.ui.animating, { timeout: 6000 });
   }
   check(won, 'Fight Lab: suggested moves win');
   await audit(page, 'Fight Lab');

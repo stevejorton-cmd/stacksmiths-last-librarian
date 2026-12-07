@@ -13,6 +13,7 @@ import { FIGHTS, attackDamage, attackTip, defenseEffect, legalActions, chargeNee
 import { esc, spineHTML, labelHTML, availHTML, feedbackHTML, bookAria } from './html.js';
 import { icon } from './icons.js';
 import { renderBot, framePreview, coreGlyph, moveGlyph, shortLabel } from './botsvg.js';
+import { renderFoe } from './foesvg.js';
 import { BEAT_BACKDROP } from './app.js';
 
 const ART = (globalThis.__STACKSMITHS_ART__ || {});
@@ -177,7 +178,7 @@ function botMood(app) {
 function botFor(app, extra = {}) {
   const b = app.data.build;
   return renderBot({
-    frame: b.frame, core: b.core, trim: b.trim, parts: b.parts, books: app.books,
+    frame: b.frame, core: b.core, trim: b.trim, attacks: b.attacks, defenses: b.defenses, upgrade: b.upgrade, parts: b.parts, books: app.books,
     mood: botMood(app), arriving: app.ui.arriving.length ? app.ui.arriving[app.ui.arriving.length - 1] : null, snapped: app.ui.snapped, id: 'bench', ...extra,
   });
 }
@@ -488,7 +489,7 @@ function readyView(app, n) {
     <section class="pane pane-library on-paper" aria-label="Ready for the fight">
       <div class="pane-inner ready">
         <h2 class="section-title" tabindex="-1">Ready for the fight?</h2>
-        <div class="foe-row"><img src="${art(ft.art)}" alt="${esc(ft.alt)}"><p>${esc(ft.intro)}</p></div>
+        <div class="foe-row"><div class="foe-thumb">${renderFoe(n, { mood: 'idle', id: `ready-foe-${n}`, label: ft.alt })}</div><p>${esc(ft.intro)}</p></div>
         <p class="small">Want to try something different? Switch between the options you were offered. No choice is stronger than another; each one fights differently.</p>
         ${row('frame', 'Frame', o.frame, b.frame, (id) => FRAME_BY_ID[id].name)}
         ${row('core', 'Core', o.core, b.core, (id) => CORE_BY_ID[id].name)}
@@ -514,13 +515,15 @@ function fightView(app) {
   const ft = FIGHT_TEXT[f.n];
   const build = f.lab ? f.build : app.data.build;
   const pct = Math.round((s.hp / s.maxHp) * 100);
-  const lost = f.events.some((e) => e.t === 'lost');
-  const hitChaos = f.events.some((e) => e.t === 'hit');
   const mood = app.ui.mood || (s.phase === 'won' ? 'happy' : 'awake');
+  const foeMood = s.phase === 'won' ? 'beaten' : 'idle';
+  const busy = Boolean(app.ui.animating);
   const bot = renderBot({
-    frame: build.frame, core: build.core, trim: build.trim, parts: build.parts, books: app.books, missing: s.missing, mood,
+    frame: build.frame, core: build.core, trim: build.trim, attacks: build.attacks, defenses: build.defenses, upgrade: build.upgrade,
+    parts: build.parts, books: app.books, missing: s.missing, mood,
     arriving: app.ui.arriving.length ? app.ui.arriving[app.ui.arriving.length - 1] : null, id: 'fight',
   });
+  const foe = renderFoe(f.n, { mood: foeMood, forecast: s.phase === 'choose' ? s.next : null, id: 'fight-foe', label: ft.alt });
   let panel;
   if (s.phase === 'won') {
     panel = `<div class="outcome" role="status">
@@ -535,23 +538,33 @@ function fightView(app) {
   } else {
     const K = CHAOS_KINDS[s.next];
     const acts = legalActions(s);
-    const cards = acts.map((a) => moveCard(s, a)).join('');
+    const cards = acts.map((a) => moveCard(s, a, busy)).join('');
     panel = `<div class="forecast-box" role="status"><h3>${icon('warn')}Forecast</h3><p>${esc(ft.name)} is about to <b>${esc(K.name)}</b>: it ${esc(K.does)}.</p></div>
       ${feedbackHTML(app.ui.feedback)}
       <div class="move-grid">${cards}</div>`;
   }
-  const log = f.events.length ? `<ul class="fight-events" aria-label="What just happened">${f.events.map((e) => `<li class="ev-${e.t}">${esc(e.text)}</li>`).join('')}</ul>` : `<p class="fight-events-empty">${esc(ft.intro)}</p>`;
-  return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''}">
+  const log = f.events.length
+    ? `<ul class="fight-events" aria-label="What just happened">${f.events.map((e) => `<li class="ev-${e.t}">${esc(e.text)}</li>`).join('')}</ul>`
+    : `<p class="fight-events-empty">${esc(ft.intro)}</p>`;
+  return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''} ${busy ? 'is-animating' : ''}">
     <div class="stage">
-      <div class="bot-stage ${lost ? 'shake' : ''}">${bot}<p class="stage-name">${esc(build.name || 'Your Stacksmith')}${s.missing.length ? ` \u00b7 ${s.missing.length} part${s.missing.length === 1 ? '' : 's'} on the floor` : ''}</p></div>
-      <div class="stage-mid">
+      <div class="stage-hud">
         <h2 class="fight-title" tabindex="-1">${f.lab ? 'Fight Lab' : `Fight ${f.n}: ${esc(ft.name)}`}</h2>
-        ${log}
+        <div class="stage-log">${log}</div>
       </div>
-      <div class="chaos-side">
-        <img class="chaos-img ${hitChaos ? 'recoil' : ''} ${s.phase === 'won' ? 'beaten' : ''}" src="${art(ft.art)}" alt="${esc(ft.alt)}">
-        <div class="meter" role="meter" aria-label="${esc(ft.name)} strength" aria-valuemin="0" aria-valuemax="${s.maxHp}" aria-valuenow="${s.hp}"><span style="width:${pct}%"></span></div>
-        <p class="meter-text">${esc(ft.name)}: ${s.hp} of ${s.maxHp}</p>
+      <div class="stage-arena">
+        <div class="bot-stage">
+          <div class="fighter-wrap bot-wrap">${bot}</div>
+          <p class="stage-name">${esc(build.name || 'Your Stacksmith')}${s.missing.length ? ` \u00b7 ${s.missing.length} part${s.missing.length === 1 ? '' : 's'} on the floor` : ''}</p>
+        </div>
+        <div class="foe-stage">
+          <div class="fighter-wrap foe-wrap">${foe}</div>
+          <div class="foe-hud">
+            <div class="meter" role="meter" aria-label="${esc(ft.name)} strength" aria-valuemin="0" aria-valuemax="${s.maxHp}" aria-valuenow="${s.hp}"><span style="width:${pct}%"></span></div>
+            <p class="meter-text">${esc(ft.name)}: ${s.hp} of ${s.maxHp}</p>
+          </div>
+        </div>
+        <div class="arena-vfx" aria-hidden="true"></div>
       </div>
     </div>
     <div class="fight-panel">
@@ -561,7 +574,7 @@ function fightView(app) {
   </div>`;
 }
 
-function moveCard(s, a) {
+function moveCard(s, a, busy = false) {
   let name;
   let does;
   let tip = '';
@@ -586,8 +599,9 @@ function moveCard(s, a) {
     tip = a.ready ? 'Charged! Ready to use.' : `Not charged. Fix a repair shelf to charge it${s.build.core === 'quill' ? ` (${chargeNeed(s)} books)` : ''}.`;
     type = 'special';
   }
-  const good = a.ready && /^Good now|Charged|extra/.test(tip);
-  return `<button class="move-card ${type} ${good ? 'good' : ''}" data-act="move" data-type="${a.type}" data-id="${a.id}" data-key="move:${a.type}:${a.id}" ${a.ready ? '' : 'aria-disabled="true"'}>
+  const good = a.ready && !busy && /^Good now|Charged|extra/.test(tip);
+  const disabled = !a.ready || busy;
+  return `<button class="move-card ${type} ${good ? 'good' : ''}" data-act="move" data-type="${a.type}" data-id="${a.id}" data-key="move:${a.type}:${a.id}" ${disabled ? 'aria-disabled="true"' : ''}>
     <span class="mc-head">${moveGlyph(type, 34)}<span class="mc-name">${esc(name)}</span></span>
     <span class="mc-does">${esc(does)}</span>
     <span class="mc-tip">${esc(tip)}</span>
@@ -632,22 +646,25 @@ function cardView(app) {
   const c = CORE_BY_ID[b.core];
   const ids = ALL_PARTS.map((s) => b.parts[s]).filter(Boolean);
   const moves = [
-    ...b.attacks.map((id) => `<li>${moveGlyph('attack', 22)}<b>${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</b></li>`),
-    ...b.defenses.map((id) => `<li>${moveGlyph('defense', 22)}<b>${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</b></li>`),
+    ...b.attacks.map((id) => `<li>${moveGlyph('attack', 22)}<b>${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</b>${b.upgrade === id ? ' <span class="card-up">FINAL FORM</span>' : ''}</li>`),
+    ...b.defenses.map((id) => `<li>${moveGlyph('defense', 22)}<b>${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</b>${b.upgrade === id ? ' <span class="card-up">FINAL FORM</span>' : ''}</li>`),
   ].join('');
   return `<div class="card-page">
     <div class="no-print btn-row card-tools"><button class="btn btn-primary" onclick="window.print()">${icon('print')}Print my Bot Card</button><button class="btn" data-act="back-end" data-key="card-back" data-autofocus>Back</button></div>
     <article class="bot-card" aria-labelledby="card-name" style="--trim:${TRIM_BY_ID[b.trim]?.color || '#E4B64F'}">
-      <header><p class="card-kicker">Stacksmith Bot Card</p><h2 id="card-name" tabindex="-1">${esc(b.name || 'Unnamed Stacksmith')}</h2><p class="card-type">${esc(typeName(b.frame, b.core))}</p></header>
+      <header>
+        <p class="card-kicker">Stacksmith Collectible Bot Card</p>
+        <h2 id="card-name" tabindex="-1">${esc(b.name || 'Unnamed Stacksmith')}</h2>
+        <p class="card-type">${esc(typeName(b.frame, b.core))}</p>
+      </header>
       <div class="card-body">
-        <div class="card-bot">${renderBot({ frame: b.frame, core: b.core, trim: b.trim, parts: b.parts, books: app.books, mood: 'awake', id: 'card' })}</div>
+        <div class="card-bot">${renderBot({ frame: b.frame, core: b.core, trim: b.trim, attacks: b.attacks, defenses: b.defenses, upgrade: b.upgrade, parts: b.parts, books: app.books, mood: 'awake', id: 'card' })}</div>
         <div class="card-info">
           ${b.attacks[0] && b.defenses[0] ? `<p class="card-style">Fighting style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : ''}
           ${f ? `<p><b>Frame trick, ${esc(f.trait)}:</b> ${esc(f.does)}</p>` : ''}
           ${c ? `<p><b>Power Move, ${esc(c.special)}:</b> ${esc(cap(c.does.replace(/^Power Move: /, '')))}</p>` : ''}
           <ul class="card-moves">${moves}</ul>
-          <p><b>Trim:</b> ${esc(TRIM_BY_ID[b.trim]?.name || 'Brass')}</p>
-          <p class="card-serial">Serial ${esc(botSerial(b))}</p>
+          <div class="card-meta"><span><b>Trim:</b> ${esc(TRIM_BY_ID[b.trim]?.name || 'Brass')}</span><span class="card-serial">${esc(botSerial(b))}</span></div>
         </div>
       </div>
       <footer><p><b>Built from ${ids.length} books shelved in one night:</b></p><p class="card-books">${ids.map((id) => `<span style="--c:${app.books[id]?.color}">${esc(shortLabel(app.books[id]))}</span>`).join('')}</p></footer>

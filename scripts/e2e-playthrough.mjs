@@ -174,6 +174,7 @@ while (guard++ < 400) {
       return suggestAction(globalThis.__stacksmiths.ui.fight.state);
     });
     await press(`[data-act="move"][data-type="${a.type}"][data-id="${a.id}"]`);
+    await page.waitForFunction(() => !globalThis.__stacksmiths.ui.animating, { timeout: 6000 });
     continue;
   }
   if (s.step === 'end') { await shot('sunrise-end'); await press('[data-act="card"]'); continue; }

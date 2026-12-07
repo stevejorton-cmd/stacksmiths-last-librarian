@@ -109,7 +109,7 @@ export const BEATS = {
 /** Vale's notebook tips (reframed from the old cards). */
 export const NOTEBOOK = {
   sort: 'Read the first line of the spine. FIC means fiction. GN means graphic novel. A number means nonfiction.',
-  firstBook: 'Read the spine top to bottom. FIC means fiction. The second line is the author\u2019s last name. Ignore the title. Titles lie.',
+  firstBook: 'Read the spine top to bottom. FIC means fiction. The second line is the author\u2019s last name. Ignore the title.',
   nearMatch: 'When the first letters match, keep reading left to right. MAC comes before MAE, and SMI comes before SMY.',
   deweyWhole: 'Nonfiction files by Dewey number first. Read 100s, 300s, 500s left to right, lowest to highest.',
   deweyDecimal: 'Dewey decimals are not whole numbers. Compare one digit at a time after the point: 599.3 comes before 599.34.',

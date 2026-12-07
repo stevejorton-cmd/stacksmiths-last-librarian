@@ -4,6 +4,7 @@
 
 import { BOOKS, SETS, REQUESTS, STORY_SETS, catalogRecords } from '../data/books.js';
 import { FRAMES, CORES, ATTACKS, DEFENSES, TRIM_BY_ID, ATTACK_BY_ID, DEFENSE_BY_ID } from '../data/automaton.js';
+import { FIGHT_TEXT } from '../data/story.js';
 import { makeConfig, sectionOf, formatCallNumber, parseCallNumber } from '../logic/callnumber.js';
 import {
   createShelfState, placeBook, returnToCart, checkShelf, hintFor, isPlacementCorrect, explainQuiz, liveAnchors, correctlyPlaced,
@@ -17,6 +18,7 @@ import { validateCatalogCSV, csvTemplate } from '../logic/catalog.js';
 import { setSound, play } from './audio.js';
 import { renderApp } from './views.js';
 import { resumable } from './resume.js';
+import { playTurnFX, flyPartArc, celebrateBench } from './fx.js';
 
 /** Linear steps that advance with a single "next" button. */
 export const STEP_NEXT = {
@@ -73,7 +75,7 @@ export class App {
     this.data = this.normalize(data);
     this.ui = {
       notice, held: null, drag: null, hintLevel: {}, feedback: null, modal: null, query: '', field: 'any', flights: [], fight: null, quiz: null,
-      csv: null, teacherTab: 'settings', highlight: [], mood: null, snapped: null, arriving: [], nameSel: null,
+      csv: null, teacherTab: 'settings', highlight: [], mood: null, snapped: null, arriving: [], nameSel: null, animating: false, animToken: 0,
     };
     setSound(this.data.settings.sound);
     this.extraBooks = {};
@@ -352,6 +354,8 @@ export class App {
   go(step) {
     if (step === 'title' && this.data.step !== 'title') this.data.resumeStep = resumable(this.data.step);
     this.data.step = step;
+    this.ui.animToken += 1;
+    this.ui.animating = false;
     this.ui.held = null;
     this.ui.drag = null;
     this.ui.feedback = null;
@@ -646,12 +650,13 @@ export class App {
     this.data.made = { ...this.data.made, [`${pc.round}:${pc.kind}`]: true };
     this.data.pendingChoice = null;
     play('clink');
-    this.ui.mood = 'happy';
+    this.ui.mood = 'celebrate';
     this.ui.feedback = { kind: 'success', text };
     this.announce(text);
     this.ui.focusMain = true;
     this.refreshChoice();
     this.afterProgress();
+    if (!this.reducedMotion()) setTimeout(() => celebrateBench(this.root), 40);
   }
 
   nameChoices() { return nameOffers(this.data.seed, this.data.nameRoll); }
@@ -699,9 +704,11 @@ export class App {
       if (b.upgrade === old && j < 0) b.upgrade = ds.id;
     }
     this.data.build = b;
+    this.ui.mood = 'celebrate';
     play('click');
     this.announce('Build changed.');
     this.ui.restoreKey = `swap:${kind}:${ds.id}`;
+    if (!this.reducedMotion()) setTimeout(() => celebrateBench(this.root), 40);
   }
 
   // ---------- fights ----------
@@ -718,27 +725,75 @@ export class App {
 
   on_move(ds) {
     const f = this.ui.fight;
-    if (!f || f.state.phase !== 'choose') return;
-    const res = takeTurn(f.state, { type: ds.type, id: ds.id });
+    if (!f || f.state.phase !== 'choose' || this.ui.animating) return;
+    const action = { type: ds.type, id: ds.id };
+    const prevState = f.state;
+    const res = takeTurn(prevState, action);
     if (res.events[0]?.t === 'error') { this.ui.feedback = { kind: 'error', text: res.events[0].text }; return; }
-    f.state = res.state;
-    f.events = res.events;
-    f.log = [...res.events.map((e) => e.text), ...f.log].slice(0, 24);
+
+    const commitTurn = (instant) => {
+      f.state = res.state;
+      f.events = res.events;
+      f.log = [...res.events.map((e) => e.text), ...f.log].slice(0, 24);
+      this.ui.feedback = null;
+      const lost = res.events.some((e) => e.t === 'lost');
+      if (instant) {
+        this.ui.mood = lost ? 'hit' : res.events.some((e) => e.t === 'hit') ? 'attack' : null;
+        play(res.state.phase === 'won' ? 'chime' : lost ? 'hit' : 'click');
+      } else {
+        this.ui.mood = res.state.phase === 'won' ? 'happy' : null;
+      }
+      if (res.state.phase === 'repair') {
+        this.ensureShelf(res.state.repair.set, true);
+        this.ui.focusMain = true;
+      }
+      if (res.state.phase === 'won') {
+        if (!f.lab) this.data.fights = { ...this.data.fights, [f.n]: { won: true, moves: res.state.turn } };
+        this.ui.focusMain = true;
+      } else {
+        this.ui.restoreKey = `move:${ds.type}:${ds.id}`;
+      }
+      this.announce(res.events.map((e) => e.text).join(' '));
+    };
+
+    if (this.reducedMotion() || ds._instant) {
+      commitTurn(true);
+      return;
+    }
+
+    // Choreographed 2-beat animated turn: lock move buttons, run FX after
+    // act() finishes rendering, then commit the deterministic fight state.
+    const token = ++this.ui.animToken;
+    this.ui.animating = true;
     this.ui.feedback = null;
-    const lost = res.events.some((e) => e.t === 'lost');
-    this.ui.mood = lost ? 'hit' : res.events.some((e) => e.t === 'hit') ? 'attack' : null;
-    play(res.state.phase === 'won' ? 'chime' : lost ? 'hit' : 'click');
-    if (res.state.phase === 'repair') {
-      this.ensureShelf(res.state.repair.set, true);
-      this.ui.focusMain = true;
-    }
-    if (res.state.phase === 'won') {
-      if (!f.lab) this.data.fights = { ...this.data.fights, [f.n]: { won: true, moves: res.state.turn } };
-      this.ui.focusMain = true;
-    } else {
-      this.ui.restoreKey = `move:${ds.type}:${ds.id}`;
-    }
-    this.announce(res.events.map((e) => e.text).join(' '));
+    this.ui.restoreKey = `move:${ds.type}:${ds.id}`;
+    const build = f.lab ? f.build : this.data.build;
+    const foeName = FIGHT_TEXT[f.n]?.name || 'Chaos';
+    const isAlive = () => this.ui.animToken === token && this.ui.fight === f;
+
+    Promise.resolve().then(async () => {
+      try {
+        await playTurnFX({
+          root: this.root,
+          prevState,
+          nextState: res.state,
+          action,
+          events: res.events,
+          books: this.books,
+          partBooks: build.parts || {},
+          foeName,
+          isAlive,
+          onSfx: play,
+        });
+      } finally {
+        if (isAlive()) {
+          this.ui.animating = false;
+          commitTurn(false);
+          this.save();
+          this.render();
+        }
+      }
+    });
   }
 
   progressRepair(setId) {
@@ -792,6 +847,8 @@ export class App {
   startLab() {
     const n = Number(this.ui.lab.fight) === 2 ? 2 : 1;
     const build = this.labBuild();
+    this.ui.animToken += 1;
+    this.ui.animating = false;
     this.ui.fight = { lab: true, n, build, state: createFight({ build, fight: n, parts: ALL_BASE_PARTS }), log: [], events: [] };
     this.data.step = 'lab';
     this.ui.focusMain = true;
@@ -799,7 +856,7 @@ export class App {
   }
   on_lab_auto() {
     const f = this.ui.fight;
-    if (!f?.lab) return;
+    if (!f?.lab || this.ui.animating) return;
     if (f.state.phase === 'repair') { this.on_lab_repair(); return; }
     const a = suggestAction(f.state);
     if (a) this.on_move({ type: a.type, id: a.id });
@@ -836,6 +893,8 @@ export class App {
       this.rebuildCustomBooks();
       setSound(this.data.settings.sound);
       this.prepareStep();
+      this.ui.animToken += 1;
+      this.ui.animating = false;
       this.ui.modal = null;
       this.ui.fight = null;
       this.ui.notice = data.flags?.fromV1 ? 'That file is from the old version. Settings were imported; the story starts fresh.' : 'Progress imported.';
@@ -853,7 +912,7 @@ export class App {
       this.data.seed = newSeed();
       this.data.teacher = teacher;
       this.data.settings = settings;
-      this.ui = { ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null, notice: 'Progress erased. Fresh start.' };
+      this.ui = { ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null, animating: false, animToken: this.ui.animToken + 1, notice: 'Progress erased. Fresh start.' };
     }
   }
   on_print() { this.ui.modal = null; this.data.step = 'print'; }
@@ -914,7 +973,7 @@ export class App {
     return Boolean(this.data.settings.reduceMotion) || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   }
 
-  /** Fly each correctly shelved book from the shelf to its slot on the bot. */
+  /** Fly each correctly shelved book in a glowing parabolic arc to its slot on the bot. */
   flyParts(flights) {
     flights.forEach((f, i) => {
       const dest = this.root.querySelector(`.bot [data-slot="${CSS.escape(f.slot)}"]`);
@@ -922,26 +981,10 @@ export class App {
       const land = () => {
         const el = this.root.querySelector(`.bot [data-slot="${CSS.escape(f.slot)}"]`);
         if (el) { el.classList.remove('arriving'); el.classList.add('snap-in'); }
+        if (i === flights.length - 1) play('clink');
       };
       if (!dest || !src || !src.getClientRects().length || !dest.getClientRects().length) { land(); return; }
-      const s = src.getBoundingClientRect();
-      const d = dest.getBoundingClientRect();
-      const el = document.createElement('div');
-      el.className = 'part-flyer';
-      el.style.setProperty('--c', f.color);
-      el.textContent = f.label;
-      el.setAttribute('aria-hidden', 'true');
-      el.style.left = `${s.left + s.width / 2 - 28}px`;
-      el.style.top = `${s.top + s.height / 2 - 40}px`;
-      el.style.transitionDelay = `${i * 0.14}s`;
-      document.body.appendChild(el);
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const dx = d.left + d.width / 2 - (s.left + s.width / 2);
-        const dy = d.top + d.height / 2 - (s.top + s.height / 2);
-        el.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx > 0 ? 200 : -200}deg) scale(.45)`;
-        el.classList.add('go');
-      }));
-      setTimeout(() => { el.remove(); land(); if (i === flights.length - 1) play('clink'); }, 820 + i * 140);
+      flyPartArc({ srcEl: src, destEl: dest, color: f.color, label: f.label, delay: i * 130, onLand: land });
     });
   }
 }
