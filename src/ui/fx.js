@@ -1,10 +1,12 @@
-// Full multi-limb choreographed Studio Ghibli gouache combat & workbench VFX
-// engine. Animates articulated bot/foe bones (arms, legs, heads, wings, swirl
-// layers) alongside painted WebP combat props, golden arc trails, starbursts,
-// comic callouts, and painted flying books. Automatically bypassed under Reduce
-// Motion; every animation cleans up its own nodes and cancels safely on exit.
+// Full multi-limb choreographed Studio Ghibli gouache combat, entrance cutscene,
+// and reading-alcove VFX engine. Animates articulated bot/foe bones (arms, legs,
+// heads, wings, swirl layers) with full-hall melee contact, dynamic camera focus,
+// hit-stop flashes, comic speed-lines, floor dust puffs, real-time part pop-offs,
+// and painted WebP props. Automatically bypassed under Reduce Motion; every
+// animation cleans up its own nodes and cancels safely on exit.
 
 import { sprite, spineSpriteFor } from './sprites.js';
+import { renderChaos } from './foesvg.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,15 +23,16 @@ function spawnCallout(layer, x, y, text, tone = 'hit') {
   el.style.top = `${y}px`;
   layer.appendChild(el);
   el.animate([
-    { transform: 'translate(-50%, -50%) scale(.45) rotate(-8deg)', opacity: 0 },
-    { transform: 'translate(-50%, -74%) scale(1.22) rotate(3deg)', opacity: 1, offset: 0.2 },
-    { transform: 'translate(-50%, -98%) scale(1) rotate(-1deg)', opacity: 1, offset: 0.76 },
-    { transform: 'translate(-50%, -132%) scale(.88) rotate(2deg)', opacity: 0 },
-  ], { duration: 1280, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
-  setTimeout(() => el.remove(), 1320);
+    { transform: 'translate(-50%, -50%) scale(.42) rotate(-9deg)', opacity: 0 },
+    { transform: 'translate(-50%, -76%) scale(1.25) rotate(3deg)', opacity: 1, offset: 0.18 },
+    { transform: 'translate(-50%, -102%) scale(1) rotate(-1deg)', opacity: 1, offset: 0.76 },
+    { transform: 'translate(-50%, -138%) scale(.88) rotate(2deg)', opacity: 0 },
+  ], { duration: 1220, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+  setTimeout(() => el.remove(), 1260);
+  return el;
 }
 
-function spawnStarburst(layer, x, y, color = '#ffe082', size = 86) {
+function spawnStarburst(layer, x, y, color = '#ffe082', size = 88) {
   const el = document.createElement('div');
   el.className = 'vfx-burst';
   el.style.left = `${x}px`;
@@ -40,27 +43,129 @@ function spawnStarburst(layer, x, y, color = '#ffe082', size = 86) {
   layer.appendChild(el);
   el.animate([
     { transform: 'translate(-50%, -50%) scale(.2) rotate(-25deg)', opacity: 1 },
-    { transform: 'translate(-50%, -50%) scale(1.2) rotate(12deg)', opacity: 1, offset: 0.35 },
-    { transform: 'translate(-50%, -50%) scale(1.42) rotate(32deg)', opacity: 0 },
-  ], { duration: 580, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => el.remove(), 620);
+    { transform: 'translate(-50%, -50%) scale(1.24) rotate(12deg)', opacity: 1, offset: 0.34 },
+    { transform: 'translate(-50%, -50%) scale(1.48) rotate(34deg)', opacity: 0 },
+  ], { duration: 540, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), 580);
+  return el;
 }
 
-function spawnShockwave(layer, x, y, color = '#ffe082') {
+function spawnShockwave(layer, x, y, color = '#ffe082', size = 94) {
   const el = document.createElement('div');
   el.className = 'vfx-shock';
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
   el.style.borderColor = color;
   layer.appendChild(el);
   el.animate([
-    { transform: 'translate(-50%, -50%) scale(.2)', opacity: 0.95 },
-    { transform: 'translate(-50%, -50%) scale(1.75)', opacity: 0 },
-  ], { duration: 640, easing: 'cubic-bezier(.16,.84,.44,1)', fill: 'forwards' });
-  setTimeout(() => el.remove(), 680);
+    { transform: 'translate(-50%, -50%) scale(.18)', opacity: 0.96 },
+    { transform: 'translate(-50%, -50%) scale(1.88)', opacity: 0 },
+  ], { duration: 580, easing: 'cubic-bezier(.16,.84,.44,1)', fill: 'forwards' });
+  setTimeout(() => el.remove(), 620);
+  return el;
 }
 
-function spawnParticles(layer, x, y, { count = 10, kind = 'page', color = '#FAF1DF', spread = 105, dur = 860 } = {}) {
+/** Crisp studio hit-stop impact flash (brief luminous punch at point of contact). */
+function spawnHitStopFlash(layer, x, y, color = '#fff7d4') {
+  const el = document.createElement('div');
+  el.className = 'vfx-hit-flash';
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  el.style.background = `radial-gradient(circle, #ffffff 0%, ${color} 42%, rgba(255,224,130,0) 74%)`;
+  layer.appendChild(el);
+  el.animate([
+    { transform: 'translate(-50%, -50%) scale(.35)', opacity: 0.98 },
+    { transform: 'translate(-50%, -50%) scale(1.45)', opacity: 0.95, offset: 0.38 },
+    { transform: 'translate(-50%, -50%) scale(1.8)', opacity: 0 },
+  ], { duration: 220, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), 250);
+  return el;
+}
+
+/** Dramatic storybook radial comic speed-lines around arena perimeter. */
+function spawnSpeedLines(layer, dur = 480, color = 'rgba(255,232,165,.42)') {
+  const el = document.createElement('div');
+  el.className = 'vfx-speedlines';
+  const w = layer.clientWidth || 900;
+  const h = layer.clientHeight || 280;
+  const cx = w / 2;
+  const cy = h / 2;
+  const rays = [];
+  for (let i = 0; i < 20; i++) {
+    const a = (Math.PI * 2 * i) / 20 + (i % 2 ? 0.04 : -0.04);
+    const r1 = Math.max(w, h) * (0.28 + (i % 3) * 0.05);
+    const r2 = Math.max(w, h) * 0.65;
+    rays.push(`<line x1="${(cx + Math.cos(a) * r1).toFixed(1)}" y1="${(cy + Math.sin(a) * r1).toFixed(1)}" x2="${(cx + Math.cos(a) * r2).toFixed(1)}" y2="${(cy + Math.sin(a) * r2).toFixed(1)}" stroke="${color}" stroke-width="${i % 2 ? 3 : 5}" stroke-linecap="round"/>`);
+  }
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${rays.join('')}</svg>`;
+  layer.appendChild(el);
+  el.animate([
+    { opacity: 0, transform: 'scale(1.06)' },
+    { opacity: 0.95, transform: 'scale(1)', offset: 0.18 },
+    { opacity: 0.78, transform: 'scale(.98)', offset: 0.72 },
+    { opacity: 0, transform: 'scale(1.04)' },
+  ], { duration: dur, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), dur + 40);
+  return el;
+}
+
+/** Theatrical spotlight dimming backdrop behind fighters during Power Moves / cutscenes. */
+function spawnSuperDim(container, dur = 1100, alpha = 0.52) {
+  if (!container) return { el: null, remove: () => {} };
+  const el = document.createElement('div');
+  el.className = 'vfx-super-dim';
+  container.appendChild(el);
+  el.animate([
+    { opacity: 0, easing: 'ease-out' },
+    { opacity: alpha, offset: 0.16, easing: 'linear' },
+    { opacity: alpha, offset: 0.82, easing: 'ease-in' },
+    { opacity: 0 },
+  ], { duration: dur, easing: 'linear', fill: 'forwards' });
+  const t = setTimeout(() => el.remove(), dur + 50);
+  return { el, remove: () => { clearTimeout(t); el.remove(); } };
+}
+
+/** Warm gouache floor dust clouds kicked up by footsteps, sprints, landings, and stumbles. */
+function spawnDustPuff(layer, x, floorY, dir = -1, count = 3) {
+  const created = [];
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('div');
+    p.className = 'vfx-dust';
+    const sz = 14 + Math.random() * 14;
+    p.style.width = `${sz.toFixed(0)}px`;
+    p.style.height = `${sz.toFixed(0)}px`;
+    p.style.left = `${(x + (Math.random() - 0.5) * 20).toFixed(1)}px`;
+    p.style.top = `${(floorY - 2 + (Math.random() - 0.5) * 6).toFixed(1)}px`;
+    layer.appendChild(p);
+    created.push(p);
+    const dx = dir * (18 + Math.random() * 34) + (Math.random() - 0.5) * 14;
+    const dy = -(10 + Math.random() * 20);
+    p.animate([
+      { transform: 'translate(-50%, -50%) scale(.35)', opacity: 0.88, easing: 'ease-out' },
+      { transform: `translate(calc(-50% + ${(dx * 0.6).toFixed(1)}px), calc(-50% + ${(dy * 0.7).toFixed(1)}px)) scale(1.15)`, opacity: 0.65, offset: 0.55, easing: 'ease-out' },
+      { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(1.55)`, opacity: 0 },
+    ], { duration: 480 + i * 55, easing: 'linear', fill: 'forwards' });
+    setTimeout(() => p.remove(), 560 + i * 55);
+  }
+  return created;
+}
+
+/** Subtle GPU camera zoom & pan on .stage-arena toward an impact focal point (frame-accurate linear outer timeline). */
+function cameraFocus(arena, tx = 0, zoom = 1.058, dur = 820, peak = 0.48) {
+  if (!arena) return null;
+  const holdEnd = Math.min(0.84, peak + 0.2);
+  return arena.animate([
+    { transform: 'translate(0, 0) scale(1)', easing: 'cubic-bezier(.22,.8,.36,1)' },
+    { transform: `translate(${tx.toFixed(1)}px, -5px) scale(${zoom})`, offset: peak, easing: 'linear' },
+    { transform: `translate(${(tx * 0.85).toFixed(1)}px, -4px) scale(${(1 + (zoom - 1) * 0.85).toFixed(3)})`, offset: holdEnd, easing: 'ease-in-out' },
+    { transform: 'translate(0, 0) scale(1)' },
+  ], { duration: dur, easing: 'linear' });
+}
+
+function spawnParticles(layer, x, y, { count = 10, kind = 'page', color = '#FAF1DF', spread = 105, dur = 820 } = {}) {
+  const created = [];
   for (let i = 0; i < count; i++) {
     const p = document.createElement('div');
     p.className = `vfx-part vfx-part-${kind}`;
@@ -73,15 +178,18 @@ function spawnParticles(layer, x, y, { count = 10, kind = 'page', color = '#FAF1
     const dy = Math.sin(ang) * dist - 22;
     const rot = (Math.random() - 0.5) * 360;
     layer.appendChild(p);
+    created.push(p);
     p.animate([
       { transform: 'translate(-50%, -50%) scale(.65) rotate(0deg)', opacity: 1 },
       { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${(dy + 28).toFixed(1)}px)) scale(1.05) rotate(${rot.toFixed(0)}deg)`, opacity: 0 },
     ], { duration: dur, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
     setTimeout(() => p.remove(), dur + 50);
   }
+  return created;
 }
 
-function spawnShieldDome(layer, x, y, defenseId) {
+/** Paint-styled shield ward dome. When persist=true, lingers into Beat 2 to visibly parry enemy strikes! */
+function spawnShieldDome(layer, x, y, defenseId, { persist = false } = {}) {
   const el = document.createElement('div');
   el.className = `vfx-shield vfx-shield-${defenseId}`;
   el.style.left = `${x}px`;
@@ -96,39 +204,68 @@ function spawnShieldDome(layer, x, y, defenseId) {
   };
   const sp = spMap[defenseId];
   if (sp) {
-    el.innerHTML = `<div class="vfx-shield-aura"></div><img src="${sprite(sp)}" width="112" height="112" alt="" draggable="false">`;
+    el.innerHTML = `<div class="vfx-shield-aura"></div><img src="${sprite(sp)}" width="114" height="114" alt="" draggable="false">`;
   } else {
-    el.innerHTML = '<svg viewBox="0 0 140 140" width="136" height="136"><polygon points="70,8 124,38 124,102 70,132 16,102 16,38" fill="rgba(165,240,255,.28)" stroke="#b8f4ff" stroke-width="5"/></svg>';
+    el.innerHTML = '<div class="vfx-shield-aura"></div><svg viewBox="0 0 140 140" width="136" height="136"><polygon points="70,8 124,38 124,102 70,132 16,102 16,38" fill="rgba(165,240,255,.3)" stroke="#b8f4ff" stroke-width="5"/></svg>';
   }
   layer.appendChild(el);
+  if (persist) {
+    el.animate([
+      { transform: 'translate(-50%, -50%) scale(.35) rotate(-10deg)', opacity: 0 },
+      { transform: 'translate(-50%, -50%) scale(1.12) rotate(2deg)', opacity: 1, offset: 0.45 },
+      { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 0.94 },
+    ], { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+    return {
+      el,
+      flareParry() {
+        el.animate([
+          { transform: 'translate(-50%, -50%) scale(1)', filter: 'brightness(1)' },
+          { transform: 'translate(-50%, -50%) scale(1.28) rotate(4deg)', filter: 'brightness(2)', offset: 0.32 },
+          { transform: 'translate(-50%, -50%) scale(1.06)', filter: 'brightness(1.2)', offset: 0.72 },
+          { transform: 'translate(-50%, -50%) scale(1.22)', opacity: 0 },
+        ], { duration: 540, easing: 'ease-out', fill: 'forwards' });
+        setTimeout(() => el.remove(), 580);
+      },
+      fadeOut() {
+        el.animate([
+          { transform: 'translate(-50%, -50%) scale(1)', opacity: 0.92 },
+          { transform: 'translate(-50%, -50%) scale(1.16)', opacity: 0 },
+        ], { duration: 360, easing: 'ease-out', fill: 'forwards' });
+        setTimeout(() => el.remove(), 400);
+      },
+    };
+  }
   el.animate([
     { transform: 'translate(-50%, -50%) scale(.35) rotate(-8deg)', opacity: 0 },
-    { transform: 'translate(-50%, -50%) scale(1.1) rotate(2deg)', opacity: 1, offset: 0.2 },
-    { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 0.96, offset: 0.8 },
-    { transform: 'translate(-50%, -50%) scale(1.15)', opacity: 0 },
-  ], { duration: 1380, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => el.remove(), 1420);
+    { transform: 'translate(-50%, -50%) scale(1.12) rotate(2deg)', opacity: 1, offset: 0.22 },
+    { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 0.96, offset: 0.78 },
+    { transform: 'translate(-50%, -50%) scale(1.16)', opacity: 0 },
+  ], { duration: 1200, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), 1240);
+  return { el, flareParry() {}, fadeOut() { el.remove(); } };
 }
 
-function spawnProjectile(layer, x1, y1, x2, y2, { kind = 'page', dur = 540, delay = 0, arc = -46 } = {}) {
+function spawnProjectile(layer, x1, y1, x2, y2, { kind = 'page', dur = 500, delay = 0, arc = -44 } = {}) {
   const el = document.createElement('div');
   el.className = `vfx-proj vfx-proj-${kind}`;
   el.style.left = `${x1}px`;
   el.style.top = `${y1}px`;
   if (kind === 'quill') el.innerHTML = `<img src="${sprite('core-quill')}" width="46" height="46" alt="" draggable="false">`;
   else if (kind === 'footnote') el.innerHTML = `<img src="${sprite('gear-footnote')}" width="42" height="42" alt="" draggable="false">`;
-  else if (kind === 'book') el.innerHTML = `<img src="${sprite('foe-chaos-book1')}" width="54" height="40" alt="" draggable="false">`;
-  else if (kind === 'bolt') el.innerHTML = '<svg viewBox="0 0 36 24" width="38" height="26"><polygon points="2,12 18,2 16,10 34,12 16,14 18,22" fill="#ffe184" stroke="#241a11" stroke-width="2"/></svg>';
+  else if (kind === 'book') el.innerHTML = `<img src="${sprite('foe-chaos-book1')}" width="56" height="42" alt="" draggable="false">`;
+  else if (kind === 'book2') el.innerHTML = `<img src="${sprite('foe-chaos-book2')}" width="56" height="42" alt="" draggable="false">`;
+  else if (kind === 'bolt') el.innerHTML = '<svg viewBox="0 0 38 24" width="42" height="26"><polygon points="2,12 18,2 16,10 36,12 16,14 18,22" fill="#ffe184" stroke="#241a11" stroke-width="2"/></svg>';
   else el.innerHTML = '<svg viewBox="0 0 28 34" width="28" height="34"><rect x="2" y="2" width="24" height="30" rx="2" fill="#FAF1DF" stroke="#241a11" stroke-width="2"/><path d="M7 10 H21 M7 16 H18 M7 22 H20" stroke="#baa57e" stroke-width="1.6"/></svg>';
   layer.appendChild(el);
   const dx = x2 - x1;
   const dy = y2 - y1;
   el.animate([
-    { transform: 'translate(-50%, -50%) scale(.7) rotate(0deg)', opacity: 0.92 },
-    { transform: `translate(calc(-50% + ${(dx * 0.5).toFixed(1)}px), calc(-50% + ${(dy * 0.5 + arc).toFixed(1)}px)) scale(1.14) rotate(${dx > 0 ? 180 : -180}deg)`, opacity: 1, offset: 0.5 },
+    { transform: 'translate(-50%, -50%) scale(.7) rotate(0deg)', opacity: 0.95 },
+    { transform: `translate(calc(-50% + ${(dx * 0.5).toFixed(1)}px), calc(-50% + ${(dy * 0.5 + arc).toFixed(1)}px)) scale(1.18) rotate(${dx > 0 ? 180 : -180}deg)`, opacity: 1, offset: 0.5 },
     { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(.95) rotate(${dx > 0 ? 360 : -360}deg)`, opacity: 0.96 },
   ], { duration: dur, delay, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards' });
   setTimeout(() => el.remove(), dur + delay + 40);
+  return el;
 }
 
 function spawnBeam(layer, x1, y1, x2, y2, kind = 'whip') {
@@ -137,35 +274,70 @@ function spawnBeam(layer, x1, y1, x2, y2, kind = 'whip') {
   const w = layer.clientWidth || 800;
   const h = layer.clientHeight || 280;
   if (kind === 'spotlight') {
-    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><polygon points="${x1},${y1 - 14} ${x2 + 48},${y2 - 86} ${x2 + 48},${y2 + 86} ${x1},${y1 + 14}" fill="rgba(255,233,142,.46)" stroke="#ffe082" stroke-width="3"/></svg>`;
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+      <polygon points="${x1},${y1 - 12} ${x2 + 64},${y2 - 96} ${x2 + 64},${y2 + 96} ${x1},${y1 + 12}" fill="rgba(255,233,142,.42)" stroke="#ffe082" stroke-width="3"/>
+      <polygon points="${x1},${y1 - 5} ${x2 + 56},${y2 - 48} ${x2 + 56},${y2 + 48} ${x1},${y1 + 5}" fill="rgba(255,252,224,.34)"/>
+    </svg>`;
   } else if (kind === 'tangle') {
     const mx = (x1 + x2) / 2;
     el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
-      <path d="M${x1} ${y1} Q${mx} ${y1 - 40} ${x2} ${y2 - 12}" fill="none" stroke="#b46c6d" stroke-width="8" stroke-linecap="round"/>
-      <path d="M${x1} ${y1 + 8} Q${mx} ${y1 + 44} ${x2} ${y2 + 12}" fill="none" stroke="#8b768f" stroke-width="7" stroke-linecap="round"/>
+      <path d="M${x1} ${y1} C${mx - 40} ${y1 - 54} ${mx + 40} ${y2 + 46} ${x2} ${y2 - 12}" fill="none" stroke="#241a11" stroke-width="11" stroke-linecap="round"/>
+      <path d="M${x1} ${y1} C${mx - 40} ${y1 - 54} ${mx + 40} ${y2 + 46} ${x2} ${y2 - 12}" fill="none" stroke="#c85a64" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M${x1} ${y1 + 10} C${mx - 30} ${y1 + 52} ${mx + 30} ${y2 - 44} ${x2} ${y2 + 12}" fill="none" stroke="#241a11" stroke-width="10" stroke-linecap="round"/>
+      <path d="M${x1} ${y1 + 10} C${mx - 30} ${y1 + 52} ${mx + 30} ${y2 - 44} ${x2} ${y2 + 12}" fill="none" stroke="#9674a8" stroke-width="5.5" stroke-linecap="round"/>
+      <ellipse cx="${x2}" cy="${y2}" rx="46" ry="16" fill="none" stroke="#e07b84" stroke-width="5" stroke-dasharray="14 8"/>
+    </svg>`;
+  } else if (kind === 'snare') {
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+      <ellipse cx="${x2}" cy="${y2 - 12}" rx="56" ry="18" fill="none" stroke="#241a11" stroke-width="9"/>
+      <ellipse cx="${x2}" cy="${y2 - 12}" rx="56" ry="18" fill="none" stroke="#ffe184" stroke-width="4.5" stroke-dasharray="14 6"/>
+      <ellipse cx="${x2}" cy="${y2 + 16}" rx="50" ry="15" fill="none" stroke="#c92f39" stroke-width="5" stroke-dasharray="12 6"/>
+    </svg>`;
+  } else if (kind === 'slash') {
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+      <path d="M${x2 - 86} ${y2 - 74} Q${x2 + 10} ${y2 - 22} ${x2 + 54} ${y2 + 64}" fill="none" stroke="rgba(255,224,130,.85)" stroke-width="24" stroke-linecap="round"/>
+      <path d="M${x2 - 86} ${y2 - 74} Q${x2 + 10} ${y2 - 22} ${x2 + 54} ${y2 + 64}" fill="none" stroke="#fffdf0" stroke-width="8" stroke-linecap="round"/>
+      <path d="M${x2 - 66} ${y2 - 84} Q${x2 + 24} ${y2 - 30} ${x2 + 62} ${y2 + 44}" fill="none" stroke="#f2c85b" stroke-width="4" stroke-linecap="round" opacity=".8"/>
     </svg>`;
   } else if (kind === 'hammer-arc') {
     el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
-      <path d="M${x2 - 96} ${y2 - 115} Q${x2 + 18} ${y2 - 92} ${x2 + 28} ${y2 + 24}" fill="none" stroke="rgba(255,224,130,.75)" stroke-width="26" stroke-linecap="round"/>
-      <path d="M${x2 - 96} ${y2 - 115} Q${x2 + 18} ${y2 - 92} ${x2 + 28} ${y2 + 24}" fill="none" stroke="#fff8dc" stroke-width="8" stroke-linecap="round"/>
+      <path d="M${x2 - 110} ${y2 - 126} Q${x2 + 24} ${y2 - 96} ${x2 + 34} ${y2 + 30}" fill="none" stroke="rgba(255,224,130,.82)" stroke-width="30" stroke-linecap="round"/>
+      <path d="M${x2 - 110} ${y2 - 126} Q${x2 + 24} ${y2 - 96} ${x2 + 34} ${y2 + 30}" fill="none" stroke="#fffdf2" stroke-width="10" stroke-linecap="round"/>
+    </svg>`;
+  } else if (kind === 'ink') {
+    const mx = (x1 + x2) / 2;
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+      <path d="M${x1} ${y1} Q${mx} ${y1 - 46} ${x2} ${y2}" fill="none" stroke="#182a40" stroke-width="22" stroke-linecap="round"/>
+      <path d="M${x1} ${y1} Q${mx} ${y1 - 46} ${x2} ${y2}" fill="none" stroke="#53c0ff" stroke-width="12" stroke-linecap="round"/>
+      <path d="M${x1} ${y1} Q${mx} ${y1 - 46} ${x2} ${y2}" fill="none" stroke="#e4f7ff" stroke-width="4" stroke-dasharray="16 8" stroke-linecap="round"/>
+    </svg>`;
+  } else if (kind === 'clock') {
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+      <circle cx="${x1}" cy="${y1}" r="74" fill="rgba(255,214,120,.14)" stroke="#ffe082" stroke-width="4" stroke-dasharray="12 6"/>
+      <circle cx="${x1}" cy="${y1}" r="54" fill="none" stroke="#fff6d0" stroke-width="2" stroke-dasharray="4 6"/>
+      <line x1="${x1}" y1="${y1}" x2="${x1}" y2="${y1 - 44}" stroke="#ffe082" stroke-width="4" stroke-linecap="round"/>
+      <line x1="${x1}" y1="${y1}" x2="${x1 + 30}" y2="${y1 + 12}" stroke="#ffe082" stroke-width="3" stroke-linecap="round"/>
     </svg>`;
   } else {
-    const mx = (x1 + x2) / 2;
-    const stroke = kind === 'ink' ? '#63c8ff' : '#c92f39';
+    // Undulating S-curve silk Bookmark Whip with crimson-gold crack!
+    const q1 = x1 + (x2 - x1) * 0.35;
+    const q2 = x1 + (x2 - x1) * 0.68;
     el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
-      <path d="M${x1} ${y1} Q${mx} ${y1 - 58} ${x2} ${y2}" fill="none" stroke="#241a11" stroke-width="12" stroke-linecap="round"/>
-      <path d="M${x1} ${y1} Q${mx} ${y1 - 58} ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="7" stroke-linecap="round"/>
-      <path d="M${x1} ${y1} Q${mx} ${y1 - 58} ${x2} ${y2}" fill="none" stroke="#ffe184" stroke-width="2.5" stroke-dasharray="10 8" stroke-linecap="round"/>
+      <path d="M${x1} ${y1} C${q1} ${y1 - 76} ${q2} ${y2 + 48} ${x2} ${y2}" fill="none" stroke="#241a11" stroke-width="13" stroke-linecap="round"/>
+      <path d="M${x1} ${y1} C${q1} ${y1 - 76} ${q2} ${y2 + 48} ${x2} ${y2}" fill="none" stroke="#c92f39" stroke-width="7.5" stroke-linecap="round"/>
+      <path d="M${x1} ${y1} C${q1} ${y1 - 76} ${q2} ${y2 + 48} ${x2} ${y2}" fill="none" stroke="#ffe184" stroke-width="2.5" stroke-dasharray="10 7" stroke-linecap="round"/>
     </svg>`;
   }
   layer.appendChild(el);
+  const dur = kind === 'slash' ? 460 : 720;
   el.animate([
-    { opacity: 0, transform: 'scaleX(.3)', transformOrigin: `${x1}px ${y1}px` },
-    { opacity: 1, transform: 'scaleX(1)', transformOrigin: `${x1}px ${y1}px`, offset: 0.25 },
-    { opacity: 1, transform: 'scaleX(1)', transformOrigin: `${x1}px ${y1}px`, offset: 0.74 },
+    { opacity: 0, transform: 'scaleX(.26)', transformOrigin: `${x1}px ${y1}px` },
+    { opacity: 1, transform: 'scaleX(1)', transformOrigin: `${x1}px ${y1}px`, offset: 0.22 },
+    { opacity: 1, transform: 'scaleX(1)', transformOrigin: `${x1}px ${y1}px`, offset: 0.72 },
     { opacity: 0, transform: 'scaleX(1.04)', transformOrigin: `${x1}px ${y1}px` },
-  ], { duration: 780, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => el.remove(), 820);
+  ], { duration: dur, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), dur + 40);
+  return el;
 }
 
 /** Giant painted golden Encyclopedia Hammer slamming down with golden trail! */
@@ -174,36 +346,108 @@ function spawnHammerSlam(layer, fx, fy) {
   el.className = 'vfx-tome';
   el.style.left = `${fx}px`;
   el.style.top = `${fy}px`;
-  el.innerHTML = `<img src="${sprite('gear-hammer')}" width="128" height="134" alt="" draggable="false">`;
+  el.innerHTML = `<img src="${sprite('gear-hammer')}" width="140" height="146" alt="" draggable="false">`;
   layer.appendChild(el);
   el.animate([
-    { transform: 'translate(-75%, -195px) scale(.85) rotate(-85deg)', opacity: 0 },
-    { transform: 'translate(-68%, -155px) scale(1.18) rotate(-65deg)', opacity: 1, offset: 0.3 },
-    { transform: 'translate(-48%, -42px) scale(1.15) rotate(28deg)', opacity: 1, offset: 0.62 },
-    { transform: 'translate(-44%, -50px) scale(1.02) rotate(12deg)', opacity: 1, offset: 0.84 },
-    { transform: 'translate(-42%, -38px) scale(.85) rotate(20deg)', opacity: 0 },
-  ], { duration: 900, easing: 'cubic-bezier(.52,.08,.68,.19)', fill: 'forwards' });
-  setTimeout(() => el.remove(), 940);
+    { transform: 'translate(-85%, -205px) scale(.82) rotate(-92deg)', opacity: 0, easing: 'ease-out' },
+    { transform: 'translate(-72%, -166px) scale(1.22) rotate(-70deg)', opacity: 1, offset: 0.34, easing: 'cubic-bezier(.6,.04,.85,.25)' },
+    { transform: 'translate(-46%, -38px) scale(1.24) rotate(32deg)', opacity: 1, offset: 0.56, easing: 'linear' },
+    { transform: 'translate(-46%, -38px) scale(1.2) rotate(28deg)', opacity: 1, offset: 0.68, easing: 'ease-out' },
+    { transform: 'translate(-44%, -46px) scale(1.04) rotate(14deg)', opacity: 1, offset: 0.86, easing: 'ease-in' },
+    { transform: 'translate(-40%, -36px) scale(.86) rotate(22deg)', opacity: 0 },
+  ], { duration: 1080, easing: 'linear', fill: 'forwards' });
+  setTimeout(() => el.remove(), 1120);
+  return el;
 }
 
-function spawnFlyingLostBooks(layer, bx, by, floorY, lostBooks) {
-  lostBooks.forEach((b, i) => {
-    const el = document.createElement('div');
-    el.className = 'vfx-lost-book';
-    el.style.left = `${bx}px`;
-    el.style.top = `${by}px`;
-    el.innerHTML = miniBookHTML(b);
-    layer.appendChild(el);
+function slotSpriteFor(slot, frameId) {
+  if (slot === 'head') return 'bot-head';
+  if (slot === 'armL' || slot === 'armR') return frameId === 'bookworm-runner' ? 'bot-leg' : 'bot-arm';
+  if (slot === 'legL' || slot === 'legR') return frameId === 'popup-hopper' ? 'part-spring-leg' : 'bot-leg';
+  if (slot === 'torso') return frameId === 'bookworm-runner' || frameId === 'accordion-serpent' ? 'part-accordion' : 'bot-torso';
+  if (slot === 'wingL' || slot === 'wingR') return 'part-wing';
+  if (slot === 'crest') return 'part-horns';
+  if (slot === 'halo') return 'part-halo';
+  if (slot === 'kneeL' || slot === 'kneeR' || slot === 'core') return 'core-lamp';
+  if (slot === 'back' && frameId === 'atlas-glider') return 'glider-wings';
+  if (slot === 'neck' || slot === 'tail' || slot === 'ribbonL' || slot === 'ribbonR' || slot === 'back') return 'bot-scarf';
+  return 'bot-base';
+}
+
+const CHILD_SLOTS = {
+  head: ['crest', 'halo', 'lamp'],
+  armL: ['handL'],
+  armR: ['handR'],
+  legL: ['kneeL'],
+  legR: ['kneeR'],
+};
+
+/**
+ * Real-time impact part pop-off: hides knocked-off limb(s) immediately on the
+ * live bot SVG and launches BOTH the actual painted part sprite AND its
+ * heirloom storybook spine arcing & bouncing onto the library floor rug!
+ */
+function detachLiveParts(botEl, layer, arenaRect, bx, by, floorY, lostSlots, books, partBooks, frameId) {
+  lostSlots.forEach((slot, i) => {
+    const slotEl = botEl?.querySelector(`[data-slot="${slot}"]`);
+    let sx = bx;
+    let sy = by;
+    if (slotEl) {
+      const r = slotEl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        sx = r.left + r.width / 2 - arenaRect.left;
+        sy = r.top + r.height / 2 - arenaRect.top;
+      }
+      slotEl.style.opacity = '0';
+      for (const ch of CHILD_SLOTS[slot] || []) {
+        const cel = botEl.querySelector(`[data-slot="${ch}"]`);
+        if (cel) cel.style.opacity = '0';
+      }
+      if (slot === 'armL') botEl.querySelectorAll('.bot-arm-l .gear').forEach((g) => { g.style.opacity = '0'; });
+      if (slot === 'armR') botEl.querySelectorAll('.bot-arm-r .gear').forEach((g) => { g.style.opacity = '0'; });
+      if (slot === 'head' && frameId === 'bookend-beetle') {
+        const bk = botEl.querySelector('[data-slot="back"]');
+        if (bk) bk.style.opacity = '0';
+      }
+    }
+
     const dir = i % 2 === 0 ? -1 : 1;
-    const dx = dir * (58 + i * 28);
-    const drop = Math.max(44, floorY - by);
-    el.animate([
-      { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 1 },
-      { transform: `translate(calc(-50% + ${(dx * 0.55).toFixed(0)}px), calc(-50% - 82px)) scale(1.12) rotate(${dir * 150}deg)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${drop.toFixed(0)}px)) scale(.94) rotate(${dir * 310}deg)`, opacity: 0.96, offset: 0.88 },
-      { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${(drop - 8).toFixed(0)}px)) scale(.88) rotate(${dir * 330}deg)`, opacity: 0 },
-    ], { duration: 940, delay: i * 95, easing: 'cubic-bezier(.25,.5,.5,1)', fill: 'forwards' });
-    setTimeout(() => el.remove(), 990 + i * 95);
+    const dx = dir * (64 + i * 32);
+    const drop = Math.max(38, floorY - sy);
+
+    // 1. Tumbling actual hand-painted bot part cutout!
+    const partEl = document.createElement('div');
+    partEl.className = 'vfx-part-pop';
+    partEl.style.left = `${sx}px`;
+    partEl.style.top = `${sy}px`;
+    partEl.innerHTML = `<img src="${sprite(slotSpriteFor(slot, frameId))}" width="64" height="64" alt="" draggable="false">`;
+    layer.appendChild(partEl);
+    partEl.animate([
+      { transform: 'translate(-50%, -50%) scale(1.08) rotate(0deg)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${(dx * 0.45).toFixed(0)}px), calc(-50% - 76px)) scale(1.16) rotate(${dir * 145}deg)`, opacity: 1, offset: 0.42 },
+      { transform: `translate(calc(-50% + ${(dx * 0.85).toFixed(0)}px), calc(-50% + ${drop.toFixed(0)}px)) scale(.96) rotate(${dir * 275}deg)`, opacity: 0.98, offset: 0.76 },
+      { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${(drop - 16).toFixed(0)}px)) scale(.9) rotate(${dir * 325}deg)`, opacity: 0.92, offset: 0.89 },
+      { transform: `translate(calc(-50% + ${(dx * 1.06).toFixed(0)}px), calc(-50% + ${drop.toFixed(0)}px)) scale(.86) rotate(${dir * 345}deg)`, opacity: 0 },
+    ], { duration: 920, delay: i * 80, easing: 'cubic-bezier(.25,.5,.5,1)', fill: 'forwards' });
+    setTimeout(() => spawnDustPuff(layer, sx + dx * 0.85, floorY, dir, 2), 680 + i * 80);
+    setTimeout(() => partEl.remove(), 980 + i * 80);
+
+    // 2. Companion heirloom painted book spine tumbling out!
+    const book = books[partBooks[slot]] || { id: slot, color: '#7a2e2e' };
+    const bookEl = document.createElement('div');
+    bookEl.className = 'vfx-lost-book';
+    bookEl.style.left = `${sx}px`;
+    bookEl.style.top = `${sy}px`;
+    bookEl.innerHTML = miniBookHTML(book);
+    layer.appendChild(bookEl);
+    const bdx = -dir * (48 + i * 24);
+    bookEl.animate([
+      { transform: 'translate(-50%, -50%) scale(.92) rotate(0deg)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${(bdx * 0.52).toFixed(0)}px), calc(-50% - 86px)) scale(1.1) rotate(${-dir * 165}deg)`, opacity: 1, offset: 0.44 },
+      { transform: `translate(calc(-50% + ${bdx.toFixed(0)}px), calc(-50% + ${drop.toFixed(0)}px)) scale(.92) rotate(${-dir * 315}deg)`, opacity: 0.96, offset: 0.86 },
+      { transform: `translate(calc(-50% + ${bdx.toFixed(0)}px), calc(-50% + ${(drop - 6).toFixed(0)}px)) scale(.86) rotate(${-dir * 335}deg)`, opacity: 0 },
+    ], { duration: 920, delay: 40 + i * 80, easing: 'cubic-bezier(.25,.5,.5,1)', fill: 'forwards' });
+    setTimeout(() => bookEl.remove(), 1000 + i * 80);
   });
 }
 
@@ -218,71 +462,491 @@ function updateMeterDom(root, hp, maxHp, foeName) {
 }
 
 /** Expressive squash-and-stretch hit recoil (plus head snap on articulated rigs!). */
-function recoilEl(el, dx) {
+function recoilEl(el, dx, dur = 620) {
   if (!el) return;
   el.animate([
     { transform: 'translateX(0) scale(1, 1) rotate(0deg)', filter: 'brightness(1)' },
-    { transform: `translateX(${dx}px) scale(1.18, .78) rotate(${dx > 0 ? 11 : -11}deg)`, filter: 'brightness(1.85)', offset: 0.24 },
-    { transform: `translateX(${-dx * 0.3}px) scale(.94, 1.08) rotate(${dx > 0 ? -5 : 5}deg)`, filter: 'brightness(1.2)', offset: 0.62 },
+    { transform: `translateX(${dx}px) scale(1.2, .76) rotate(${dx > 0 ? 13 : -13}deg)`, filter: 'brightness(2)', offset: 0.22 },
+    { transform: `translateX(${-dx * 0.28}px) scale(.93, 1.09) rotate(${dx > 0 ? -5 : 5}deg)`, filter: 'brightness(1.18)', offset: 0.6 },
     { transform: 'translateX(0) scale(1, 1) rotate(0deg)', filter: 'brightness(1)' },
-  ], { duration: 640, easing: 'ease-out' });
+  ], { duration: dur, easing: 'ease-out' });
   const head = el.querySelector('.foe-head, .bot-head, .chaos-eyes');
   if (head) {
     head.animate([
       { transform: 'rotate(0deg)' },
-      { transform: `rotate(${dx > 0 ? 22 : -22}deg) translateY(-6px)`, offset: 0.3 },
+      { transform: `rotate(${dx > 0 ? 24 : -24}deg) translateY(-7px)`, offset: 0.28 },
       { transform: 'rotate(0deg)' },
-    ], { duration: 600, easing: 'ease-out' });
+    ], { duration: dur - 40, easing: 'ease-out' });
   }
 }
 
-/** Animate articulated bot legs in a lively running stride while dashing across the rug. */
-function animateBotStride(botEl, dur = 920) {
+/** Animate articulated bot legs in a lively multi-stride sprint across the rug. */
+function animateBotStride(botEl, dur = 980) {
   const legL = botEl.querySelector('.bot-leg-l');
   const legR = botEl.querySelector('.bot-leg-r');
   if (legL) {
     legL.animate([
       { transform: 'rotate(0deg)' },
-      { transform: 'rotate(-30deg)', offset: 0.22 },
-      { transform: 'rotate(28deg)', offset: 0.48 },
-      { transform: 'rotate(-22deg)', offset: 0.74 },
+      { transform: 'rotate(-36deg)', offset: 0.16 },
+      { transform: 'rotate(34deg)', offset: 0.34 },
+      { transform: 'rotate(-32deg)', offset: 0.52 },
+      { transform: 'rotate(24deg)', offset: 0.72 },
       { transform: 'rotate(0deg)' },
     ], { duration: dur, easing: 'ease-in-out' });
   }
   if (legR) {
     legR.animate([
       { transform: 'rotate(0deg)' },
-      { transform: 'rotate(30deg)', offset: 0.22 },
-      { transform: 'rotate(-28deg)', offset: 0.48 },
-      { transform: 'rotate(22deg)', offset: 0.74 },
+      { transform: 'rotate(36deg)', offset: 0.16 },
+      { transform: 'rotate(-34deg)', offset: 0.34 },
+      { transform: 'rotate(32deg)', offset: 0.52 },
+      { transform: 'rotate(-24deg)', offset: 0.72 },
       { transform: 'rotate(0deg)' },
     ], { duration: dur, easing: 'ease-in-out' });
   }
 }
 
-function animateBotArms(botEl, rFrames, lFrames, dur = 820) {
+function animateBotArms(botEl, rFrames, lFrames, dur = 860) {
   const armR = botEl.querySelector('.bot-arm-r');
   const armL = botEl.querySelector('.bot-arm-l');
-  if (armR && rFrames) armR.animate(rFrames, { duration: dur, easing: 'cubic-bezier(.22,.8,.36,1)' });
-  if (armL && lFrames) armL.animate(lFrames, { duration: dur, easing: 'cubic-bezier(.22,.8,.36,1)' });
+  const smooth = (fs) => fs.map((f) => ({ easing: 'ease-in-out', ...f }));
+  if (armR && rFrames) armR.animate(smooth(rFrames), { duration: dur, easing: 'linear' });
+  if (armL && lFrames) armL.animate(smooth(lFrames), { duration: dur, easing: 'linear' });
 }
 
-function shakeStage(stage) {
+function shakeStage(stage, intensity = 1) {
   if (!stage) return;
+  const s = intensity;
   stage.animate([
     { transform: 'translate(0, 0)' },
-    { transform: 'translate(-6px, 3px)' },
-    { transform: 'translate(6px, -3px)' },
-    { transform: 'translate(-3px, 2px)' },
+    { transform: `translate(${(-7 * s).toFixed(1)}px, ${(3.5 * s).toFixed(1)}px)` },
+    { transform: `translate(${(7 * s).toFixed(1)}px, ${(-3.5 * s).toFixed(1)}px)` },
+    { transform: `translate(${(-4 * s).toFixed(1)}px, ${(2 * s).toFixed(1)}px)` },
+    { transform: `translate(${(2.5 * s).toFixed(1)}px, ${(-1.5 * s).toFixed(1)}px)` },
     { transform: 'translate(0, 0)' },
-  ], { duration: 340, easing: 'ease-out' });
+  ], { duration: 360, easing: 'ease-out' });
+}
+
+function createCutsceneBanner(layer, text) {
+  const el = document.createElement('div');
+  el.className = 'vfx-cutscene-banner';
+  el.textContent = text;
+  layer.appendChild(el);
+  el.animate([
+    { transform: 'translate(-50%, -14px) scale(.92)', opacity: 0 },
+    { transform: 'translate(-50%, 0) scale(1)', opacity: 1 },
+  ], { duration: 340, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+  return {
+    el,
+    setText(msg, dramatic = false) {
+      el.classList.toggle('is-dramatic', dramatic);
+      el.textContent = msg;
+      el.animate([
+        { transform: 'translate(-50%, 0) scale(.9)', opacity: 0.7 },
+        { transform: 'translate(-50%, 0) scale(1.06)', opacity: 1, offset: 0.45 },
+        { transform: 'translate(-50%, 0) scale(1)', opacity: 1 },
+      ], { duration: 320, easing: 'ease-out', fill: 'forwards' });
+    },
+    dismiss() {
+      el.animate([
+        { transform: 'translate(-50%, 0) scale(1)', opacity: 1 },
+        { transform: 'translate(-50%, -10px) scale(.94)', opacity: 0 },
+      ], { duration: 320, easing: 'ease-in', fill: 'forwards' });
+      setTimeout(() => el.remove(), 350);
+    },
+  };
 }
 
 /**
- * Run a full multi-limb choreographed 2-beat (+ Surge/Victory Beat 3) battle
- * sequence for one resolved turn. State math stays 100% pure in fight.js.
+ * Animated entrance cutscene when a fight begins (or when "Replay intro" is clicked):
+ * - Fight 1: Chaos (the book whirlwind) spirals down the moonlit staircase, conjures
+ *   Dog-Ear's 6 painted parts out of the vortex one-by-one onto Dog-Ear's live rig,
+ *   whips back up into the shadows, and Dog-Ear stumbles clumsily into being!
+ * - Fight 2: Loose pages & open books from across the library swirl into Chaos as it
+ *   descends from the arched window.
  */
-export async function playTurnFX({ root, prevState, nextState, action, events, books, partBooks = {}, foeName, isAlive, onSfx = () => {} }) {
+export async function playFightEntranceFX({ root, fightNum, isAlive, onSfx = () => {}, onCleanup = () => {} }) {
+  const arena = root.querySelector('.stage-arena');
+  const layer = root.querySelector('.arena-vfx');
+  const botEl = root.querySelector('.bot-wrap');
+  const foeEl = root.querySelector('.foe-wrap');
+  const stage = root.querySelector('.stage');
+  if (!arena || !layer || !botEl || !foeEl) return;
+
+  const ar = arena.getBoundingClientRect();
+  const br = botEl.getBoundingClientRect();
+  const fr = foeEl.getBoundingClientRect();
+  if (!ar.width || !fr.width) return;
+
+  const bx = br.left + br.width / 2 - ar.left;
+  const by = br.top + br.height * 0.5 - ar.top;
+  const fx = fr.left + fr.width / 2 - ar.left;
+  const fy = fr.top + fr.height * 0.5 - ar.top;
+  const floorY = Math.max(br.bottom, fr.bottom) - ar.top - 8;
+
+  const tempNodes = [];
+  const activeAnims = [];
+  const hiddenBones = [];
+  const trackNode = (el) => { if (el) tempNodes.push(el); return el; };
+  const trackAnim = (a) => { if (a) activeAnims.push(a); return a; };
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    for (const a of activeAnims) { try { a.cancel(); } catch { /* ignore */ } }
+    for (const b of hiddenBones) { b.style.opacity = ''; }
+    for (const n of tempNodes) { try { n.remove(); } catch { /* ignore */ } }
+  };
+  onCleanup(cleanup);
+
+  if (Number(fightNum) === 1) {
+    // ---- FIGHT 1: CHAOS CONJURES DOG-EAR → DOG-EAR STUMBLES INTO BEING ----
+    const foeSvg = foeEl.querySelector('.foe-dogear');
+    const boneSelectors = ['.foe-shadow', '.foe-leg-l', '.foe-leg-r', '.foe-torso', '.foe-arm-l', '.foe-arm-r', '.foe-head'];
+    const boneMap = {};
+    for (const sel of boneSelectors) {
+      const el = foeSvg?.querySelector(sel);
+      if (el) {
+        el.style.opacity = '0';
+        hiddenBones.push(el);
+        boneMap[sel] = el;
+      }
+    }
+
+    const dim = spawnSuperDim(stage, 3300, 0.44);
+    trackNode(dim.el);
+    const banner = createCutsceneBanner(layer, 'Chaos swirls down the stairs, conjuring Dog-Ear!');
+    trackNode(banner.el);
+
+    // Swirling amber-crimson conjuration vortex ring right on the library rug under Dog-Ear's feet
+    const vortex = trackNode(document.createElement('div'));
+    vortex.className = 'vfx-vortex';
+    vortex.style.left = `${fx}px`;
+    vortex.style.top = `${floorY - 18}px`;
+    vortex.innerHTML = '<div class="vfx-vortex-ring"></div><div class="vfx-vortex-core"></div>';
+    layer.appendChild(vortex);
+    trackAnim(vortex.animate([
+      { transform: 'translate(-50%, -50%) scale(.15)', opacity: 0, easing: 'ease-out' },
+      { transform: 'translate(-50%, -50%) scale(1.06)', opacity: 1, offset: 0.16, easing: 'linear' },
+      { transform: 'translate(-50%, -50%) scale(1)', opacity: 0.94, offset: 0.84, easing: 'ease-in' },
+      { transform: 'translate(-50%, -50%) scale(.2)', opacity: 0 },
+    ], { duration: 2950, easing: 'linear', fill: 'forwards' }));
+
+    // Live Chaos whirlwind actor swooping down the moonlit staircase!
+    const chaosActor = trackNode(document.createElement('div'));
+    chaosActor.className = 'vfx-intro-chaos';
+    chaosActor.style.left = `${fx}px`;
+    chaosActor.style.top = `${fy}px`;
+    chaosActor.innerHTML = renderChaos({ mood: 'idle', id: 'intro-chaos', label: '' });
+    layer.appendChild(chaosActor);
+
+    const startDx = ar.width * 0.52 - fx;
+    const startDy = -fy - 36;
+    onSfx('page');
+    trackAnim(chaosActor.animate([
+      { transform: `translate(calc(-50% + ${startDx.toFixed(0)}px), calc(-50% + ${startDy.toFixed(0)}px)) scale(.28) rotate(-22deg)`, opacity: 0, easing: 'ease-out' },
+      { transform: `translate(calc(-50% + ${(startDx * 0.55 - 32).toFixed(0)}px), calc(-50% + ${(startDy * 0.4).toFixed(0)}px)) scale(.72) rotate(14deg)`, opacity: 1, offset: 0.45, easing: 'ease-in-out' },
+      { transform: 'translate(calc(-50% + 26px), calc(-50% - 34px)) scale(.96) rotate(-8deg)', opacity: 1, offset: 0.82, easing: 'ease-out' },
+      { transform: 'translate(calc(-50% + 22px), calc(-50% - 30px)) scale(.92) rotate(4deg)', opacity: 1 },
+    ], { duration: 840, easing: 'linear', fill: 'forwards' }));
+
+    // Stacksmith perks up and leans slightly back watching Chaos descend
+    trackAnim(botEl.animate([
+      { transform: 'translateX(0) rotate(0deg)' },
+      { transform: 'translateX(-10px) rotate(-5deg)', offset: 0.45 },
+      { transform: 'translateX(-6px) rotate(-3deg)' },
+    ], { duration: 840, easing: 'ease-out', fill: 'forwards' }));
+
+    spawnParticles(layer, ar.width * 0.56, Math.max(24, fy - 70), { count: 9, kind: 'page', spread: 96, dur: 760 });
+    await wait(780);
+    if (!isAlive()) { cleanup(); return; }
+
+    // Phase 2: Chaos whips Dog-Ear's 6 painted parts out of the whirlwind one by one!
+    banner.setText('Loose books whip together into a crooked monster…');
+    trackAnim(chaosActor.animate([
+      { transform: 'translate(calc(-50% + 22px), calc(-50% - 30px)) scale(.92) rotate(4deg)' },
+      { transform: 'translate(calc(-50% + 44px), calc(-50% - 42px)) scale(.98) rotate(-10deg)', offset: 0.25 },
+      { transform: 'translate(calc(-50% + 12px), calc(-50% - 26px)) scale(.9) rotate(12deg)', offset: 0.55 },
+      { transform: 'translate(calc(-50% + 36px), calc(-50% - 38px)) scale(.98) rotate(-8deg)', offset: 0.8 },
+      { transform: 'translate(calc(-50% + 24px), calc(-50% - 34px)) scale(.94) rotate(5deg)' },
+    ], { duration: 1560, easing: 'ease-in-out', fill: 'forwards' }));
+
+    const scale = fr.height / 350;
+    const conjuredParts = [
+      { sel: '.foe-leg-l', sp: 'foe-dogear-leg-l', w: 54, h: 92, ox: -28 * scale, oy: 82 * scale, sfx: 'thunk', dust: true },
+      { sel: '.foe-leg-r', sp: 'foe-dogear-leg-r', w: 60, h: 92, ox: 28 * scale, oy: 82 * scale, sfx: 'thunk', dust: true },
+      { sel: '.foe-torso', sp: 'foe-dogear-torso', w: 112, h: 92, ox: 0, oy: 6 * scale, sfx: 'clink', shock: true },
+      { sel: '.foe-arm-l', sp: 'foe-dogear-arm-l', w: 94, h: 64, ox: -68 * scale, oy: -12 * scale, sfx: 'click', flip: true },
+      { sel: '.foe-arm-r', sp: 'foe-dogear-arm-r', w: 92, h: 62, ox: 66 * scale, oy: -8 * scale, sfx: 'click' },
+      { sel: '.foe-head', sp: 'foe-dogear-head', w: 110, h: 96, ox: 0, oy: -78 * scale, sfx: 'thunk', crown: true },
+    ];
+
+    for (let i = 0; i < conjuredParts.length; i++) {
+      if (!isAlive()) { cleanup(); return; }
+      const p = conjuredParts[i];
+      const srcX = fx + 26 + (i % 2 ? 32 : -24);
+      const srcY = fy - 42 + (i % 3 - 1) * 18;
+      const dstX = fx + p.ox;
+      const dstY = fy + p.oy;
+      const flyer = trackNode(document.createElement('div'));
+      flyer.className = 'vfx-conjure-part';
+      flyer.style.left = `${srcX}px`;
+      flyer.style.top = `${srcY}px`;
+      flyer.innerHTML = `<img src="${sprite(p.sp)}" width="${Math.round(p.w * Math.max(0.65, scale))}" height="${Math.round(p.h * Math.max(0.65, scale))}" alt="" draggable="false" style="${p.flip ? 'transform:scaleX(-1)' : ''}">`;
+      layer.appendChild(flyer);
+      const dx = dstX - srcX;
+      const dy = dstY - srcY;
+      const arcX = (i % 2 ? 1 : -1) * 58;
+      const arcY = -48;
+      trackAnim(flyer.animate([
+        { transform: 'translate(-50%, -50%) scale(.28) rotate(-140deg)', opacity: 0.4 },
+        { transform: `translate(calc(-50% + ${(dx * 0.5 + arcX).toFixed(0)}px), calc(-50% + ${(dy * 0.5 + arcY).toFixed(0)}px)) scale(1.16) rotate(${i % 2 ? 45 : -45}deg)`, opacity: 1, offset: 0.52 },
+        { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${dy.toFixed(0)}px)) scale(1) rotate(0deg)`, opacity: 1 },
+      ], { duration: 245, easing: 'cubic-bezier(.22,.85,.32,1)', fill: 'forwards' }));
+
+      await wait(230);
+      if (!isAlive()) { cleanup(); return; }
+      flyer.remove();
+
+      if (i === 0 && boneMap['.foe-shadow']) boneMap['.foe-shadow'].style.opacity = '1';
+      const bone = boneMap[p.sel];
+      if (bone) {
+        bone.style.opacity = '1';
+        trackAnim(bone.animate([
+          { transform: 'scale(1.42) rotate(-10deg)' },
+          { transform: 'scale(.9) rotate(5deg)', offset: 0.55 },
+          { transform: 'scale(1) rotate(0deg)' },
+        ], { duration: 300, easing: 'cubic-bezier(.22,1.35,.36,1)' }));
+      }
+      onSfx(p.sfx);
+      spawnParticles(layer, dstX, dstY, { count: p.crown ? 10 : 5, kind: 'spark', color: p.crown ? '#ffe082' : '#ff9f70', spread: 58, dur: 460 });
+      if (p.dust) spawnDustPuff(layer, dstX, floorY, i === 0 ? -1 : 1, 2);
+      if (p.shock) {
+        spawnShockwave(layer, dstX, dstY, '#ffba73', 76);
+        spawnParticles(layer, dstX, dstY, { count: 6, kind: 'page', spread: 74, dur: 540 });
+      }
+      if (p.crown) {
+        spawnStarburst(layer, dstX, dstY, '#ffe082', 88);
+        spawnShockwave(layer, dstX, dstY, '#ffe082', 92);
+      }
+    }
+
+    await wait(140);
+    if (!isAlive()) { cleanup(); return; }
+
+    // Phase 3: Chaos zips triumphantly back up into the Nonfiction balcony!
+    onSfx('page');
+    spawnParticles(layer, fx + 24, fy - 34, { count: 10, kind: 'page', spread: 112, dur: 660 });
+    trackAnim(chaosActor.animate([
+      { transform: 'translate(calc(-50% + 24px), calc(-50% - 34px)) scale(.94) rotate(5deg)', opacity: 1 },
+      { transform: 'translate(calc(-50% + 42px), calc(-50% - 62px)) scale(1.08) rotate(-14deg)', opacity: 1, offset: 0.25 },
+      { transform: `translate(calc(-50% + ${startDx.toFixed(0)}px), calc(-50% + ${(startDy - 36).toFixed(0)}px)) scale(.24) rotate(28deg)`, opacity: 0 },
+    ], { duration: 560, easing: 'cubic-bezier(.45,.05,.65,.95)', fill: 'forwards' }));
+
+    await wait(440);
+    if (!isAlive()) { cleanup(); return; }
+    chaosActor.remove();
+
+    // Phase 4: DOG-EAR STUMBLES CLUMSILY INTO BEING!
+    banner.setText('DOG-EAR STUMBLES LOOSE!', true);
+    const foeLegL = foeSvg?.querySelector('.foe-leg-l');
+    const foeLegR = foeSvg?.querySelector('.foe-leg-r');
+    const foeArmL = foeSvg?.querySelector('.foe-arm-l');
+    const foeArmR = foeSvg?.querySelector('.foe-arm-r');
+    const foeHead = foeSvg?.querySelector('.foe-head');
+
+    // Whole-body clumsy stumble: nose-dive tip -> frantic backward catch -> crooked double-stomp!
+    trackAnim(foeEl.animate([
+      { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', easing: 'ease-in' },
+      { transform: 'translate(-38px, 6px) scale(1.06, .94) rotate(-19deg)', offset: 0.22, easing: 'ease-out' },
+      { transform: 'translate(-48px, 12px) scale(1.12, .88) rotate(-24deg)', offset: 0.34, easing: 'ease-in-out' },
+      { transform: 'translate(24px, -12px) scale(.94, 1.08) rotate(16deg)', offset: 0.58, easing: 'ease-in' },
+      { transform: 'translate(-12px, 4px) scale(1.18, .82) rotate(-8deg)', offset: 0.78, easing: 'ease-out' },
+      { transform: 'translate(2px, -6px) scale(.96, 1.05) rotate(3deg)', offset: 0.9, easing: 'ease-out' },
+      { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
+    ], { duration: 1360, easing: 'linear' }));
+
+    // Frantically windmilling wooden ruler arms!
+    if (foeArmL) {
+      trackAnim(foeArmL.animate([
+        { transform: 'rotate(0deg)', easing: 'ease-in-out' },
+        { transform: 'rotate(-80deg)', offset: 0.28, easing: 'ease-in-out' },
+        { transform: 'rotate(70deg)', offset: 0.58, easing: 'ease-in-out' },
+        { transform: 'rotate(-42deg)', offset: 0.78, easing: 'ease-out' },
+        { transform: 'rotate(0deg)' },
+      ], { duration: 1360, easing: 'linear' }));
+    }
+    if (foeArmR) {
+      trackAnim(foeArmR.animate([
+        { transform: 'rotate(0deg)', easing: 'ease-in-out' },
+        { transform: 'rotate(88deg)', offset: 0.28, easing: 'ease-in-out' },
+        { transform: 'rotate(-82deg)', offset: 0.58, easing: 'ease-in-out' },
+        { transform: 'rotate(44deg)', offset: 0.78, easing: 'ease-out' },
+        { transform: 'rotate(0deg)' },
+      ], { duration: 1360, easing: 'linear' }));
+    }
+    // Slipping, kicking book-pile legs!
+    if (foeLegL) {
+      trackAnim(foeLegL.animate([
+        { transform: 'rotate(0deg)', easing: 'ease-in-out' },
+        { transform: 'rotate(32deg) translateY(-6px)', offset: 0.26, easing: 'ease-in-out' },
+        { transform: 'rotate(-28deg) translateY(-12px)', offset: 0.58, easing: 'ease-in-out' },
+        { transform: 'rotate(8deg) translateY(2px)', offset: 0.78, easing: 'ease-out' },
+        { transform: 'rotate(0deg)' },
+      ], { duration: 1360, easing: 'linear' }));
+    }
+    if (foeLegR) {
+      trackAnim(foeLegR.animate([
+        { transform: 'rotate(0deg)', easing: 'ease-in-out' },
+        { transform: 'rotate(-30deg)', offset: 0.28, easing: 'ease-in-out' },
+        { transform: 'rotate(36deg) translateY(-10px)', offset: 0.58, easing: 'ease-in-out' },
+        { transform: 'rotate(-6deg) translateY(2px)', offset: 0.78, easing: 'ease-out' },
+        { transform: 'rotate(0deg)' },
+      ], { duration: 1360, easing: 'linear' }));
+    }
+    // Stacked 4-book head wobbling precariously as if about to topple right off!
+    if (foeHead) {
+      trackAnim(foeHead.animate([
+        { transform: 'rotate(0deg)', easing: 'ease-in-out' },
+        { transform: 'rotate(-28deg) translate(-7px, 4px)', offset: 0.3, easing: 'ease-in-out' },
+        { transform: 'rotate(24deg) translate(7px, -6px)', offset: 0.58, easing: 'ease-in-out' },
+        { transform: 'rotate(-10deg)', offset: 0.8, easing: 'ease-out' },
+        { transform: 'rotate(0deg)' },
+      ], { duration: 1360, easing: 'linear' }));
+    }
+
+    // Beat A stumble slip FX
+    onSfx('page');
+    spawnDustPuff(layer, fx - 28, floorY, 1, 3);
+    spawnParticles(layer, fx - 14, fy - 42, { count: 6, kind: 'page', spread: 72, dur: 660 });
+    await wait(440);
+    if (!isAlive()) { cleanup(); return; }
+
+    // Beat B backward overcorrection catch FX
+    onSfx('click');
+    spawnDustPuff(layer, fx + 24, floorY, -1, 3);
+    spawnParticles(layer, fx + 8, fy - 24, { count: 6, kind: 'page', spread: 80, dur: 640 });
+    await wait(580);
+    if (!isAlive()) { cleanup(); return; }
+
+    // Beat C recovery stomp + Stacksmith dropping into heroic combat readiness!
+    onSfx('thunk');
+    shakeStage(stage, 0.75);
+    spawnDustPuff(layer, fx - 22, floorY, -1, 3);
+    spawnDustPuff(layer, fx + 22, floorY, 1, 3);
+    spawnShockwave(layer, fx, floorY - 12, '#e4b64f', 78);
+
+    trackAnim(botEl.animate([
+      { transform: 'translateX(-6px) rotate(-3deg)', easing: 'ease-in' },
+      { transform: 'translate(-12px, 8px) scale(1.08, .9) rotate(-5deg)', offset: 0.35, easing: 'ease-out' },
+      { transform: 'translate(8px, -10px) scale(.98, 1.04) rotate(5deg)', offset: 0.68, easing: 'ease-out' },
+      { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
+    ], { duration: 540, easing: 'linear', fill: 'forwards' }));
+    animateBotArms(botEl, [
+      { transform: 'rotate(0deg)' },
+      { transform: 'rotate(-54deg)', offset: 0.55 },
+      { transform: 'rotate(0deg)' },
+    ], [
+      { transform: 'rotate(0deg)' },
+      { transform: 'rotate(36deg)', offset: 0.55 },
+      { transform: 'rotate(0deg)' },
+    ], 540);
+    spawnDustPuff(layer, bx, floorY, -1, 2);
+
+    await wait(560);
+    if (!isAlive()) { cleanup(); return; }
+    banner.dismiss();
+    await wait(340);
+    cleanup();
+    return;
+  }
+
+  // ---- FIGHT 2: CHAOS WHIRLWIND BOSS DESCENT ----
+  const chaosSvg = foeEl.querySelector('.foe-chaos');
+  const chaosRoot = chaosSvg?.querySelector('.foe-root');
+  const chaosShadow = chaosSvg?.querySelector('.foe-shadow');
+  if (chaosRoot) { chaosRoot.style.opacity = '0'; hiddenBones.push(chaosRoot); }
+  if (chaosShadow) { chaosShadow.style.opacity = '0'; hiddenBones.push(chaosShadow); }
+
+  const dim = spawnSuperDim(stage, 2300, 0.48);
+  trackNode(dim.el);
+  const banner = createCutsceneBanner(layer, 'Every loose page in the library swirls into Chaos!');
+  trackNode(banner.el);
+
+  const vortex = trackNode(document.createElement('div'));
+  vortex.className = 'vfx-vortex';
+  vortex.style.left = `${fx}px`;
+  vortex.style.top = `${floorY - 18}px`;
+  vortex.innerHTML = '<div class="vfx-vortex-ring"></div><div class="vfx-vortex-core"></div>';
+  layer.appendChild(vortex);
+  trackAnim(vortex.animate([
+    { transform: 'translate(-50%, -50%) scale(.15)', opacity: 0, easing: 'ease-out' },
+    { transform: 'translate(-50%, -50%) scale(1.14)', opacity: 1, offset: 0.35, easing: 'linear' },
+    { transform: 'translate(-50%, -50%) scale(1.04)', opacity: 0.9, offset: 0.8, easing: 'ease-in' },
+    { transform: 'translate(-50%, -50%) scale(.2)', opacity: 0 },
+  ], { duration: 1950, easing: 'linear', fill: 'forwards' }));
+
+  // Pull orbiting storybooks and loose pages inward from all around the hall!
+  onSfx('page');
+  const origins = [
+    [ar.width * 0.25, 22, 'book'],
+    [ar.width * 0.88, 18, 'book2'],
+    [ar.width * 0.42, floorY - 12, 'page'],
+    [ar.width * 0.95, fy - 30, 'page'],
+    [ar.width * 0.55, 8, 'page'],
+    [ar.width * 0.72, floorY - 6, 'book'],
+  ];
+  origins.forEach(([ox, oy, kind], idx) => {
+    trackNode(spawnProjectile(layer, ox, oy, fx, fy - 12, { kind, dur: 640, delay: idx * 75, arc: -36 }));
+  });
+
+  await wait(620);
+  if (!isAlive()) { cleanup(); return; }
+
+  if (chaosRoot) chaosRoot.style.opacity = '1';
+  if (chaosShadow) chaosShadow.style.opacity = '1';
+  trackAnim(foeEl.animate([
+    { transform: 'translate(26px, -135px) scale(.28) rotate(24deg)', opacity: 0, easing: 'ease-out' },
+    { transform: 'translate(-12px, -36px) scale(1.14) rotate(-10deg)', opacity: 1, offset: 0.54, easing: 'ease-in' },
+    { transform: 'translate(4px, 6px) scale(1.08, .92) rotate(4deg)', opacity: 1, offset: 0.78, easing: 'ease-out' },
+    { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', opacity: 1 },
+  ], { duration: 760, easing: 'linear' }));
+
+  await wait(440);
+  if (!isAlive()) { cleanup(); return; }
+  onSfx('thunk');
+  shakeStage(stage, 0.9);
+  spawnSpeedLines(layer, 460, 'rgba(255,190,120,.38)');
+  spawnShockwave(layer, fx, fy, '#ffe082', 110);
+  spawnShockwave(layer, fx, fy, '#ff8d70', 82);
+  spawnDustPuff(layer, fx - 28, floorY, -1, 3);
+  spawnDustPuff(layer, fx + 28, floorY, 1, 3);
+  spawnParticles(layer, fx, fy, { count: 14, kind: 'page', spread: 138, dur: 740 });
+  banner.setText('CHAOS DESCENDS!', true);
+
+  // Stacksmith braces forward ready to defend the library
+  trackAnim(botEl.animate([
+    { transform: 'translate(0, 0) scale(1)', easing: 'ease-in' },
+    { transform: 'translate(-10px, 8px) scale(1.1, .9) rotate(-5deg)', offset: 0.35, easing: 'ease-out' },
+    { transform: 'translate(10px, -6px) rotate(4deg)', offset: 0.7, easing: 'ease-out' },
+    { transform: 'translate(0, 0) scale(1)' },
+  ], { duration: 540, easing: 'linear' }));
+
+  await wait(820);
+  if (!isAlive()) { cleanup(); return; }
+  banner.dismiss();
+  await wait(340);
+  cleanup();
+}
+
+/**
+ * Run a studio-quality multi-limb choreographed 2-beat (+ Surge/Victory Beat 3)
+ * battle sequence with real full-hall melee contact, camera focus, hit-stop
+ * flashes, comic speed-lines, floor dust puffs, lingering parrying shields, and
+ * real-time part pop-offs. State math stays 100% pure in fight.js.
+ */
+export async function playTurnFX({ root, prevState, nextState, action, events, books, partBooks = {}, frameId = null, foeName, isAlive, onSfx = () => {} }) {
   const arena = root.querySelector('.stage-arena');
   const layer = root.querySelector('.arena-vfx');
   const botEl = root.querySelector('.bot-wrap');
@@ -297,8 +961,11 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
   const by = br.top + br.height * 0.48 - ar.top;
   const fx = fr.left + fr.width / 2 - ar.left;
   const fy = fr.top + fr.height * 0.48 - ar.top;
-  const floorY = Math.max(br.bottom, fr.bottom) - ar.top - 10;
+  const floorY = Math.max(br.bottom, fr.bottom) - ar.top - 8;
   const dist = Math.max(120, fx - bx);
+  // Real point-blank contact distances across the entire moonlit rug!
+  const contactX = Math.max(105, dist - 114);
+  const foeContactX = Math.max(105, dist - 118);
 
   let pCount = 1;
   if (action.type === 'special' && (action.id === 'quill' || action.id === 'hourglass')) pCount += 1;
@@ -314,251 +981,349 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
   const fBounceDmg = sumDamage(fEvents);
   const hpAfterPlayer = Math.max(0, prevState.hp - pDmg);
 
-  // ---- BEAT 1: Player Multi-Limb Action ----
+  let activeShield = null;
+
+  // ---- BEAT 1: Player Studio Multi-Limb Action ----
   if (action.type === 'attack') {
     const id = action.id;
     onSfx('click');
     if (id === 'tome-drop') {
-      // Heroic two-handed overhead Encyclopedia Hammer leap-slam!
-      const leapX = Math.min(dist * 0.42, 200);
+      // Heroic full-hall meteor leap-slam with giant painted Encyclopedia Hammer!
+      spawnDustPuff(layer, bx, floorY, -1, 4);
+      cameraFocus(arena, -Math.min(36, dist * 0.055), 1.062, 1200, 0.52);
       botEl.animate([
+        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', easing: 'ease-in' },
+        { transform: 'translate(-18px, 12px) scale(1.18, .8) rotate(-11deg)', offset: 0.16, easing: 'ease-out' },
+        { transform: `translate(${(contactX * 0.58).toFixed(0)}px, -98px) scale(.94, 1.1) rotate(8deg)`, offset: 0.38, easing: 'cubic-bezier(.6,.04,.85,.25)' },
+        { transform: `translate(${contactX.toFixed(0)}px, -2px) scale(1.18, .84) rotate(18deg)`, offset: 0.52, easing: 'linear' },
+        { transform: `translate(${contactX.toFixed(0)}px, 0px) scale(1.12, .9) rotate(16deg)`, offset: 0.62, easing: 'ease-out' },
+        { transform: `translate(${(contactX * 0.46).toFixed(0)}px, -58px) scale(.95, 1.07) rotate(-16deg)`, offset: 0.82, easing: 'ease-in' },
         { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-        { transform: 'translate(-12px, 10px) scale(1.12, .86) rotate(-9deg)', offset: 0.18 },
-        { transform: `translate(${(leapX * 0.65).toFixed(0)}px, -58px) scale(.96, 1.08) rotate(8deg)`, offset: 0.46 },
-        { transform: `translate(${leapX.toFixed(0)}px, -6px) scale(1.1, .92) rotate(14deg)`, offset: 0.62 },
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-      ], { duration: 1000, easing: 'cubic-bezier(.22,.8,.36,1)' });
+      ], { duration: 1200, easing: 'linear' });
       animateBotArms(botEl, [
         { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-135deg)', offset: 0.36 },
-        { transform: 'rotate(38deg)', offset: 0.62 },
+        { transform: 'rotate(-145deg)', offset: 0.38 },
+        { transform: 'rotate(48deg)', offset: 0.52 },
+        { transform: 'rotate(42deg)', offset: 0.62 },
         { transform: 'rotate(0deg)' },
       ], [
         { transform: 'rotate(0deg)' },
-        { transform: 'rotate(115deg)', offset: 0.36 },
-        { transform: 'rotate(-24deg)', offset: 0.62 },
+        { transform: 'rotate(124deg)', offset: 0.38 },
+        { transform: 'rotate(-26deg)', offset: 0.52 },
         { transform: 'rotate(0deg)' },
-      ], 1000);
-      animateBotStride(botEl, 960);
+      ], 1200);
+      animateBotStride(botEl, 1180);
       spawnHammerSlam(layer, fx, fy);
-      await wait(540);
+      await wait(620);
       if (!isAlive()) return;
       onSfx('thunk');
-      shakeStage(stage);
+      shakeStage(stage, 1.25);
+      spawnHitStopFlash(layer, fx, fy);
+      spawnSpeedLines(layer, 440);
       spawnBeam(layer, bx, by, fx, fy, 'hammer-arc');
-      spawnShockwave(layer, fx, fy, '#ffe082');
-      spawnStarburst(layer, fx, fy, '#ffe082', 98);
-      spawnParticles(layer, fx, fy, { count: 12, kind: 'page', spread: 118 });
-      spawnParticles(layer, fx, fy, { count: 8, kind: 'spark', color: '#ffe082', spread: 95 });
+      spawnShockwave(layer, fx, fy, '#ffe082', 112);
+      spawnShockwave(layer, fx, floorY - 6, '#e4b64f', 92);
+      spawnStarburst(layer, fx, fy, '#ffe082', 108);
+      spawnDustPuff(layer, fx - 26, floorY, -1, 4);
+      spawnDustPuff(layer, fx + 26, floorY, 1, 4);
+      spawnParticles(layer, fx, fy, { count: 14, kind: 'page', spread: 132 });
+      spawnParticles(layer, fx, fy, { count: 10, kind: 'spark', color: '#ffe082', spread: 106 });
+      recoilEl(foeEl, 34);
+      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+      if (pDmg) spawnCallout(layer, fx, fy - 48, `-${pDmg}!`, 'hit');
+      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx, floorY, -1, 3); }, 520);
+      await wait(580);
+    } else if (id === 'page-storm' || id === 'footnote-barrage' || id === 'quill-volley') {
+      // Levitating magical cast pose unleashing a 6-projectile comet wave + triple micro-recoils!
+      const kind = id === 'quill-volley' ? 'quill' : id === 'footnote-barrage' ? 'footnote' : 'book';
+      spawnShockwave(layer, bx, floorY - 4, '#ffe082', 78);
+      botEl.animate([
+        { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-out' },
+        { transform: 'translate(-12px, -24px) scale(1.04) rotate(-8deg)', offset: 0.24, easing: 'ease-in-out' },
+        { transform: 'translate(26px, -18px) scale(1.06) rotate(11deg)', offset: 0.56, easing: 'ease-in' },
+        { transform: 'translate(0, 0) rotate(0deg)' },
+      ], { duration: 960, easing: 'linear' });
+      animateBotArms(botEl, [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(-118deg)', offset: 0.24 },
+        { transform: 'rotate(30deg)', offset: 0.56 },
+        { transform: 'rotate(0deg)' },
+      ], [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(95deg)', offset: 0.28 },
+        { transform: 'rotate(-18deg)', offset: 0.6 },
+        { transform: 'rotate(0deg)' },
+      ], 960);
+      for (let i = 0; i < 6; i++) {
+        const k = kind === 'book' ? (i % 3 === 0 ? 'book' : i % 3 === 1 ? 'book2' : 'page') : kind;
+        spawnProjectile(layer, bx + 34, by - 16 + (i - 2.5) * 11, fx, fy + (i - 2.5) * 11, {
+          kind: k,
+          dur: 460,
+          delay: i * 68,
+          arc: -24 - (i % 3) * 18,
+        });
+      }
+      await wait(440);
+      if (!isAlive()) return;
+      // Rhythmic triple impact flutter!
+      onSfx('click');
+      spawnHitStopFlash(layer, fx - 12, fy - 10);
+      recoilEl(foeEl, 14, 240);
+      await wait(140);
+      if (!isAlive()) return;
+      onSfx('hit');
+      cameraFocus(arena, -Math.min(24, dist * 0.04), 1.045, 620, 0.3);
+      shakeStage(stage, 0.9);
+      spawnHitStopFlash(layer, fx, fy);
+      spawnShockwave(layer, fx, fy, '#ffe082', 98);
+      spawnStarburst(layer, fx, fy, '#ffe082', 94);
+      spawnParticles(layer, fx, fy, { count: 14, kind: 'page', spread: 118 });
+      spawnParticles(layer, fx, fy, { count: 8, kind: 'spark', color: '#ffe082', spread: 88 });
       recoilEl(foeEl, 28);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 42, `-${pDmg}!`, 'hit');
-      await wait(460);
-    } else if (id === 'page-storm' || id === 'footnote-barrage' || id === 'quill-volley') {
-      const kind = id === 'quill-volley' ? 'quill' : id === 'footnote-barrage' ? 'footnote' : 'book';
-      botEl.animate([
-        { transform: 'translateX(0) rotate(0deg)' },
-        { transform: 'translateX(-16px) rotate(-10deg)', offset: 0.25 },
-        { transform: 'translateX(28px) rotate(12deg)', offset: 0.6 },
-        { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 800, easing: 'ease-out' });
-      animateBotArms(botEl, [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-95deg)', offset: 0.25 },
-        { transform: 'rotate(24deg)', offset: 0.6 },
-        { transform: 'rotate(0deg)' },
-      ], [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(45deg)', offset: 0.35 },
-        { transform: 'rotate(0deg)' },
-      ], 800);
-      for (let i = 0; i < 4; i++) {
-        spawnProjectile(layer, bx + 32, by - 12 + (i - 1.5) * 14, fx, fy + (i - 1.5) * 12, { kind: i === 0 && kind === 'book' ? 'book' : kind === 'book' ? 'page' : kind, dur: 520, delay: i * 85, arc: -28 - i * 10 });
-      }
-      await wait(560);
-      if (!isAlive()) return;
-      onSfx('hit');
-      spawnShockwave(layer, fx, fy, '#ffe082');
-      spawnStarburst(layer, fx, fy, '#ffe082', 88);
-      spawnParticles(layer, fx, fy, { count: 10, kind: 'page', spread: 102 });
-      recoilEl(foeEl, 24);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 40, `-${pDmg}!`, 'hit');
-      await wait(440);
+      if (pDmg) spawnCallout(layer, fx, fy - 44, `-${pDmg}!`, 'hit');
+      await wait(520);
     } else if (id === 'bookmark-whip' || id === 'ribbon-lash') {
+      // Athletic forward lunge + undulating S-curve silk whip crack + golden snare rings!
+      const lunge = Math.min(dist * 0.32, 175);
+      spawnDustPuff(layer, bx, floorY, -1, 3);
+      cameraFocus(arena, -Math.min(26, dist * 0.045), 1.048, 920, 0.46);
       botEl.animate([
-        { transform: 'translateX(0) rotate(0deg)' },
-        { transform: 'translateX(-16px) rotate(-11deg)', offset: 0.2 },
-        { transform: 'translateX(42px) rotate(14deg)', offset: 0.46 },
-        { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 780, easing: 'ease-out' });
+        { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-in' },
+        { transform: 'translate(-18px, 6px) scale(1.1, .9) rotate(-13deg)', offset: 0.2, easing: 'ease-out' },
+        { transform: `translate(${lunge.toFixed(0)}px, -6px) scale(1.06, .95) rotate(16deg)`, offset: 0.44, easing: 'linear' },
+        { transform: `translate(${lunge.toFixed(0)}px, -4px) scale(1.04, .96) rotate(14deg)`, offset: 0.56, easing: 'ease-out' },
+        { transform: `translate(${(lunge * 0.45).toFixed(0)}px, -18px) rotate(-6deg)`, offset: 0.78, easing: 'ease-in' },
+        { transform: 'translate(0, 0) rotate(0deg)' },
+      ], { duration: 960, easing: 'linear' });
       animateBotArms(botEl, [
         { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-118deg)', offset: 0.22 },
-        { transform: 'rotate(28deg)', offset: 0.48 },
-        { transform: 'rotate(0deg)' },
-      ], null, 780);
-      spawnBeam(layer, bx + 36, by, fx - 12, fy, 'whip');
-      await wait(340);
-      if (!isAlive()) return;
-      onSfx('hit');
-      spawnStarburst(layer, fx, fy, '#ff9898', 86);
-      spawnParticles(layer, fx, fy, { count: 10, kind: 'spark', color: '#E4B64F', spread: 92 });
-      recoilEl(foeEl, 26);
-      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 40, `-${pDmg}!`, 'hit');
-      if (id === 'ribbon-lash') spawnCallout(layer, fx, fy + 10, 'SNARED!', 'special');
-      await wait(440);
-    } else {
-      // Melee running hop-dash (Spine Slam, Index Strike): alternating pumping legs + arm thrust + springy hop back!
-      const hopX = Math.min(dist * 0.58, 270);
-      botEl.animate([
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-        { transform: 'translate(-12px, 8px) scale(1.1, .88) rotate(-8deg)', offset: 0.16 },
-        { transform: `translate(${(hopX * 0.58).toFixed(0)}px, -42px) scale(.96, 1.06) rotate(10deg)`, offset: 0.4 },
-        { transform: `translate(${hopX.toFixed(0)}px, 0) scale(1.1, .92) rotate(16deg)`, offset: 0.56 },
-        { transform: `translate(${(hopX * 0.52).toFixed(0)}px, -28px) rotate(-6deg)`, offset: 0.8 },
-        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-      ], { duration: 960, easing: 'cubic-bezier(.22,.8,.36,1)' });
-      animateBotStride(botEl, 920);
-      animateBotArms(botEl, [
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-75deg)', offset: 0.25 },
-        { transform: 'rotate(-24deg)', offset: 0.56 },
+        { transform: 'rotate(-134deg)', offset: 0.22 },
+        { transform: 'rotate(38deg)', offset: 0.44 },
+        { transform: 'rotate(32deg)', offset: 0.56 },
         { transform: 'rotate(0deg)' },
       ], [
         { transform: 'rotate(0deg)' },
-        { transform: 'rotate(36deg)', offset: 0.45 },
+        { transform: 'rotate(48deg)', offset: 0.3 },
         { transform: 'rotate(0deg)' },
-      ], 920);
-      await wait(500);
+      ], 960);
+      animateBotStride(botEl, 920);
+      await wait(220);
+      if (!isAlive()) return;
+      spawnBeam(layer, bx + lunge * 0.72 + 26, by, fx - 8, fy, 'whip');
+      await wait(210);
+      if (!isAlive()) return;
+      onSfx('hit');
+      shakeStage(stage, 0.88);
+      spawnHitStopFlash(layer, fx, fy, '#ffd0d0');
+      spawnStarburst(layer, fx, fy, '#ff9898', 94);
+      spawnShockwave(layer, fx, fy, '#e4b64f', 86);
+      spawnParticles(layer, fx, fy, { count: 12, kind: 'spark', color: '#E4B64F', spread: 100 });
+      if (id === 'ribbon-lash') {
+        spawnBeam(layer, bx, by, fx, fy, 'snare');
+        spawnCallout(layer, fx, fy + 16, 'SNARED!', 'special');
+      }
+      recoilEl(foeEl, 28);
+      updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
+      if (pDmg) spawnCallout(layer, fx, fy - 44, `-${pDmg}!`, 'hit');
+      await wait(520);
+    } else {
+      // Full-hall melee sprint (Spine Slam / Index Strike): 3-step dust sprint to point-blank contact + hit-stop hold + acrobatic backflip!
+      spawnDustPuff(layer, bx, floorY, -1, 4);
+      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx + contactX * 0.36, floorY, -1, 3); }, 260);
+      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx + contactX * 0.76, floorY, -1, 3); }, 430);
+      cameraFocus(arena, -Math.min(36, dist * 0.055), 1.062, 1180, 0.48);
+      botEl.animate([
+        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', easing: 'ease-in' },
+        { transform: 'translate(-16px, 10px) scale(1.14, .84) rotate(-10deg)', offset: 0.14, easing: 'ease-out' },
+        { transform: `translate(${(contactX * 0.48).toFixed(0)}px, -22px) scale(.98, 1.04) rotate(12deg)`, offset: 0.34, easing: 'ease-in' },
+        { transform: `translate(${contactX.toFixed(0)}px, 0px) scale(1.18, .86) rotate(20deg)`, offset: 0.48, easing: 'linear' },
+        { transform: `translate(${contactX.toFixed(0)}px, 0px) scale(1.1, .92) rotate(18deg)`, offset: 0.59, easing: 'ease-out' },
+        { transform: `translate(${(contactX * 0.48).toFixed(0)}px, -68px) scale(.94, 1.08) rotate(-22deg)`, offset: 0.8, easing: 'ease-in' },
+        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
+      ], { duration: 1180, easing: 'linear' });
+      animateBotStride(botEl, 1160);
+      animateBotArms(botEl, [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(-118deg)', offset: 0.32 },
+        { transform: 'rotate(50deg)', offset: 0.48 },
+        { transform: 'rotate(42deg)', offset: 0.59 },
+        { transform: 'rotate(0deg)' },
+      ], [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(54deg)', offset: 0.34 },
+        { transform: 'rotate(-24deg)', offset: 0.52 },
+        { transform: 'rotate(0deg)' },
+      ], 1160);
+      await wait(570);
       if (!isAlive()) return;
       onSfx('thunk');
-      shakeStage(stage);
-      spawnShockwave(layer, fx - 10, fy, '#ffe082');
-      spawnStarburst(layer, fx - 12, fy, '#ffe082', 92);
-      spawnParticles(layer, fx, fy, { count: 10, kind: 'page', spread: 100 });
-      recoilEl(foeEl, 28);
+      shakeStage(stage, 1.15);
+      spawnHitStopFlash(layer, fx - 12, fy);
+      spawnSpeedLines(layer, 420);
+      spawnBeam(layer, bx, by, fx, fy, 'slash');
+      spawnShockwave(layer, fx - 10, fy, '#ffe082', 102);
+      spawnStarburst(layer, fx - 10, fy, '#ffe082', 100);
+      spawnDustPuff(layer, fx - 14, floorY, 1, 3);
+      spawnParticles(layer, fx, fy, { count: 12, kind: 'page', spread: 118 });
+      spawnParticles(layer, fx, fy, { count: 8, kind: 'spark', color: '#ffe082', spread: 96 });
+      recoilEl(foeEl, 32);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      if (pDmg) spawnCallout(layer, fx, fy - 40, `-${pDmg}!`, 'hit');
-      await wait(460);
+      if (pDmg) spawnCallout(layer, fx, fy - 46, `-${pDmg}!`, 'hit');
+      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx, floorY, -1, 3); }, 530);
+      await wait(600);
     }
   } else if (action.type === 'defend') {
     onSfx('clink');
+    spawnDustPuff(layer, bx - 16, floorY, -1, 2);
+    spawnDustPuff(layer, bx + 16, floorY, 1, 2);
     botEl.animate([
+      { transform: 'translateY(0) scale(1)', easing: 'ease-in' },
+      { transform: 'translateY(10px) scale(1.14, .85)', offset: 0.28, easing: 'ease-out' },
+      { transform: 'translateY(-6px) scale(1.03)', offset: 0.66, easing: 'ease-in-out' },
       { transform: 'translateY(0) scale(1)' },
-      { transform: 'translateY(9px) scale(1.1, .88)', offset: 0.28 },
-      { transform: 'translateY(-6px) scale(1.02)', offset: 0.68 },
-      { transform: 'translateY(0) scale(1)' },
-    ], { duration: 720, easing: 'ease-out' });
+    ], { duration: 720, easing: 'linear' });
     animateBotArms(botEl, null, [
       { transform: 'rotate(0deg)' },
-      { transform: 'rotate(68deg)', offset: 0.3 },
-      { transform: 'rotate(54deg)', offset: 0.78 },
+      { transform: 'rotate(76deg)', offset: 0.28 },
+      { transform: 'rotate(60deg)', offset: 0.78 },
       { transform: 'rotate(0deg)' },
-    ], 900);
-    spawnShieldDome(layer, bx + 20, by, action.id);
+    ], 860);
+    activeShield = spawnShieldDome(layer, bx + 26, by, action.id, { persist: true });
+    spawnShockwave(layer, bx + 20, by, '#b8ecd0', 84);
     const tag = action.id === 'glue-mend' ? 'GLUE READY!' : action.id === 'page-flutter-dodge' ? 'DODGE READY!' : 'SHIELD UP!';
-    spawnCallout(layer, bx, by - 48, tag, 'block');
-    await wait(640);
+    spawnCallout(layer, bx, by - 50, tag, 'block');
+    await wait(620);
   } else if (action.type === 'special') {
+    // Theatrical Studio Power Move with background spotlight dim, camera zoom, and radial speed-lines!
     const cid = action.id;
     onSfx('chime');
+    spawnSuperDim(stage, 1220, 0.56);
+    spawnSpeedLines(layer, 640, 'rgba(255,228,132,.48)');
+    cameraFocus(arena, cid === 'quill' ? -18 : 16, 1.068, 1080, 0.44);
+    spawnDustPuff(layer, bx - 18, floorY, -1, 3);
+    spawnDustPuff(layer, bx + 18, floorY, 1, 3);
     botEl.animate([
-      { transform: 'translateY(0) scale(1)' },
-      { transform: 'translateY(-30px) scale(1.12)', offset: 0.42 },
-      { transform: 'translateY(0) scale(1)' },
-    ], { duration: 860, easing: 'cubic-bezier(.22,1,.36,1)' });
+      { transform: 'translateY(0) scale(1)', filter: 'brightness(1)', easing: 'ease-out' },
+      { transform: 'translateY(-36px) scale(1.16)', filter: 'brightness(1.45)', offset: 0.42, easing: 'linear' },
+      { transform: 'translateY(-34px) scale(1.14)', filter: 'brightness(1.38)', offset: 0.58, easing: 'ease-in' },
+      { transform: 'translateY(0) scale(1)', filter: 'brightness(1)' },
+    ], { duration: 960, easing: 'linear' });
     animateBotArms(botEl, [
       { transform: 'rotate(0deg)' },
-      { transform: 'rotate(-118deg)', offset: 0.4 },
+      { transform: 'rotate(-130deg)', offset: 0.42 },
+      { transform: 'rotate(-122deg)', offset: 0.58 },
       { transform: 'rotate(0deg)' },
     ], [
       { transform: 'rotate(0deg)' },
-      { transform: 'rotate(118deg)', offset: 0.4 },
+      { transform: 'rotate(130deg)', offset: 0.42 },
+      { transform: 'rotate(122deg)', offset: 0.58 },
       { transform: 'rotate(0deg)' },
-    ], 860);
-    spawnShockwave(layer, bx, by, '#ffe082');
+    ], 960);
+    spawnShockwave(layer, bx, by, '#ffe082', 112);
+    spawnParticles(layer, bx, by, { count: 12, kind: 'spark', color: '#ffe082', spread: 100 });
     if (cid === 'lamp') {
-      spawnBeam(layer, bx + 20, by - 26, fx, fy, 'spotlight');
-      spawnCallout(layer, (bx + fx) / 2, by - 50, 'SPOTLIGHT!', 'special');
-      await wait(680);
+      spawnBeam(layer, bx + 22, by - 28, fx, fy, 'spotlight');
+      spawnParticles(layer, fx, fy, { count: 14, kind: 'spark', color: '#fff3b0', spread: 118 });
+      spawnCallout(layer, (bx + fx) / 2, by - 54, 'SPOTLIGHT!', 'special');
+      await wait(780);
     } else if (cid === 'quill') {
       spawnBeam(layer, bx + 28, by, fx, fy, 'ink');
       await wait(340);
       if (!isAlive()) return;
       onSfx('thunk');
-      spawnShockwave(layer, fx, fy, '#8ce0ff');
-      spawnStarburst(layer, fx, fy, '#8ce0ff', 96);
-      spawnParticles(layer, fx, fy, { count: 14, kind: 'ink', color: '#70d2ff', spread: 112 });
-      recoilEl(foeEl, 30);
+      shakeStage(stage, 1.2);
+      spawnHitStopFlash(layer, fx, fy, '#b8ecff');
+      spawnShockwave(layer, fx, fy, '#8ce0ff', 116);
+      spawnStarburst(layer, fx, fy, '#8ce0ff', 108);
+      spawnParticles(layer, fx, fy, { count: 16, kind: 'ink', color: '#70d2ff', spread: 128 });
+      spawnParticles(layer, fx, fy, { count: 10, kind: 'page', spread: 118 });
+      recoilEl(foeEl, 34);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 40, `-${pDmg || 3}!`, 'special');
-      await wait(480);
+      spawnCallout(layer, fx, fy - 46, `-${pDmg || 3}!`, 'special');
+      await wait(540);
     } else if (cid === 'hourglass') {
-      spawnStarburst(layer, bx, by, '#ffb38a', 98);
-      spawnProjectile(layer, bx + 24, by, fx, fy, { kind: 'bolt', dur: 460, arc: -22 });
-      await wait(460);
+      spawnBeam(layer, bx, by, fx, fy, 'clock');
+      spawnStarburst(layer, bx, by, '#ffb38a', 102);
+      spawnProjectile(layer, bx + 26, by - 10, fx, fy - 8, { kind: 'bolt', dur: 420, arc: -26 });
+      spawnProjectile(layer, bx + 26, by + 10, fx, fy + 8, { kind: 'bolt', dur: 460, delay: 90, arc: 22 });
+      await wait(480);
       if (!isAlive()) return;
       onSfx('hit');
-      spawnStarburst(layer, fx, fy, '#ffb38a', 88);
-      recoilEl(foeEl, 24);
+      shakeStage(stage, 1.0);
+      spawnHitStopFlash(layer, fx, fy, '#ffd8b0');
+      spawnStarburst(layer, fx, fy, '#ffb38a', 98);
+      spawnShockwave(layer, fx, fy, '#ffb38a', 100);
+      recoilEl(foeEl, 28);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 40, `-${pDmg || 2}!`, 'special');
-      spawnCallout(layer, bx, by - 50, 'EXTRA TURN!', 'special');
-      await wait(500);
+      spawnCallout(layer, fx, fy - 44, `-${pDmg || 2}!`, 'special');
+      spawnCallout(layer, bx, by - 54, 'EXTRA TURN!', 'special');
+      await wait(520);
     } else {
-      spawnShieldDome(layer, bx + 18, by, cid === 'clasp' ? 'clasp-lock' : 'laminate-coat');
-      spawnCallout(layer, bx, by - 50, cid === 'clasp' ? 'COUNTER-CLASP!' : 'REDIRECT!', 'special');
-      await wait(620);
+      activeShield = spawnShieldDome(layer, bx + 24, by, cid === 'clasp' ? 'clasp-lock' : 'laminate-coat', { persist: true });
+      spawnCallout(layer, bx, by - 52, cid === 'clasp' ? 'COUNTER-CLASP!' : 'REDIRECT!', 'special');
+      await wait(640);
     }
   }
 
-  if (!isAlive()) return;
+  if (!isAlive()) { activeShield?.fadeOut(); return; }
 
-  // ---- BEAT 2: Foe Multi-Limb Counterattack (after a clear beat breather!) ----
+  // ---- BEAT 2: Foe Full-Hall Counterattack + Real-Time Part Pop-Offs / Parries ----
   if (fEvents.length > 0 && prevState.next) {
-    await wait(240);
-    if (!isAlive()) return;
+    await wait(220);
+    if (!isAlive()) { activeShield?.fadeOut(); return; }
     const kind = prevState.next;
-    const lungeX = Math.min(dist * 0.46, 220);
     const foeArmR = foeEl.querySelector('.foe-arm-r');
     const foeArmL = foeEl.querySelector('.foe-arm-l');
     const foeLegL = foeEl.querySelector('.foe-leg-l');
     const foeLegR = foeEl.querySelector('.foe-leg-r');
 
     if (kind === 'shove') {
+      // Full-hall enemy bull-charge across the moonlit rug right to Stacksmith's face!
+      spawnDustPuff(layer, fx, floorY, 1, 4);
+      setTimeout(() => { if (isAlive()) spawnDustPuff(layer, fx - foeContactX * 0.45, floorY, 1, 3); }, 250);
+      cameraFocus(arena, Math.min(34, dist * 0.052), 1.055, 1020, 0.45);
       foeEl.animate([
-        { transform: 'translateX(0) rotate(0deg)' },
-        { transform: 'translateX(20px) rotate(9deg)', offset: 0.22 },
-        { transform: `translateX(${-lungeX.toFixed(0)}px) rotate(-14deg)`, offset: 0.52 },
-        { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 860, easing: 'cubic-bezier(.3,.8,.4,1)' });
-      if (foeArmR) foeArmR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-75deg)', offset: 0.22 }, { transform: 'rotate(45deg)', offset: 0.54 }, { transform: 'rotate(0deg)' }], { duration: 860 });
-      if (foeLegL) foeLegL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(26deg)', offset: 0.35 }, { transform: 'rotate(-20deg)', offset: 0.65 }, { transform: 'rotate(0deg)' }], { duration: 860 });
-      if (foeLegR) foeLegR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-26deg)', offset: 0.35 }, { transform: 'rotate(20deg)', offset: 0.65 }, { transform: 'rotate(0deg)' }], { duration: 860 });
+        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)', easing: 'ease-in' },
+        { transform: 'translate(26px, 8px) scale(1.12, .88) rotate(12deg)', offset: 0.18, easing: 'ease-in' },
+        { transform: `translate(${-foeContactX.toFixed(0)}px, -4px) scale(1.16, .88) rotate(-18deg)`, offset: 0.45, easing: 'linear' },
+        { transform: `translate(${-foeContactX.toFixed(0)}px, -2px) scale(1.1, .92) rotate(-15deg)`, offset: 0.55, easing: 'ease-out' },
+        { transform: `translate(${(-foeContactX * 0.52).toFixed(0)}px, -28px) rotate(10deg)`, offset: 0.76, easing: 'ease-in' },
+        { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
+      ], { duration: 1020, easing: 'linear' });
+      if (foeArmR) foeArmR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-86deg)', offset: 0.2 }, { transform: 'rotate(56deg)', offset: 0.46 }, { transform: 'rotate(48deg)', offset: 0.55 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
+      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(46deg)', offset: 0.2 }, { transform: 'rotate(-54deg)', offset: 0.46 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
+      if (foeLegL) foeLegL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(34deg)', offset: 0.28 }, { transform: 'rotate(-30deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
+      if (foeLegR) foeLegR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-34deg)', offset: 0.28 }, { transform: 'rotate(30deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: 1020, easing: 'linear' });
     } else if (kind === 'tangle') {
       foeEl.animate([
+        { transform: 'scale(1)', easing: 'ease-in' },
+        { transform: 'translateX(18px) rotate(8deg)', offset: 0.2, easing: 'ease-out' },
+        { transform: 'translateX(-46px) scale(1.12, .92) rotate(-10deg)', offset: 0.46, easing: 'ease-in-out' },
         { transform: 'scale(1)' },
-        { transform: 'translateX(-34px) scale(1.1, .94) rotate(-6deg)', offset: 0.45 },
-        { transform: 'scale(1)' },
-      ], { duration: 820, easing: 'ease-out' });
-      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-42deg)', offset: 0.4 }, { transform: 'rotate(0deg)' }], { duration: 800 });
-      spawnBeam(layer, fx - 24, fy, bx + 18, by, 'tangle');
+      ], { duration: 860, easing: 'linear' });
+      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-56deg)', offset: 0.42 }, { transform: 'rotate(0deg)' }], { duration: 840, easing: 'linear' });
+      spawnBeam(layer, fx - 24, fy, bx + 16, by, 'tangle');
     } else {
       foeEl.animate([
+        { transform: 'translateX(0) rotate(0deg)', easing: 'ease-in' },
+        { transform: 'translateX(14px) rotate(8deg) scale(1.08)', offset: 0.2, easing: 'ease-out' },
+        { transform: 'translateX(-48px) rotate(-16deg) scale(1.1)', offset: 0.46, easing: 'ease-in-out' },
         { transform: 'translateX(0) rotate(0deg)' },
-        { transform: 'translateX(-40px) rotate(-14deg) scale(1.06)', offset: 0.45 },
-        { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 820, easing: 'ease-out' });
-      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(38deg)', offset: 0.25 }, { transform: 'rotate(-38deg)', offset: 0.5 }, { transform: 'rotate(0deg)' }], { duration: 800 });
-      for (let i = 0; i < 4; i++) {
-        spawnProjectile(layer, fx - 22, fy + (i - 1.5) * 14, bx, by + (i - 1.5) * 14, { kind: i === 0 ? 'book' : 'page', dur: 480, delay: i * 80, arc: -26 });
+      ], { duration: 860, easing: 'linear' });
+      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(44deg)', offset: 0.24 }, { transform: 'rotate(-48deg)', offset: 0.48 }, { transform: 'rotate(0deg)' }], { duration: 840, easing: 'linear' });
+      for (let i = 0; i < 5; i++) {
+        spawnProjectile(layer, fx - 22, fy + (i - 2) * 13, bx, by + (i - 2) * 13, {
+          kind: i === 0 ? 'book' : i === 2 ? 'book2' : 'page',
+          dur: 450,
+          delay: i * 72,
+          arc: -24 - (i % 2) * 18,
+        });
       }
     }
 
-    await wait(440);
-    if (!isAlive()) return;
+    await wait(460);
+    if (!isAlive()) { activeShield?.fadeOut(); return; }
 
     const blocked = fEvents.some((e) => e.t === 'block' || e.t === 'miss') || (action.type === 'special' && action.id === 'compass');
     const fLost = fEvents.filter((e) => e.t === 'lost').flatMap((e) => e.parts || []);
@@ -567,54 +1332,80 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
 
     if (blocked && fLost.length === 0) {
       onSfx('clink');
-      spawnShockwave(layer, bx + 26, by, '#b8ecd0');
-      spawnStarburst(layer, bx + 26, by, '#b8ecd0', 80);
-      spawnParticles(layer, bx + 26, by, { count: 10, kind: 'spark', color: '#E4B64F', spread: 85 });
+      activeShield?.flareParry();
+      activeShield = null;
+      spawnHitStopFlash(layer, bx + 28, by, '#c9ffe0');
+      spawnShockwave(layer, bx + 28, by, '#b8ecd0', 102);
+      spawnStarburst(layer, bx + 28, by, '#b8ecd0', 88);
+      spawnParticles(layer, bx + 28, by, { count: 12, kind: 'spark', color: '#E4B64F', spread: 96 });
       const bText = action.type === 'special' && action.id === 'compass' ? 'REDIRECTED!'
         : fEvents.some((e) => /dodge/i.test(e.text)) ? 'DODGED!'
         : fEvents.some((e) => /miss/i.test(e.text)) ? 'MISSED!'
         : fEvents.some((e) => /coil/i.test(e.text)) ? 'ABSORBED!'
         : 'BLOCKED!';
       if (/dodge|miss/i.test(bText)) {
-        botEl.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-36px) rotate(-14deg)', offset: 0.45 }, { transform: 'translateY(0)' }], { duration: 660, easing: 'ease-out' });
+        spawnParticles(layer, bx, by, { count: 10, kind: 'page', spread: 74, dur: 540 });
+        botEl.animate([
+          { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-out' },
+          { transform: 'translate(-18px, -62px) rotate(-24deg)', offset: 0.44, easing: 'ease-in' },
+          { transform: 'translate(0, 0) rotate(0deg)' },
+        ], { duration: 680, easing: 'linear' });
+        setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx, floorY, -1, 2); }, 580);
       }
-      spawnCallout(layer, bx, by - 46, bText, 'block');
+      spawnCallout(layer, bx, by - 50, bText, 'block');
     } else if (fLost.length > 0) {
+      activeShield?.fadeOut();
+      activeShield = null;
       onSfx('hit');
-      shakeStage(stage);
-      recoilEl(botEl, -24);
-      const lostObjs = fLost.map((slot) => books[partBooks[slot]] || { id: slot, color: '#7a2e2e' });
-      spawnFlyingLostBooks(layer, bx, by, floorY, lostObjs);
-      spawnParticles(layer, bx, by, { count: 8, kind: 'page', spread: 86 });
-      spawnCallout(layer, bx, by - 44, `-${fLost.length} PART${fLost.length === 1 ? '' : 'S'}!`, 'lost');
+      shakeStage(stage, 1.1);
+      spawnHitStopFlash(layer, bx, by, '#ffcece');
+      spawnStarburst(layer, bx, by, '#ff9c9c', 92);
+      recoilEl(botEl, -28);
+      // Real-time anatomical part pop-off on impact + heirloom book!
+      detachLiveParts(botEl, layer, ar, bx, by, floorY, fLost, books, partBooks, frameId);
+      spawnParticles(layer, bx, by, { count: 10, kind: 'page', spread: 96 });
+      spawnCallout(layer, bx, by - 48, `-${fLost.length} PART${fLost.length === 1 ? '' : 'S'}!`, 'lost');
     } else if (fEvents.some((e) => e.t === 'soften')) {
+      activeShield?.flareParry();
+      activeShield = null;
       onSfx('clink');
-      spawnCallout(layer, bx, by - 44, 'SOFTENED!', 'block');
+      spawnShockwave(layer, bx + 22, by, '#b8ecd0', 84);
+      spawnCallout(layer, bx, by - 48, 'SOFTENED!', 'block');
+    } else {
+      activeShield?.fadeOut();
+      activeShield = null;
     }
 
     if (fBounceDmg > 0) {
-      await wait(240);
+      await wait(220);
       if (!isAlive()) return;
-      spawnProjectile(layer, bx + 24, by, fx, fy, { kind: 'bolt', dur: 400, arc: -26 });
-      await wait(380);
+      spawnProjectile(layer, bx + 26, by, fx, fy, { kind: 'bolt', dur: 380, arc: -26 });
+      await wait(360);
       if (!isAlive()) return;
       onSfx('thunk');
-      spawnStarburst(layer, fx, fy, '#ffe082', 92);
-      recoilEl(foeEl, 26);
+      shakeStage(stage, 0.9);
+      spawnHitStopFlash(layer, fx, fy);
+      spawnStarburst(layer, fx, fy, '#ffe082', 96);
+      spawnShockwave(layer, fx, fy, '#ffe082', 92);
+      recoilEl(foeEl, 28);
       updateMeterDom(root, nextState.hp, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 40, `-${fBounceDmg}!`, 'special');
+      spawnCallout(layer, fx, fy - 44, `-${fBounceDmg}!`, 'special');
     } else if (healed) {
       updateMeterDom(root, nextState.hp, prevState.maxHp, foeName);
-      spawnCallout(layer, fx, fy - 40, '+1 PAGE', 'lost');
+      spawnCallout(layer, fx, fy - 44, '+1 PAGE', 'lost');
     }
 
     if (restored) {
       onSfx('clink');
-      spawnParticles(layer, bx, by + 18, { count: 12, kind: 'spark', color: '#9ff0c0', spread: 75 });
-      spawnCallout(layer, bx, by - 12, 'SNAPPED BACK!', 'block');
+      spawnShockwave(layer, bx, by, '#9ff0c0', 78);
+      spawnParticles(layer, bx, by + 16, { count: 14, kind: 'spark', color: '#9ff0c0', spread: 82 });
+      spawnCallout(layer, bx, by - 10, 'SNAPPED BACK!', 'block');
     }
 
-    await wait(480);
+    await wait(460);
+  } else {
+    activeShield?.fadeOut();
+    activeShield = null;
   }
 
   if (!isAlive()) return;
@@ -624,33 +1415,36 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     onSfx('hit');
     const sLost = b3Events.filter((e) => e.t === 'lost').flatMap((e) => e.parts || []);
     if (sLost.length) {
-      const surgeBooks = sLost.map((slot) => books[partBooks[slot]] || { id: slot, color: '#7a2e2e' });
-      spawnFlyingLostBooks(layer, bx, by, floorY, surgeBooks);
+      detachLiveParts(botEl, layer, ar, bx, by, floorY, sLost, books, partBooks, frameId);
     }
     const label = b3Events.some((e) => e.t === 'wobbly') ? 'WOBBLING!' : 'CHAOS SURGES!';
-    spawnCallout(layer, (bx + fx) / 2, by - 40, label, 'lost');
-    spawnParticles(layer, fx, fy, { count: 16, kind: 'page', spread: 170, dur: 900 });
-    shakeStage(stage);
-    await wait(800);
+    spawnSpeedLines(layer, 500, 'rgba(255,156,156,.42)');
+    spawnCallout(layer, (bx + fx) / 2, by - 44, label, 'lost');
+    spawnParticles(layer, fx, fy, { count: 18, kind: 'page', spread: 178, dur: 860 });
+    shakeStage(stage, 1.15);
+    await wait(780);
   } else if (nextState.phase === 'won') {
     onSfx('chime');
     updateMeterDom(root, 0, prevState.maxHp, foeName);
-    spawnShockwave(layer, fx, fy, '#ffe082');
-    spawnParticles(layer, fx, fy, { count: 18, kind: 'page', spread: 160, dur: 1050 });
-    spawnCallout(layer, (bx + fx) / 2, by - 44, 'VICTORY!', 'special');
+    spawnSpeedLines(layer, 560, 'rgba(255,228,130,.46)');
+    spawnShockwave(layer, fx, fy, '#ffe082', 124);
+    spawnStarburst(layer, fx, fy, '#ffe082', 112);
+    spawnParticles(layer, fx, fy, { count: 20, kind: 'page', spread: 168, dur: 980 });
+    spawnParticles(layer, fx, fy, { count: 14, kind: 'spark', color: '#ffe082', spread: 138, dur: 920 });
+    spawnCallout(layer, (bx + fx) / 2, by - 48, 'VICTORY!', 'special');
     botEl.animate([
       { transform: 'translateY(0)' },
-      { transform: 'translateY(-34px) rotate(-6deg)', offset: 0.35 },
-      { transform: 'translateY(0)', offset: 0.6 },
-      { transform: 'translateY(-22px) rotate(6deg)', offset: 0.8 },
+      { transform: 'translateY(-38px) rotate(-7deg)', offset: 0.34 },
+      { transform: 'translateY(0)', offset: 0.58 },
+      { transform: 'translateY(-24px) rotate(7deg)', offset: 0.8 },
       { transform: 'translateY(0)' },
-    ], { duration: 1020, easing: 'ease-out' });
+    ], { duration: 960, easing: 'ease-out' });
     animateBotArms(botEl, [
-      { transform: 'rotate(0deg)' }, { transform: 'rotate(-130deg)', offset: 0.4 }, { transform: 'rotate(-110deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
+      { transform: 'rotate(0deg)' }, { transform: 'rotate(-136deg)', offset: 0.4 }, { transform: 'rotate(-114deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
     ], [
-      { transform: 'rotate(0deg)' }, { transform: 'rotate(130deg)', offset: 0.4 }, { transform: 'rotate(110deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
-    ], 1020);
-    await wait(860);
+      { transform: 'rotate(0deg)' }, { transform: 'rotate(136deg)', offset: 0.4 }, { transform: 'rotate(114deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
+    ], 960);
+    await wait(840);
   }
 }
 
@@ -718,7 +1512,7 @@ export function flyPartArc({ srcEl, destEl, book, color, label, delay = 0, onLan
   };
 }
 
-/** Golden sparkle celebration burst on the workbench when a choice/upgrade is selected. */
+/** Golden sparkle celebration burst in the reading alcove when a choice/upgrade is selected. */
 export function celebrateBench(root) {
   const bot = root.querySelector('.bench .bot');
   if (!bot) return;

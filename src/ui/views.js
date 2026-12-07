@@ -553,10 +553,17 @@ function fightView(app) {
   const log = f.events.length
     ? `<ul class="fight-events" aria-label="What just happened">${f.events.map((e) => `<li class="ev-${e.t}">${esc(e.text)}</li>`).join('')}</ul>`
     : `<p class="fight-events-empty">${esc(ft.intro)}</p>`;
+  const replayBtn = s.phase === 'choose' && !busy
+    ? `<button class="btn-replay" data-act="replay-intro" data-key="replay-intro" title="Replay entrance animation">${icon('rotate')}<span>Replay intro</span></button>`
+    : '';
   return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''} ${busy ? 'is-animating' : ''}">
     <div class="stage">
+      <div class="arena-motes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
       <div class="stage-hud">
-        <h2 class="fight-title" tabindex="-1">${f.lab ? 'Fight Lab' : `Fight ${f.n}: ${esc(ft.name)}`}</h2>
+        <div class="stage-title-row">
+          <h2 class="fight-title" tabindex="-1">${f.lab ? 'Fight Lab' : `Fight ${f.n}: ${esc(ft.name)}`}</h2>
+          ${replayBtn}
+        </div>
         <div class="stage-log">${log}</div>
       </div>
       <div class="stage-arena">

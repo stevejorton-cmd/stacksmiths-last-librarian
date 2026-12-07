@@ -18,7 +18,7 @@ import { validateCatalogCSV, csvTemplate } from '../logic/catalog.js';
 import { setSound, play } from './audio.js';
 import { renderApp } from './views.js';
 import { resumable } from './resume.js';
-import { playTurnFX, flyPartArc, celebrateBench } from './fx.js';
+import { playTurnFX, playFightEntranceFX, flyPartArc, celebrateBench } from './fx.js';
 
 /** Linear steps that advance with a single "next" button. */
 export const STEP_NEXT = {
@@ -76,6 +76,7 @@ export class App {
     this.ui = {
       notice, held: null, drag: null, hintLevel: {}, feedback: null, modal: null, query: '', field: 'any', flights: [], fight: null, quiz: null,
       csv: null, teacherTab: 'settings', highlight: [], mood: null, snapped: null, arriving: [], nameSel: null, animating: false, animToken: 0,
+      introToken: 0, introCleanup: null, pendingIntro: null,
     };
     setSound(this.data.settings.sound);
     this.extraBooks = {};
@@ -354,6 +355,8 @@ export class App {
   go(step) {
     if (step === 'title' && this.data.step !== 'title') this.data.resumeStep = resumable(this.data.step);
     this.data.step = step;
+    this.cancelFightIntro();
+    this.ui.pendingIntro = null;
     this.ui.animToken += 1;
     this.ui.animating = false;
     this.ui.held = null;
@@ -375,6 +378,7 @@ export class App {
     this.go('intro:0');
   }
   on_start_over() {
+    this.cancelFightIntro();
     const settings = { ...this.data.settings };
     const teacher = { ...this.data.teacher };
     this.data = freshData();
@@ -383,7 +387,8 @@ export class App {
     this.data.flags.started = true;
     this.ui = {
       ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null,
-      hintLevel: {}, arriving: [], snapped: null, animating: false, animToken: this.ui.animToken + 1, notice: null,
+      hintLevel: {}, arriving: [], snapped: null, animating: false, animToken: this.ui.animToken + 1,
+      pendingIntro: null, notice: null,
     };
     this.go('intro:0');
   }
@@ -733,12 +738,26 @@ export class App {
     const parts = this.builtSlots();
     this.ui.fight = { n, state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS, seed: newSeed() }), log: [], events: [] };
     this.go(`fight:${n}`);
+    this.ui.pendingIntro = n;
     this.announce(`The fight begins. Chaos is about to ${this.ui.fight.state.next}.`);
+  }
+
+  on_replay_intro() {
+    const f = this.ui.fight;
+    if (!f || f.state.phase !== 'choose' || this.ui.animating) return;
+    if (this.reducedMotion()) {
+      this.ui.feedback = { kind: 'info', text: 'Reduce Motion is on. Turn it off in Settings to watch the animated entrance.' };
+      this.announce(this.ui.feedback.text);
+      return;
+    }
+    this.ui.feedback = null;
+    this.ui.pendingIntro = f.n;
   }
 
   on_move(ds) {
     const f = this.ui.fight;
     if (!f || f.state.phase !== 'choose' || this.ui.animating) return;
+    this.cancelFightIntro();
     const action = { type: ds.type, id: ds.id };
     const prevState = f.state;
     const res = takeTurn(prevState, action);
@@ -794,6 +813,7 @@ export class App {
           events: res.events,
           books: this.books,
           partBooks: build.parts || {},
+          frameId: build.frame,
           foeName,
           isAlive,
           onSfx: play,
@@ -860,11 +880,13 @@ export class App {
   startLab() {
     const n = Number(this.ui.lab.fight) === 2 ? 2 : 1;
     const build = this.labBuild();
+    this.cancelFightIntro();
     this.ui.animToken += 1;
     this.ui.animating = false;
     this.ui.fight = { lab: true, n, build, state: createFight({ build, fight: n, parts: ALL_BASE_PARTS, seed: newSeed() }), log: [], events: [] };
     this.data.step = 'lab';
     this.ui.focusMain = true;
+    this.ui.pendingIntro = n;
     this.render();
   }
   on_lab_auto() {
@@ -906,6 +928,8 @@ export class App {
       this.rebuildCustomBooks();
       setSound(this.data.settings.sound);
       this.prepareStep();
+      this.cancelFightIntro();
+      this.ui.pendingIntro = null;
       this.ui.animToken += 1;
       this.ui.animating = false;
       this.ui.modal = null;
@@ -919,13 +943,17 @@ export class App {
   }
   on_reset() {
     if (!globalThis.confirm || globalThis.confirm('Erase all Stacksmiths progress on this device?')) {
+      this.cancelFightIntro();
       const { teacher, settings } = this.data;
       clearSave(this.storage);
       this.data = freshData();
       this.data.seed = newSeed();
       this.data.teacher = teacher;
       this.data.settings = settings;
-      this.ui = { ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null, animating: false, animToken: this.ui.animToken + 1, notice: 'Progress erased. Fresh start.' };
+      this.ui = {
+        ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null,
+        animating: false, animToken: this.ui.animToken + 1, pendingIntro: null, notice: 'Progress erased. Fresh start.',
+      };
     }
   }
   on_print() { this.ui.modal = null; this.data.step = 'print'; }
@@ -951,7 +979,10 @@ export class App {
     const reduce = this.reducedMotion();
     document.documentElement.classList.toggle('reduce-motion', Boolean(this.data.settings.reduceMotion));
     const flights = this.ui.flights;
+    const introFight = this.ui.pendingIntro;
     this.ui.flights = [];
+    this.ui.pendingIntro = null;
+    this.cancelFightIntro();
     this.ui.arriving = reduce ? [] : flights.map((f) => f.slot);
     this.ui.snapped = reduce && flights.length ? flights[flights.length - 1].slot : null;
     this.root.innerHTML = renderApp(this);
@@ -979,11 +1010,41 @@ export class App {
       target.focus({ preventScroll });
       if (sel && 'setSelectionRange' in target && target.dataset.key === key) { try { target.setSelectionRange(sel[0], sel[1]); } catch { /* ignore */ } }
     }
-    if (!reduce) this.flyParts(flights);
+    if (!reduce) {
+      this.flyParts(flights);
+      if (introFight) this.runFightIntro(introFight);
+    }
   }
 
   reducedMotion() {
     return Boolean(this.data.settings.reduceMotion) || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  cancelFightIntro() {
+    this.ui.introToken = (this.ui.introToken || 0) + 1;
+    const fn = this.ui.introCleanup;
+    this.ui.introCleanup = null;
+    if (fn) { try { fn(); } catch { /* ignore */ } }
+  }
+
+  runFightIntro(fightNum) {
+    this.cancelFightIntro();
+    const token = this.ui.introToken;
+    const f = this.ui.fight;
+    if (!f || f.state.phase !== 'choose' || this.ui.animating) return;
+    const isAlive = () => this.ui.introToken === token && this.ui.fight === f && f.state.phase === 'choose' && !this.ui.animating;
+    requestAnimationFrame(() => {
+      if (!isAlive()) return;
+      playFightEntranceFX({
+        root: this.root,
+        fightNum,
+        isAlive,
+        onSfx: play,
+        onCleanup: (fn) => { if (this.ui.introToken === token) this.ui.introCleanup = fn; },
+      }).finally(() => {
+        if (this.ui.introToken === token) this.ui.introCleanup = null;
+      });
+    });
   }
 
   /** Fly each correctly shelved book in a glowing parabolic arc to its slot on the bot. */
