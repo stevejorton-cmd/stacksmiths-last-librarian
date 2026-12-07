@@ -100,7 +100,7 @@ export const BEATS = {
     title: 'Something rises',
     body: [
       'The windows turn gray-pink. Morning is close.',
-      'Then every loose page in the library swirls into one place. Chaos rises out of the Nonfiction stacks, bigger than before, with two red eyes.',
+      'Then every loose page in the library swirls into one place. Chaos spins up out of the Nonfiction stacks: a swirling whirlwind of flying sheets and bookmark ribbons, with two big eyes peeking out.',
     ],
     action: 'Protect the library',
   },
@@ -128,9 +128,9 @@ export const FIGHT_TEXT = {
   2: {
     name: 'Chaos',
     art: 'chaos',
-    alt: 'Chaos, a swirling creature of torn pages and tangled call slips with two red eyes.',
-    intro: 'Chaos towers over the Nonfiction stacks, a storm of torn pages and tangled call slips. This is what has been scrambling the shelves all night.',
-    won: 'Chaos unravels. The torn pages drift down and settle, one by one, back into order.',
+    alt: 'Chaos, a playful whirlwind of swirling paper sheets, bookmark ribbons, and tumbling open books with two big eyes peeking out.',
+    intro: 'Chaos spins above the Nonfiction stacks, a whirlwind of flying sheets, ribbons, and tumbling books. This is what has been scrambling the shelves all night.',
+    won: 'Chaos unravels. The loose sheets drift down and settle, one by one, back into order.',
   },
 };
 
