@@ -112,7 +112,7 @@ function titleView(app) {
           <p>Shelve books by their call numbers. Every book you shelve in order awakens hidden library magic and conjures a guardian made of books.</p>
           <p class="small">About 30 minutes. No login. Progress saves on this device only.</p>
           <div class="btn-row">
-            ${started ? `<button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue</button>` : `<button class="btn btn-primary" data-act="start" data-key="start">${icon('play')}Begin</button>`}
+            ${started ? `<button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue</button><button class="btn" data-act="start-over" data-key="start-over">${icon('rotate')}Start over</button>` : `<button class="btn btn-primary" data-act="start" data-key="start">${icon('play')}Begin</button>`}
             <button class="btn" data-act="modal" data-modal="teacher" data-key="open-teacher">${icon('key')}Teacher tools</button>
             <button class="btn" data-act="modal" data-modal="settings" data-key="open-settings-title">${icon('gear')}Settings</button>
           </div>
@@ -731,7 +731,7 @@ function settingsModal(app) {
     ${chk('magnifier', 'Large label lens', 'Shows the held book\u2019s spine label extra large.')}
     ${chk('cardView', 'Card catalog view', 'Shows catalog records as old-style index cards.')}
     <p class="small">Keyboard: Tab to move, Enter or Space to pick up and place, Esc to put down.</p>
-    <div class="btn-row"><button class="btn" data-act="modal" data-modal="teacher" data-key="settings-teacher">${icon('key')}Teacher tools</button></div>`;
+    <div class="btn-row"><button class="btn" data-act="start-over" data-key="settings-start-over">${icon('rotate')}Start over</button><button class="btn" data-act="modal" data-modal="teacher" data-key="settings-teacher">${icon('key')}Teacher tools</button></div>`;
 }
 
 function teacherModal(app) {

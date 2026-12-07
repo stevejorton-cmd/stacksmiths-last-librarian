@@ -593,12 +593,19 @@ export function renderBot(o) {
 
   const conjureThreads = conjureRibbonsSvg(lay, o, missing, built);
 
+  const hasPart = (s) => Boolean(o.parts[s] && !missing.has(s));
+  const hasHead = hasPart('head');
+  const hasArmL = hasPart('armL');
+  const hasArmR = hasPart('armR');
+  const hasLegL = hasPart('legL');
+  const hasLegR = hasPart('legR');
+
   const backLayer = `
     <g class="bot-back-layer">
       ${o.parts.torso && !missing.has('torso') ? backCloakSvg(def, lay.torso, up && up === def) : ''}
       <g class="bot-wing-l" style="transform-origin:${pivots.wingL[0]}px ${pivots.wingL[1]}px">${slot('wingL')}</g>
       <g class="bot-wing-r" style="transform-origin:${pivots.wingR[0]}px ${pivots.wingR[1]}px">${slot('wingR')}</g>
-      ${slot('back')}
+      ${o.frame === 'bookend-beetle' && !hasHead ? '' : slot('back')}
       <g class="bot-tail" style="transform-origin:${lay.tail.x - 12}px ${lay.tail.y}px">${slot('tail')}</g>
       <g class="bot-ribbon-l" style="transform-origin:${lay.ribbonL.x}px ${lay.ribbonL.y - 18}px">${slot('ribbonL')}</g>
       <g class="bot-ribbon-r" style="transform-origin:${lay.ribbonR.x}px ${lay.ribbonR.y - 18}px">${slot('ribbonR')}</g>
@@ -606,14 +613,14 @@ export function renderBot(o) {
 
   const legsLayer = `
     <g class="bot-legs-layer">
-      <g class="bot-leg-l" style="transform-origin:${pivots.legL[0]}px ${pivots.legL[1]}px">${slot('footL')}${slot('legL')}${slot('kneeL')}</g>
-      <g class="bot-leg-r" style="transform-origin:${pivots.legR[0]}px ${pivots.legR[1]}px">${slot('footR')}${slot('legR')}${slot('kneeR')}</g>
+      <g class="bot-leg-l" style="transform-origin:${pivots.legL[0]}px ${pivots.legL[1]}px">${slot('footL')}${slot('legL')}${hasLegL ? slot('kneeL') : ''}</g>
+      <g class="bot-leg-r" style="transform-origin:${pivots.legR[0]}px ${pivots.legR[1]}px">${slot('footR')}${slot('legR')}${hasLegR ? slot('kneeR') : ''}</g>
     </g>`;
 
   const armL = `
     <g class="bot-arm-l" style="transform-origin:${pivots.armL[0]}px ${pivots.armL[1]}px">
-      ${slot('armL')}${slot('padL')}${slot('handL')}
-      ${o.parts.handL && !missing.has('handL') && !o.compact ? leftGearSvg(def, pivots.gearL, up && up === def) : ''}
+      ${slot('armL')}${slot('padL')}${hasArmL ? slot('handL') : ''}
+      ${hasArmL && hasPart('handL') && !o.compact ? leftGearSvg(def, pivots.gearL, up && up === def) : ''}
     </g>`;
 
   const torsoLayer = `
@@ -624,13 +631,13 @@ export function renderBot(o) {
 
   const headLayer = `
     <g class="bot-head" style="transform-origin:${pivots.head[0]}px ${pivots.head[1]}px">
-      ${slot('halo')}${slot('crest')}${slot('neck')}${slot('head')}${slot('lamp')}
+      ${hasHead ? slot('halo') : ''}${hasHead ? slot('crest') : ''}${slot('neck')}${slot('head')}${hasHead ? slot('lamp') : ''}
     </g>`;
 
   const armR = `
     <g class="bot-arm-r" style="transform-origin:${pivots.armR[0]}px ${pivots.armR[1]}px">
-      ${slot('armR')}${slot('padR')}${slot('handR')}
-      ${o.parts.handR && !missing.has('handR') && !o.compact ? rightGearSvg(atk, pivots.gearR, up && up === atk) : ''}
+      ${slot('armR')}${slot('padR')}${hasArmR ? slot('handR') : ''}
+      ${hasArmR && hasPart('handR') && !o.compact ? rightGearSvg(atk, pivots.gearR, up && up === atk) : ''}
     </g>`;
 
   const c = lay.core;

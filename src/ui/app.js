@@ -374,6 +374,19 @@ export class App {
     this.data.flags.started = true;
     this.go('intro:0');
   }
+  on_start_over() {
+    const settings = { ...this.data.settings };
+    const teacher = { ...this.data.teacher };
+    this.data = freshData();
+    this.data.settings = settings;
+    this.data.teacher = teacher;
+    this.data.flags.started = true;
+    this.ui = {
+      ...this.ui, modal: null, held: null, fight: null, feedback: null, quiz: null,
+      hintLevel: {}, arriving: [], snapped: null, animating: false, animToken: this.ui.animToken + 1, notice: null,
+    };
+    this.go('intro:0');
+  }
   on_resume_saved() {
     const s = resumable(this.data.resumeStep || 'intro:0');
     this.go(s === 'title' ? 'intro:0' : s);
@@ -471,7 +484,7 @@ export class App {
     const where = `between ${left ? formatCallNumber(this.books[left].callNumber) : 'the start'} and ${right ? formatCallNumber(this.books[right].callNumber) : 'the end'}`;
     const repair = this.ui.fight?.state.phase === 'repair';
     if (ok) {
-      this.ui.feedback = { kind: 'success', text: repair ? `${formatCallNumber(b.callNumber)} fits ${where}. A part snaps back on.` : `${formatCallNumber(b.callNumber)} fits ${where}. It flies to the bench.` };
+      this.ui.feedback = { kind: 'success', text: repair ? `${formatCallNumber(b.callNumber)} fits ${where}. A part snaps back on.` : `${formatCallNumber(b.callNumber)} fits ${where}. It drifts to the reading alcove.` };
     } else {
       this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}. Click it on the shelf (or drag it) to move it, or ask for a hint.` };
       this.ui.mood = 'hmm';
@@ -718,7 +731,7 @@ export class App {
     if (!cfg) return;
     for (const r of cfg.repairs) delete this.data.shelves[r.set];
     const parts = this.builtSlots();
-    this.ui.fight = { n, state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS }), log: [], events: [] };
+    this.ui.fight = { n, state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS, seed: newSeed() }), log: [], events: [] };
     this.go(`fight:${n}`);
     this.announce(`The fight begins. Chaos is about to ${this.ui.fight.state.next}.`);
   }
@@ -849,7 +862,7 @@ export class App {
     const build = this.labBuild();
     this.ui.animToken += 1;
     this.ui.animating = false;
-    this.ui.fight = { lab: true, n, build, state: createFight({ build, fight: n, parts: ALL_BASE_PARTS }), log: [], events: [] };
+    this.ui.fight = { lab: true, n, build, state: createFight({ build, fight: n, parts: ALL_BASE_PARTS, seed: newSeed() }), log: [], events: [] };
     this.data.step = 'lab';
     this.ui.focusMain = true;
     this.render();

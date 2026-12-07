@@ -114,3 +114,19 @@ test('the fight uses only parts the student has built', () => {
   const s = createFight({ build: builds[0], fight: 1 });
   assert.deepEqual(s.parts, ALL_BASE_PARTS);
 });
+
+test('different fight seeds randomly knock off different visible body parts', () => {
+  const b = builds.find((x) => x.frame === 'pocket-reader');
+  const firstLost = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = createFight({ build: b, fight: 1, seed });
+    const act = legalActions(s).find((a) => a.type === 'attack' && a.ready);
+    const res = takeTurn(s, act);
+    const lost = res.state.missing[0];
+    if (lost) {
+      assert.ok(!CORE_PARTS.includes(lost), `core part ${lost} should never fall off`);
+      firstLost.add(lost);
+    }
+  }
+  assert.ok(firstLost.size >= 4, `expected varied random detached parts across seeds, got ${[...firstLost].join(', ')}`);
+});

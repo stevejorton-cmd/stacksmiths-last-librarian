@@ -22,11 +22,11 @@ function spawnCallout(layer, x, y, text, tone = 'hit') {
   layer.appendChild(el);
   el.animate([
     { transform: 'translate(-50%, -50%) scale(.45) rotate(-8deg)', opacity: 0 },
-    { transform: 'translate(-50%, -74%) scale(1.22) rotate(3deg)', opacity: 1, offset: 0.22 },
-    { transform: 'translate(-50%, -96%) scale(1) rotate(-1deg)', opacity: 1, offset: 0.72 },
-    { transform: 'translate(-50%, -128%) scale(.88) rotate(2deg)', opacity: 0 },
-  ], { duration: 840, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
-  setTimeout(() => el.remove(), 880);
+    { transform: 'translate(-50%, -74%) scale(1.22) rotate(3deg)', opacity: 1, offset: 0.2 },
+    { transform: 'translate(-50%, -98%) scale(1) rotate(-1deg)', opacity: 1, offset: 0.76 },
+    { transform: 'translate(-50%, -132%) scale(.88) rotate(2deg)', opacity: 0 },
+  ], { duration: 1280, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+  setTimeout(() => el.remove(), 1320);
 }
 
 function spawnStarburst(layer, x, y, color = '#ffe082', size = 86) {
@@ -42,8 +42,8 @@ function spawnStarburst(layer, x, y, color = '#ffe082', size = 86) {
     { transform: 'translate(-50%, -50%) scale(.2) rotate(-25deg)', opacity: 1 },
     { transform: 'translate(-50%, -50%) scale(1.2) rotate(12deg)', opacity: 1, offset: 0.35 },
     { transform: 'translate(-50%, -50%) scale(1.42) rotate(32deg)', opacity: 0 },
-  ], { duration: 380, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => el.remove(), 420);
+  ], { duration: 580, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), 620);
 }
 
 function spawnShockwave(layer, x, y, color = '#ffe082') {
@@ -56,11 +56,11 @@ function spawnShockwave(layer, x, y, color = '#ffe082') {
   el.animate([
     { transform: 'translate(-50%, -50%) scale(.2)', opacity: 0.95 },
     { transform: 'translate(-50%, -50%) scale(1.75)', opacity: 0 },
-  ], { duration: 420, easing: 'cubic-bezier(.16,.84,.44,1)', fill: 'forwards' });
-  setTimeout(() => el.remove(), 460);
+  ], { duration: 640, easing: 'cubic-bezier(.16,.84,.44,1)', fill: 'forwards' });
+  setTimeout(() => el.remove(), 680);
 }
 
-function spawnParticles(layer, x, y, { count = 10, kind = 'page', color = '#FAF1DF', spread = 105, dur = 600 } = {}) {
+function spawnParticles(layer, x, y, { count = 10, kind = 'page', color = '#FAF1DF', spread = 105, dur = 860 } = {}) {
   for (let i = 0; i < count; i++) {
     const p = document.createElement('div');
     p.className = `vfx-part vfx-part-${kind}`;
@@ -103,14 +103,14 @@ function spawnShieldDome(layer, x, y, defenseId) {
   layer.appendChild(el);
   el.animate([
     { transform: 'translate(-50%, -50%) scale(.35) rotate(-8deg)', opacity: 0 },
-    { transform: 'translate(-50%, -50%) scale(1.1) rotate(2deg)', opacity: 1, offset: 0.22 },
-    { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 0.95, offset: 0.78 },
+    { transform: 'translate(-50%, -50%) scale(1.1) rotate(2deg)', opacity: 1, offset: 0.2 },
+    { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 0.96, offset: 0.8 },
     { transform: 'translate(-50%, -50%) scale(1.15)', opacity: 0 },
-  ], { duration: 940, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => el.remove(), 980);
+  ], { duration: 1380, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), 1420);
 }
 
-function spawnProjectile(layer, x1, y1, x2, y2, { kind = 'page', dur = 340, delay = 0, arc = -46 } = {}) {
+function spawnProjectile(layer, x1, y1, x2, y2, { kind = 'page', dur = 540, delay = 0, arc = -46 } = {}) {
   const el = document.createElement('div');
   el.className = `vfx-proj vfx-proj-${kind}`;
   el.style.left = `${x1}px`;
@@ -162,10 +162,10 @@ function spawnBeam(layer, x1, y1, x2, y2, kind = 'whip') {
   el.animate([
     { opacity: 0, transform: 'scaleX(.3)', transformOrigin: `${x1}px ${y1}px` },
     { opacity: 1, transform: 'scaleX(1)', transformOrigin: `${x1}px ${y1}px`, offset: 0.25 },
-    { opacity: 1, transform: 'scaleX(1)', transformOrigin: `${x1}px ${y1}px`, offset: 0.72 },
+    { opacity: 1, transform: 'scaleX(1)', transformOrigin: `${x1}px ${y1}px`, offset: 0.74 },
     { opacity: 0, transform: 'scaleX(1.04)', transformOrigin: `${x1}px ${y1}px` },
-  ], { duration: 480, easing: 'ease-out', fill: 'forwards' });
-  setTimeout(() => el.remove(), 520);
+  ], { duration: 780, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => el.remove(), 820);
 }
 
 /** Giant painted golden Encyclopedia Hammer slamming down with golden trail! */
@@ -178,12 +178,12 @@ function spawnHammerSlam(layer, fx, fy) {
   layer.appendChild(el);
   el.animate([
     { transform: 'translate(-75%, -195px) scale(.85) rotate(-85deg)', opacity: 0 },
-    { transform: 'translate(-68%, -155px) scale(1.18) rotate(-65deg)', opacity: 1, offset: 0.28 },
+    { transform: 'translate(-68%, -155px) scale(1.18) rotate(-65deg)', opacity: 1, offset: 0.3 },
     { transform: 'translate(-48%, -42px) scale(1.15) rotate(28deg)', opacity: 1, offset: 0.62 },
-    { transform: 'translate(-44%, -50px) scale(1.02) rotate(12deg)', opacity: 1, offset: 0.82 },
+    { transform: 'translate(-44%, -50px) scale(1.02) rotate(12deg)', opacity: 1, offset: 0.84 },
     { transform: 'translate(-42%, -38px) scale(.85) rotate(20deg)', opacity: 0 },
-  ], { duration: 520, easing: 'cubic-bezier(.52,.08,.68,.19)', fill: 'forwards' });
-  setTimeout(() => el.remove(), 560);
+  ], { duration: 900, easing: 'cubic-bezier(.52,.08,.68,.19)', fill: 'forwards' });
+  setTimeout(() => el.remove(), 940);
 }
 
 function spawnFlyingLostBooks(layer, bx, by, floorY, lostBooks) {
@@ -195,15 +195,15 @@ function spawnFlyingLostBooks(layer, bx, by, floorY, lostBooks) {
     el.innerHTML = miniBookHTML(b);
     layer.appendChild(el);
     const dir = i % 2 === 0 ? -1 : 1;
-    const dx = dir * (52 + i * 26);
-    const drop = Math.max(40, floorY - by);
+    const dx = dir * (58 + i * 28);
+    const drop = Math.max(44, floorY - by);
     el.animate([
       { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 1 },
-      { transform: `translate(calc(-50% + ${(dx * 0.55).toFixed(0)}px), calc(-50% - 76px)) scale(1.1) rotate(${dir * 150}deg)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${drop.toFixed(0)}px)) scale(.92) rotate(${dir * 310}deg)`, opacity: 0.96, offset: 0.88 },
+      { transform: `translate(calc(-50% + ${(dx * 0.55).toFixed(0)}px), calc(-50% - 82px)) scale(1.12) rotate(${dir * 150}deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${drop.toFixed(0)}px)) scale(.94) rotate(${dir * 310}deg)`, opacity: 0.96, offset: 0.88 },
       { transform: `translate(calc(-50% + ${dx.toFixed(0)}px), calc(-50% + ${(drop - 8).toFixed(0)}px)) scale(.88) rotate(${dir * 330}deg)`, opacity: 0 },
-    ], { duration: 560, delay: i * 55, easing: 'cubic-bezier(.25,.5,.5,1)', fill: 'forwards' });
-    setTimeout(() => el.remove(), 620 + i * 55);
+    ], { duration: 940, delay: i * 95, easing: 'cubic-bezier(.25,.5,.5,1)', fill: 'forwards' });
+    setTimeout(() => el.remove(), 990 + i * 95);
   });
 }
 
@@ -225,19 +225,19 @@ function recoilEl(el, dx) {
     { transform: `translateX(${dx}px) scale(1.18, .78) rotate(${dx > 0 ? 11 : -11}deg)`, filter: 'brightness(1.85)', offset: 0.24 },
     { transform: `translateX(${-dx * 0.3}px) scale(.94, 1.08) rotate(${dx > 0 ? -5 : 5}deg)`, filter: 'brightness(1.2)', offset: 0.62 },
     { transform: 'translateX(0) scale(1, 1) rotate(0deg)', filter: 'brightness(1)' },
-  ], { duration: 400, easing: 'ease-out' });
+  ], { duration: 640, easing: 'ease-out' });
   const head = el.querySelector('.foe-head, .bot-head, .chaos-eyes');
   if (head) {
     head.animate([
       { transform: 'rotate(0deg)' },
       { transform: `rotate(${dx > 0 ? 22 : -22}deg) translateY(-6px)`, offset: 0.3 },
       { transform: 'rotate(0deg)' },
-    ], { duration: 380, easing: 'ease-out' });
+    ], { duration: 600, easing: 'ease-out' });
   }
 }
 
 /** Animate articulated bot legs in a lively running stride while dashing across the rug. */
-function animateBotStride(botEl, dur = 540) {
+function animateBotStride(botEl, dur = 920) {
   const legL = botEl.querySelector('.bot-leg-l');
   const legR = botEl.querySelector('.bot-leg-r');
   if (legL) {
@@ -260,7 +260,7 @@ function animateBotStride(botEl, dur = 540) {
   }
 }
 
-function animateBotArms(botEl, rFrames, lFrames, dur = 480) {
+function animateBotArms(botEl, rFrames, lFrames, dur = 820) {
   const armR = botEl.querySelector('.bot-arm-r');
   const armL = botEl.querySelector('.bot-arm-l');
   if (armR && rFrames) armR.animate(rFrames, { duration: dur, easing: 'cubic-bezier(.22,.8,.36,1)' });
@@ -275,12 +275,12 @@ function shakeStage(stage) {
     { transform: 'translate(6px, -3px)' },
     { transform: 'translate(-3px, 2px)' },
     { transform: 'translate(0, 0)' },
-  ], { duration: 240, easing: 'ease-out' });
+  ], { duration: 340, easing: 'ease-out' });
 }
 
 /**
  * Run a full multi-limb choreographed 2-beat (+ Surge/Victory Beat 3) battle
- * sequence for one resolved turn. State math stays 100% deterministic in fight.js.
+ * sequence for one resolved turn. State math stays 100% pure in fight.js.
  */
 export async function playTurnFX({ root, prevState, nextState, action, events, books, partBooks = {}, foeName, isAlive, onSfx = () => {} }) {
   const arena = root.querySelector('.stage-arena');
@@ -323,11 +323,11 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       const leapX = Math.min(dist * 0.42, 200);
       botEl.animate([
         { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-        { transform: 'translate(-10px, 8px) scale(1.12, .86) rotate(-8deg)', offset: 0.16 },
-        { transform: `translate(${(leapX * 0.65).toFixed(0)}px, -54px) scale(.96, 1.08) rotate(8deg)`, offset: 0.46 },
+        { transform: 'translate(-12px, 10px) scale(1.12, .86) rotate(-9deg)', offset: 0.18 },
+        { transform: `translate(${(leapX * 0.65).toFixed(0)}px, -58px) scale(.96, 1.08) rotate(8deg)`, offset: 0.46 },
         { transform: `translate(${leapX.toFixed(0)}px, -6px) scale(1.1, .92) rotate(14deg)`, offset: 0.62 },
         { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-      ], { duration: 600, easing: 'cubic-bezier(.22,.8,.36,1)' });
+      ], { duration: 1000, easing: 'cubic-bezier(.22,.8,.36,1)' });
       animateBotArms(botEl, [
         { transform: 'rotate(0deg)' },
         { transform: 'rotate(-135deg)', offset: 0.36 },
@@ -338,10 +338,10 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         { transform: 'rotate(115deg)', offset: 0.36 },
         { transform: 'rotate(-24deg)', offset: 0.62 },
         { transform: 'rotate(0deg)' },
-      ], 600);
-      animateBotStride(botEl, 580);
+      ], 1000);
+      animateBotStride(botEl, 960);
       spawnHammerSlam(layer, fx, fy);
-      await wait(310);
+      await wait(540);
       if (!isAlive()) return;
       onSfx('thunk');
       shakeStage(stage);
@@ -353,7 +353,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       recoilEl(foeEl, 28);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
       if (pDmg) spawnCallout(layer, fx, fy - 42, `-${pDmg}!`, 'hit');
-      await wait(280);
+      await wait(460);
     } else if (id === 'page-storm' || id === 'footnote-barrage' || id === 'quill-volley') {
       const kind = id === 'quill-volley' ? 'quill' : id === 'footnote-barrage' ? 'footnote' : 'book';
       botEl.animate([
@@ -361,7 +361,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         { transform: 'translateX(-16px) rotate(-10deg)', offset: 0.25 },
         { transform: 'translateX(28px) rotate(12deg)', offset: 0.6 },
         { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 460, easing: 'ease-out' });
+      ], { duration: 800, easing: 'ease-out' });
       animateBotArms(botEl, [
         { transform: 'rotate(0deg)' },
         { transform: 'rotate(-95deg)', offset: 0.25 },
@@ -371,11 +371,11 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         { transform: 'rotate(0deg)' },
         { transform: 'rotate(45deg)', offset: 0.35 },
         { transform: 'rotate(0deg)' },
-      ], 460);
+      ], 800);
       for (let i = 0; i < 4; i++) {
-        spawnProjectile(layer, bx + 32, by - 12 + (i - 1.5) * 14, fx, fy + (i - 1.5) * 12, { kind: i === 0 && kind === 'book' ? 'book' : kind === 'book' ? 'page' : kind, dur: 300, delay: i * 55, arc: -28 - i * 10 });
+        spawnProjectile(layer, bx + 32, by - 12 + (i - 1.5) * 14, fx, fy + (i - 1.5) * 12, { kind: i === 0 && kind === 'book' ? 'book' : kind === 'book' ? 'page' : kind, dur: 520, delay: i * 85, arc: -28 - i * 10 });
       }
-      await wait(330);
+      await wait(560);
       if (!isAlive()) return;
       onSfx('hit');
       spawnShockwave(layer, fx, fy, '#ffe082');
@@ -384,22 +384,22 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       recoilEl(foeEl, 24);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
       if (pDmg) spawnCallout(layer, fx, fy - 40, `-${pDmg}!`, 'hit');
-      await wait(250);
+      await wait(440);
     } else if (id === 'bookmark-whip' || id === 'ribbon-lash') {
       botEl.animate([
         { transform: 'translateX(0) rotate(0deg)' },
-        { transform: 'translateX(-14px) rotate(-10deg)', offset: 0.18 },
-        { transform: 'translateX(40px) rotate(14deg)', offset: 0.44 },
+        { transform: 'translateX(-16px) rotate(-11deg)', offset: 0.2 },
+        { transform: 'translateX(42px) rotate(14deg)', offset: 0.46 },
         { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 460, easing: 'ease-out' });
+      ], { duration: 780, easing: 'ease-out' });
       animateBotArms(botEl, [
         { transform: 'rotate(0deg)' },
-        { transform: 'rotate(-118deg)', offset: 0.2 },
+        { transform: 'rotate(-118deg)', offset: 0.22 },
         { transform: 'rotate(28deg)', offset: 0.48 },
         { transform: 'rotate(0deg)' },
-      ], null, 460);
+      ], null, 780);
       spawnBeam(layer, bx + 36, by, fx - 12, fy, 'whip');
-      await wait(200);
+      await wait(340);
       if (!isAlive()) return;
       onSfx('hit');
       spawnStarburst(layer, fx, fy, '#ff9898', 86);
@@ -408,19 +408,19 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
       if (pDmg) spawnCallout(layer, fx, fy - 40, `-${pDmg}!`, 'hit');
       if (id === 'ribbon-lash') spawnCallout(layer, fx, fy + 10, 'SNARED!', 'special');
-      await wait(260);
+      await wait(440);
     } else {
       // Melee running hop-dash (Spine Slam, Index Strike): alternating pumping legs + arm thrust + springy hop back!
       const hopX = Math.min(dist * 0.58, 270);
       botEl.animate([
         { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-        { transform: 'translate(-10px, 6px) scale(1.1, .88) rotate(-8deg)', offset: 0.15 },
-        { transform: `translate(${(hopX * 0.58).toFixed(0)}px, -38px) scale(.96, 1.06) rotate(10deg)`, offset: 0.4 },
+        { transform: 'translate(-12px, 8px) scale(1.1, .88) rotate(-8deg)', offset: 0.16 },
+        { transform: `translate(${(hopX * 0.58).toFixed(0)}px, -42px) scale(.96, 1.06) rotate(10deg)`, offset: 0.4 },
         { transform: `translate(${hopX.toFixed(0)}px, 0) scale(1.1, .92) rotate(16deg)`, offset: 0.56 },
-        { transform: `translate(${(hopX * 0.52).toFixed(0)}px, -26px) rotate(-6deg)`, offset: 0.8 },
+        { transform: `translate(${(hopX * 0.52).toFixed(0)}px, -28px) rotate(-6deg)`, offset: 0.8 },
         { transform: 'translate(0, 0) scale(1, 1) rotate(0deg)' },
-      ], { duration: 580, easing: 'cubic-bezier(.22,.8,.36,1)' });
-      animateBotStride(botEl, 560);
+      ], { duration: 960, easing: 'cubic-bezier(.22,.8,.36,1)' });
+      animateBotStride(botEl, 920);
       animateBotArms(botEl, [
         { transform: 'rotate(0deg)' },
         { transform: 'rotate(-75deg)', offset: 0.25 },
@@ -430,8 +430,8 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         { transform: 'rotate(0deg)' },
         { transform: 'rotate(36deg)', offset: 0.45 },
         { transform: 'rotate(0deg)' },
-      ], 560);
-      await wait(300);
+      ], 920);
+      await wait(500);
       if (!isAlive()) return;
       onSfx('thunk');
       shakeStage(stage);
@@ -441,34 +441,34 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       recoilEl(foeEl, 28);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
       if (pDmg) spawnCallout(layer, fx, fy - 40, `-${pDmg}!`, 'hit');
-      await wait(280);
+      await wait(460);
     }
   } else if (action.type === 'defend') {
     onSfx('clink');
     botEl.animate([
       { transform: 'translateY(0) scale(1)' },
-      { transform: 'translateY(8px) scale(1.1, .88)', offset: 0.28 },
+      { transform: 'translateY(9px) scale(1.1, .88)', offset: 0.28 },
       { transform: 'translateY(-6px) scale(1.02)', offset: 0.68 },
       { transform: 'translateY(0) scale(1)' },
-    ], { duration: 400, easing: 'ease-out' });
+    ], { duration: 720, easing: 'ease-out' });
     animateBotArms(botEl, null, [
       { transform: 'rotate(0deg)' },
       { transform: 'rotate(68deg)', offset: 0.3 },
       { transform: 'rotate(54deg)', offset: 0.78 },
       { transform: 'rotate(0deg)' },
-    ], 560);
+    ], 900);
     spawnShieldDome(layer, bx + 20, by, action.id);
     const tag = action.id === 'glue-mend' ? 'GLUE READY!' : action.id === 'page-flutter-dodge' ? 'DODGE READY!' : 'SHIELD UP!';
     spawnCallout(layer, bx, by - 48, tag, 'block');
-    await wait(360);
+    await wait(640);
   } else if (action.type === 'special') {
     const cid = action.id;
     onSfx('chime');
     botEl.animate([
       { transform: 'translateY(0) scale(1)' },
-      { transform: 'translateY(-28px) scale(1.12)', offset: 0.42 },
+      { transform: 'translateY(-30px) scale(1.12)', offset: 0.42 },
       { transform: 'translateY(0) scale(1)' },
-    ], { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)' });
+    ], { duration: 860, easing: 'cubic-bezier(.22,1,.36,1)' });
     animateBotArms(botEl, [
       { transform: 'rotate(0deg)' },
       { transform: 'rotate(-118deg)', offset: 0.4 },
@@ -477,15 +477,15 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       { transform: 'rotate(0deg)' },
       { transform: 'rotate(118deg)', offset: 0.4 },
       { transform: 'rotate(0deg)' },
-    ], 520);
+    ], 860);
     spawnShockwave(layer, bx, by, '#ffe082');
     if (cid === 'lamp') {
       spawnBeam(layer, bx + 20, by - 26, fx, fy, 'spotlight');
       spawnCallout(layer, (bx + fx) / 2, by - 50, 'SPOTLIGHT!', 'special');
-      await wait(400);
+      await wait(680);
     } else if (cid === 'quill') {
       spawnBeam(layer, bx + 28, by, fx, fy, 'ink');
-      await wait(190);
+      await wait(340);
       if (!isAlive()) return;
       onSfx('thunk');
       spawnShockwave(layer, fx, fy, '#8ce0ff');
@@ -494,11 +494,11 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       recoilEl(foeEl, 30);
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
       spawnCallout(layer, fx, fy - 40, `-${pDmg || 3}!`, 'special');
-      await wait(290);
+      await wait(480);
     } else if (cid === 'hourglass') {
       spawnStarburst(layer, bx, by, '#ffb38a', 98);
-      spawnProjectile(layer, bx + 24, by, fx, fy, { kind: 'bolt', dur: 260, arc: -22 });
-      await wait(260);
+      spawnProjectile(layer, bx + 24, by, fx, fy, { kind: 'bolt', dur: 460, arc: -22 });
+      await wait(460);
       if (!isAlive()) return;
       onSfx('hit');
       spawnStarburst(layer, fx, fy, '#ffb38a', 88);
@@ -506,18 +506,20 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       updateMeterDom(root, hpAfterPlayer, prevState.maxHp, foeName);
       spawnCallout(layer, fx, fy - 40, `-${pDmg || 2}!`, 'special');
       spawnCallout(layer, bx, by - 50, 'EXTRA TURN!', 'special');
-      await wait(310);
+      await wait(500);
     } else {
       spawnShieldDome(layer, bx + 18, by, cid === 'clasp' ? 'clasp-lock' : 'laminate-coat');
       spawnCallout(layer, bx, by - 50, cid === 'clasp' ? 'COUNTER-CLASP!' : 'REDIRECT!', 'special');
-      await wait(360);
+      await wait(620);
     }
   }
 
   if (!isAlive()) return;
 
-  // ---- BEAT 2: Foe Multi-Limb Counterattack ----
+  // ---- BEAT 2: Foe Multi-Limb Counterattack (after a clear beat breather!) ----
   if (fEvents.length > 0 && prevState.next) {
+    await wait(240);
+    if (!isAlive()) return;
     const kind = prevState.next;
     const lungeX = Math.min(dist * 0.46, 220);
     const foeArmR = foeEl.querySelector('.foe-arm-r');
@@ -528,34 +530,34 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     if (kind === 'shove') {
       foeEl.animate([
         { transform: 'translateX(0) rotate(0deg)' },
-        { transform: 'translateX(18px) rotate(8deg)', offset: 0.2 },
+        { transform: 'translateX(20px) rotate(9deg)', offset: 0.22 },
         { transform: `translateX(${-lungeX.toFixed(0)}px) rotate(-14deg)`, offset: 0.52 },
         { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 500, easing: 'cubic-bezier(.3,.8,.4,1)' });
-      if (foeArmR) foeArmR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-75deg)', offset: 0.22 }, { transform: 'rotate(45deg)', offset: 0.54 }, { transform: 'rotate(0deg)' }], { duration: 500 });
-      if (foeLegL) foeLegL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(26deg)', offset: 0.35 }, { transform: 'rotate(-20deg)', offset: 0.65 }, { transform: 'rotate(0deg)' }], { duration: 500 });
-      if (foeLegR) foeLegR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-26deg)', offset: 0.35 }, { transform: 'rotate(20deg)', offset: 0.65 }, { transform: 'rotate(0deg)' }], { duration: 500 });
+      ], { duration: 860, easing: 'cubic-bezier(.3,.8,.4,1)' });
+      if (foeArmR) foeArmR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-75deg)', offset: 0.22 }, { transform: 'rotate(45deg)', offset: 0.54 }, { transform: 'rotate(0deg)' }], { duration: 860 });
+      if (foeLegL) foeLegL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(26deg)', offset: 0.35 }, { transform: 'rotate(-20deg)', offset: 0.65 }, { transform: 'rotate(0deg)' }], { duration: 860 });
+      if (foeLegR) foeLegR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-26deg)', offset: 0.35 }, { transform: 'rotate(20deg)', offset: 0.65 }, { transform: 'rotate(0deg)' }], { duration: 860 });
     } else if (kind === 'tangle') {
       foeEl.animate([
         { transform: 'scale(1)' },
-        { transform: 'translateX(-32px) scale(1.1, .94) rotate(-6deg)', offset: 0.45 },
+        { transform: 'translateX(-34px) scale(1.1, .94) rotate(-6deg)', offset: 0.45 },
         { transform: 'scale(1)' },
-      ], { duration: 480, easing: 'ease-out' });
-      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-42deg)', offset: 0.4 }, { transform: 'rotate(0deg)' }], { duration: 460 });
+      ], { duration: 820, easing: 'ease-out' });
+      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-42deg)', offset: 0.4 }, { transform: 'rotate(0deg)' }], { duration: 800 });
       spawnBeam(layer, fx - 24, fy, bx + 18, by, 'tangle');
     } else {
       foeEl.animate([
         { transform: 'translateX(0) rotate(0deg)' },
-        { transform: 'translateX(-38px) rotate(-14deg) scale(1.06)', offset: 0.45 },
+        { transform: 'translateX(-40px) rotate(-14deg) scale(1.06)', offset: 0.45 },
         { transform: 'translateX(0) rotate(0deg)' },
-      ], { duration: 480, easing: 'ease-out' });
-      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(38deg)', offset: 0.25 }, { transform: 'rotate(-38deg)', offset: 0.5 }, { transform: 'rotate(0deg)' }], { duration: 460 });
+      ], { duration: 820, easing: 'ease-out' });
+      if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(38deg)', offset: 0.25 }, { transform: 'rotate(-38deg)', offset: 0.5 }, { transform: 'rotate(0deg)' }], { duration: 800 });
       for (let i = 0; i < 4; i++) {
-        spawnProjectile(layer, fx - 22, fy + (i - 1.5) * 14, bx, by + (i - 1.5) * 14, { kind: i === 0 ? 'book' : 'page', dur: 280, delay: i * 48, arc: -26 });
+        spawnProjectile(layer, fx - 22, fy + (i - 1.5) * 14, bx, by + (i - 1.5) * 14, { kind: i === 0 ? 'book' : 'page', dur: 480, delay: i * 80, arc: -26 });
       }
     }
 
-    await wait(250);
+    await wait(440);
     if (!isAlive()) return;
 
     const blocked = fEvents.some((e) => e.t === 'block' || e.t === 'miss') || (action.type === 'special' && action.id === 'compass');
@@ -574,7 +576,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         : fEvents.some((e) => /coil/i.test(e.text)) ? 'ABSORBED!'
         : 'BLOCKED!';
       if (/dodge|miss/i.test(bText)) {
-        botEl.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-36px) rotate(-14deg)', offset: 0.45 }, { transform: 'translateY(0)' }], { duration: 420, easing: 'ease-out' });
+        botEl.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-36px) rotate(-14deg)', offset: 0.45 }, { transform: 'translateY(0)' }], { duration: 660, easing: 'ease-out' });
       }
       spawnCallout(layer, bx, by - 46, bText, 'block');
     } else if (fLost.length > 0) {
@@ -591,10 +593,10 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     }
 
     if (fBounceDmg > 0) {
-      await wait(140);
+      await wait(240);
       if (!isAlive()) return;
-      spawnProjectile(layer, bx + 24, by, fx, fy, { kind: 'bolt', dur: 220, arc: -26 });
-      await wait(210);
+      spawnProjectile(layer, bx + 24, by, fx, fy, { kind: 'bolt', dur: 400, arc: -26 });
+      await wait(380);
       if (!isAlive()) return;
       onSfx('thunk');
       spawnStarburst(layer, fx, fy, '#ffe082', 92);
@@ -612,7 +614,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       spawnCallout(layer, bx, by - 12, 'SNAPPED BACK!', 'block');
     }
 
-    await wait(250);
+    await wait(480);
   }
 
   if (!isAlive()) return;
@@ -627,28 +629,28 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     }
     const label = b3Events.some((e) => e.t === 'wobbly') ? 'WOBBLING!' : 'CHAOS SURGES!';
     spawnCallout(layer, (bx + fx) / 2, by - 40, label, 'lost');
-    spawnParticles(layer, fx, fy, { count: 16, kind: 'page', spread: 170, dur: 620 });
+    spawnParticles(layer, fx, fy, { count: 16, kind: 'page', spread: 170, dur: 900 });
     shakeStage(stage);
-    await wait(440);
+    await wait(800);
   } else if (nextState.phase === 'won') {
     onSfx('chime');
     updateMeterDom(root, 0, prevState.maxHp, foeName);
     spawnShockwave(layer, fx, fy, '#ffe082');
-    spawnParticles(layer, fx, fy, { count: 18, kind: 'page', spread: 160, dur: 780 });
+    spawnParticles(layer, fx, fy, { count: 18, kind: 'page', spread: 160, dur: 1050 });
     spawnCallout(layer, (bx + fx) / 2, by - 44, 'VICTORY!', 'special');
     botEl.animate([
       { transform: 'translateY(0)' },
-      { transform: 'translateY(-32px) rotate(-6deg)', offset: 0.35 },
+      { transform: 'translateY(-34px) rotate(-6deg)', offset: 0.35 },
       { transform: 'translateY(0)', offset: 0.6 },
-      { transform: 'translateY(-20px) rotate(6deg)', offset: 0.8 },
+      { transform: 'translateY(-22px) rotate(6deg)', offset: 0.8 },
       { transform: 'translateY(0)' },
-    ], { duration: 660, easing: 'ease-out' });
+    ], { duration: 1020, easing: 'ease-out' });
     animateBotArms(botEl, [
       { transform: 'rotate(0deg)' }, { transform: 'rotate(-130deg)', offset: 0.4 }, { transform: 'rotate(-110deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
     ], [
       { transform: 'rotate(0deg)' }, { transform: 'rotate(130deg)', offset: 0.4 }, { transform: 'rotate(110deg)', offset: 0.75 }, { transform: 'rotate(0deg)' },
-    ], 660);
-    await wait(520);
+    ], 1020);
+    await wait(860);
   }
 }
 

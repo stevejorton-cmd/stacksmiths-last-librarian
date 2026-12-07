@@ -721,17 +721,81 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 .vfx-book { width: 32px; height: 58px; position: relative; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
 .vfx-book img { width: 100%; height: 100%; object-fit: fill; }
 
-/* Compact fight stage during Repair Shelves (keeps full repair shelf above sticky actions) */
-.fight.is-repair .stage { height: 138px; padding: 6px 14px; gap: 2px; }
-.fight.is-repair .stage-hud { gap: 10px; }
-.fight.is-repair .fight-title { font-size: 1.05rem; }
-.fight.is-repair .stage-log { max-height: 40px; }
-.fight.is-repair .fight-events, .fight.is-repair .fight-events-empty { font-size: .8rem; line-height: 1.2; padding: 3px 10px 3px 22px; }
-.fight.is-repair .fight-events-empty { padding-left: 10px; }
-.fight.is-repair .fighter-wrap svg { max-height: 76px; }
-.fight.is-repair .stage-name, .fight.is-repair .meter-text { font-size: .78rem; }
-.fight.is-repair .meter { height: 11px; max-width: 130px; }
-.fight.is-repair .fight-panel { gap: 6px; padding-top: 8px; }
+/* Side-by-side left/right split during Repair Shelves: big hero Stacksmith on the right, full repair shelf on the left */
+@media (min-width: 901px) {
+  .fight.is-repair {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 38%);
+    grid-template-rows: minmax(0, 1fr) !important;
+  }
+  .fight.is-repair .fight-panel {
+    order: 1;
+    border-right: 4px solid var(--wood);
+    gap: 8px;
+    padding: 10px 16px;
+  }
+  .fight.is-repair .fight-panel .cart-row.holding {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fight.is-repair .stage {
+    order: 2;
+    height: auto;
+    min-height: 0;
+    border-bottom: 0;
+    padding: 12px 14px 14px;
+    gap: 8px;
+    background-position: center center;
+  }
+  .fight.is-repair .stage-hud {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .fight.is-repair .fight-title { font-size: 1.2rem; }
+  .fight.is-repair .stage-log { max-height: 108px; }
+  .fight.is-repair .fight-events { font-size: .82rem; line-height: 1.28; padding: 5px 10px 5px 22px; }
+  .fight.is-repair .stage-arena {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .fight.is-repair .foe-stage {
+    order: 1;
+    height: auto;
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+  .fight.is-repair .foe-stage .fighter-wrap {
+    flex: none;
+    height: 118px;
+  }
+  .fight.is-repair .foe-stage .fighter-wrap svg {
+    max-height: 118px;
+  }
+  .fight.is-repair .bot-stage {
+    order: 2;
+    flex: 1 1 0;
+    min-height: 0;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .fight.is-repair .bot-stage .fighter-wrap svg {
+    max-height: 310px;
+  }
+}
+
+@media (max-width: 900px) {
+  .fight.is-repair .stage { height: 142px; padding: 6px 12px; gap: 2px; }
+  .fight.is-repair .stage-hud { gap: 8px; }
+  .fight.is-repair .fight-title { font-size: 1.05rem; }
+  .fight.is-repair .stage-log { max-height: 40px; }
+  .fight.is-repair .fight-events, .fight.is-repair .fight-events-empty { font-size: .8rem; line-height: 1.2; padding: 3px 10px 3px 22px; }
+  .fight.is-repair .fight-events-empty { padding-left: 10px; }
+  .fight.is-repair .fighter-wrap svg { max-height: 78px; }
+  .fight.is-repair .stage-name, .fight.is-repair .meter-text { font-size: .78rem; }
+  .fight.is-repair .meter { height: 11px; max-width: 130px; }
+  .fight.is-repair .fight-panel { gap: 6px; padding-top: 8px; }
+}
 
 @media (max-width: 760px) {
   .stage { height: auto; min-height: 230px; padding: 6px 10px; }

@@ -11,6 +11,7 @@
 // - Chaos scripts use Scatter, Shove and Tangle equally often.
 
 import { ATTACK_BY_ID, DEFENSE_BY_ID, CORE_BY_ID, CHAOS_KINDS } from '../data/automaton.js';
+import { PART_NAMES } from './build.js';
 
 export const FIGHTS = {
   1: {
@@ -33,17 +34,40 @@ export const FIGHTS = {
 
 /** Parts that never fall off: the bot can wobble, never break. */
 export const CORE_PARTS = ['core', 'torso', 'base', 'back'];
-/** Outer parts fall first. */
-export const KNOCK_ORDER = ['lamp', 'halo', 'crest', 'wingL', 'wingR', 'ribbonL', 'ribbonR', 'tail', 'handL', 'handR', 'padL', 'padR', 'armL', 'armR', 'head', 'neck', 'kneeL', 'kneeR', 'chest', 'legL', 'legR', 'footL', 'footR'];
+/** Big, unmistakably visible parts knocked off at random first. */
+export const PRIMARY_KNOCK = ['head', 'armL', 'armR', 'legL', 'legR', 'footL', 'footR', 'wingL', 'wingR', 'crest', 'halo', 'padL', 'padR', 'neck', 'tail'];
+/** Secondary accents knocked off only if all primary parts are already gone. */
+export const SECONDARY_KNOCK = ['ribbonL', 'ribbonR', 'chest', 'kneeL', 'kneeR', 'handL', 'handR', 'lamp'];
+export const KNOCK_ORDER = [...PRIMARY_KNOCK, ...SECONDARY_KNOCK];
 export const WOBBLY = 5;
 export const ALL_BASE_PARTS = ['footL', 'footR', 'base', 'legL', 'legR', 'torso', 'core', 'back', 'armL', 'armR', 'handL', 'handR', 'neck', 'head', 'lamp'];
 
 const clone = (s) => JSON.parse(JSON.stringify(s));
 
-export function createFight({ build, fight = 1, parts = ALL_BASE_PARTS }) {
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return (h || 1) >>> 0;
+}
+
+function nextRand(s) {
+  let t = (s.rng = ((s.rng || 1) + 0x6D2B79F5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+export function createFight({ build, fight = 1, parts = ALL_BASE_PARTS, seed = null }) {
   const cfg = FIGHTS[fight];
+  const initSeed = Number.isInteger(seed) && seed > 0
+    ? (seed >>> 0)
+    : hashSeed(`${fight}:${build.frame}:${build.core}:${(build.attacks || []).join(',')}:${(build.defenses || []).join(',')}`);
   const s = {
     fight,
+    rng: initSeed,
     build: {
       frame: build.frame,
       core: build.core,
@@ -132,13 +156,19 @@ export function legalActions(s) {
 function knockOff(s, n, events) {
   const lost = [];
   for (let i = 0; i < n; i++) {
-    const p = KNOCK_ORDER.find((id) => s.parts.includes(id));
-    if (!p) break;
+    let pool = PRIMARY_KNOCK.filter((id) => s.parts.includes(id));
+    if (!pool.length) pool = SECONDARY_KNOCK.filter((id) => s.parts.includes(id));
+    if (!pool.length) break;
+    const p = pool[Math.floor(nextRand(s) * pool.length)];
     s.parts = s.parts.filter((x) => x !== p);
     s.missing.push(p);
     lost.push(p);
   }
-  if (lost.length) events.push({ t: 'lost', parts: lost, text: `${lost.length} part${lost.length > 1 ? 's' : ''} knocked off.` });
+  if (lost.length) {
+    const names = lost.map((p) => PART_NAMES[p] || p);
+    const label = names.length === 1 ? `${names[0]} knocked off!` : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]} knocked off!`;
+    events.push({ t: 'lost', parts: lost, text: label });
+  }
   return lost;
 }
 
