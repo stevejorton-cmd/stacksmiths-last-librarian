@@ -1,6 +1,7 @@
 // Small rendering helpers shared by views.
 import { parseCallNumber, isDewey, formatCallNumber } from '../logic/callnumber.js';
 import { icon } from './icons.js';
+import { spineSpriteFor } from './sprites.js';
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +41,8 @@ export function spineHTML(b, { act, pressed, extraClass = '', interactive = true
   const first = parseCallNumber(b.callNumber)[0] || '';
   const dewCls = isDewey(first) ? 'is-dewey' : '';
   const cls = `spine t${b.thickness || 2} ${heightClass(b.id)} ${dewCls} ${extraClass}`.trim();
-  const inner = `<span class="spine-label" aria-hidden="true">${labelHTML(b.callNumber)}</span>${mark === 'ok' ? `<span class="mark ok" aria-hidden="true">${icon('check')}</span>` : ''}`;
+  const artImg = `<img class="spine-art" src="${spineSpriteFor(b)}" alt="" aria-hidden="true" draggable="false">`;
+  const inner = `${artImg}<span class="spine-label" aria-hidden="true">${labelHTML(b.callNumber)}</span>${mark === 'ok' ? `<span class="mark ok" aria-hidden="true">${icon('check')}</span>` : ''}`;
   const style = `--c:${b.color}`;
   if (!interactive) {
     return `<div class="${cls} anchor" style="${style}" role="img" data-book="${esc(b.id)}" aria-label="${esc(label || bookAria(b))}">${inner}</div>`;

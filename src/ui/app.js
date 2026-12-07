@@ -984,7 +984,7 @@ export class App {
         if (i === flights.length - 1) play('clink');
       };
       if (!dest || !src || !src.getClientRects().length || !dest.getClientRects().length) { land(); return; }
-      flyPartArc({ srcEl: src, destEl: dest, color: f.color, label: f.label, delay: i * 130, onLand: land });
+      flyPartArc({ srcEl: src, destEl: dest, book: this.books[f.bookId], color: f.color, label: f.label, delay: i * 130, onLand: land });
     });
   }
 }

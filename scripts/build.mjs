@@ -18,7 +18,7 @@ let css = readFileSync('styles/main.css', 'utf8');
 css = css.replace(/url\('\.\.\/assets\/fonts\/([^']+)\.woff2'\)/g, (_, n) => `url('${dataUri(`assets/fonts/${n}.woff2`, 'font/woff2')}')`);
 css = css.replace(/url\('\.\.\/assets\/art\/([^']+)\.webp'\)/g, (_, n) => `url('${dataUri(`assets/art/${n}.webp`, 'image/webp')}')`);
 
-// 3. Art map for <img> tags rendered by views.js.
+// 3. Art map for <img> tags rendered by views.js and modular gouache sprites.
 const art = {};
 // Only art the bundle actually names is embedded (CSS backgrounds are inlined above).
 for (const f of readdirSync('assets/art').filter((f) => f.endsWith('.webp'))) {
@@ -26,6 +26,13 @@ for (const f of readdirSync('assets/art').filter((f) => f.endsWith('.webp'))) {
   if (js.includes(`"${name}"`) || js.includes(`'${name}'`) || js.includes(`(${JSON.stringify(name)})`)) art[name] = dataUri(join('assets/art', f), 'image/webp');
 }
 console.log(`Embedded art: ${Object.keys(art).join(', ')}`);
+
+const sprites = {};
+for (const f of readdirSync('assets/sprites').filter((f) => f.endsWith('.webp'))) {
+  const name = basename(f, '.webp');
+  sprites[name] = dataUri(join('assets/sprites', f), 'image/webp');
+}
+console.log(`Embedded sprites: ${Object.keys(sprites).length} files`);
 
 const safe = (s) => s.replace(/<\/script/gi, '<\\/script');
 const html = `<!doctype html>
@@ -40,7 +47,7 @@ const html = `<!doctype html>
 <body>
 <div id="app"><noscript>Stacksmiths needs JavaScript turned on to run.</noscript></div>
 <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-<script>window.__STACKSMITHS_ART__=${JSON.stringify(art)};</script>
+<script>window.__STACKSMITHS_ART__=${JSON.stringify(art)};window.__STACKSMITHS_SPRITES__=${JSON.stringify(sprites)};</script>
 <script>${safe(js)}</script>
 </body>
 </html>
