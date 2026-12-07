@@ -610,6 +610,52 @@ async function flashPowerCutin(stage, { botEl, name = 'Your Stacksmith', tag = '
   if (!isAlive()) return;
 }
 
+/** Tactile storybook library foley matched to each book automaton archetype. */
+function archetypeFoley(archetype) {
+  return archetype === 'heavy' ? 'stomp' : archetype === 'agile' ? 'flutter' : 'snap';
+}
+
+/** Dramatic Boss Phase II escalation banner (Dog-Ear rattled / Chaos Midnight Vortex at <= 50% HP). */
+async function flashBossPhase2Cutin(stage, { foeEl, fightNum = 2, speedMult = 1, onSfx = () => {}, isAlive = () => true } = {}) {
+  if (!stage) return;
+  const isChaos = Number(fightNum) === 2;
+  const el = document.createElement('div');
+  el.className = 'vfx-cutin is-boss-p2';
+  el.setAttribute('aria-hidden', 'true');
+  let portraitMarkup = '';
+  const svg = foeEl?.querySelector('svg');
+  if (svg) {
+    const clone = svg.cloneNode(true);
+    clone.removeAttribute('id');
+    for (const n of clone.querySelectorAll('[id]')) n.removeAttribute('id');
+    for (const lid of clone.querySelectorAll('.foe-lid, .foe-shadow')) lid.remove();
+    portraitMarkup = clone.outerHTML;
+  }
+  const tag = isChaos ? 'PHASE II' : 'RATTLED!';
+  const title = isChaos ? 'MIDNIGHT VORTEX!' : 'DOG-EAR GOES HAYWIRE!';
+  const sub = isChaos ? 'Chaos spins faster across the reading hall!' : 'Loose bindings clatter wildly!';
+  el.innerHTML = `<div class="vfx-cutin-inner">
+    <div class="vfx-cutin-copy">
+      <span class="vfx-cutin-tag">${tag}</span>
+      <strong class="vfx-cutin-title">${title}</strong>
+      <span class="vfx-cutin-sub">${sub}</span>
+    </div>
+    <div class="vfx-cutin-portrait is-boss">${portraitMarkup}</div>
+  </div>`;
+  stage.appendChild(el);
+  onSfx('phase2');
+  const dur = Math.max(320, Math.round(740 * speedMult));
+  el.animate([
+    { transform: 'translateY(-50%) skewY(2deg) scaleY(.16)', opacity: 0, easing: 'cubic-bezier(.16,.88,.28,1)' },
+    { transform: 'translateY(-50%) skewY(2deg) scaleY(1)', opacity: 1, offset: 0.2, easing: 'linear' },
+    { transform: 'translateY(-50%) skewY(2deg) scaleY(1)', opacity: 1, offset: 0.78, easing: 'ease-in' },
+    { transform: 'translateY(-50%) skewY(2deg) scaleY(.12)', opacity: 0 },
+  ], { duration: dur, easing: 'linear', fill: 'forwards' });
+  await wait(Math.round(dur * 0.86));
+  el.remove();
+  if (!isAlive()) return;
+}
+
 function spawnParticles(layer, x, y, { count = 10, kind = 'page', color = '#FAF1DF', spread = 105, dur = 820 } = {}) {
   const created = [];
   for (let i = 0; i < count; i++) {
@@ -1439,6 +1485,19 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
   const fBounceDmg = sumDamage(fEvents);
   const hpAfterPlayer = Math.max(0, prevState.hp - pDmg);
   const isFinalForm = Boolean(build?.upgrade && build.upgrade === action.id);
+  const fightNum = Number(root.querySelector('.fight')?.dataset.fightN || 1);
+  const halfHp = Math.floor(prevState.maxHp / 2);
+  let phase2Triggered = prevState.hp <= halfHp;
+  const triggerPhase2IfNeeded = async (curHp) => {
+    if (phase2Triggered || curHp <= 0 || curHp > halfHp || !isAlive()) return;
+    phase2Triggered = true;
+    stage?.classList.add('is-phase2');
+    foeEl.closest?.('.foe-stage')?.classList.add('is-phase2');
+    shakeStage(stage, 1.12);
+    spawnSpeedLines(layer, D(520), 'rgba(255,140,120,.44)');
+    spawnParticles(layer, fx, fy, { count: 16, kind: 'page', spread: 155, dur: D(820) });
+    await flashBossPhase2Cutin(stage, { foeEl, fightNum, speedMult, onSfx, isAlive });
+  };
 
   let activeShield = null;
   const resetTransient = () => {
@@ -1468,7 +1527,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         });
         if (!isAlive()) return;
       }
-      onSfx('click');
+      onSfx(archetypeFoley(prof.archetype));
       if (id === 'tome-drop') {
         // Stage 1: Paired pre-strike tell + Anticipation Coil pull-back
         const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
@@ -1835,6 +1894,8 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     }
 
     if (!isAlive()) { activeShield?.fadeOut(); return; }
+    await triggerPhase2IfNeeded(hpAfterPlayer);
+    if (!isAlive()) { activeShield?.fadeOut(); return; }
 
     // ---- BEAT 2: Foe Counter-Chain 4-Stage Move + Real-Time Part Pop-Offs / Parries ----
     if (fEvents.length > 0 && prevState.next) {
@@ -2010,6 +2071,8 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         await triggerHitstop(stage, foeEl, D(84));
         if (!isAlive()) return;
         recoilEl(foeEl, 28);
+        await triggerPhase2IfNeeded(nextState.hp);
+        if (!isAlive()) return;
       } else if (healed) {
         updateMeterDom(root, nextState.hp, prevState.maxHp, foeName);
         spawnCallout(layer, fx, fy - 44, '+1 PAGE', 'lost');
@@ -2048,6 +2111,8 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     await wait(780);
   } else if (nextState.phase === 'won') {
     onSfx('fanfare');
+    botEl.closest?.('.bot-stage')?.classList.add('is-victory');
+    setCombatPose(botEl, 'victory');
     updateMeterDom(root, 0, prevState.maxHp, foeName);
     spawnSpeedLines(layer, 580, 'rgba(255,228,130,.46)');
     spawnShockwave(layer, fx, fy, '#ffe082', 128);

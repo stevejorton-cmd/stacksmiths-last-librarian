@@ -125,6 +125,32 @@ const CUES = {
     bell(783.99, 0.92, 0.09, 0.34);
     bell(1046.5, 0.96, 0.07, 0.36);
   },
+  // Heavy book-automaton hardwood/hardcover stomp landing
+  stomp: () => {
+    tone(88, 0.2, 0.34, 'sine', 0, { slideTo: 42 });
+    noiseBurst(0.09, 340, 1.3, 0.24, { endFreq: 150 });
+  },
+  // Agile paper-wing flutter & fluttering parchment dash
+  flutter: () => {
+    noiseBurst(0.16, 1750, 1.0, 0.18, { endFreq: 2600 });
+    noiseBurst(0.14, 2200, 1.1, 0.14, { endFreq: 1200, when: 0.08 });
+  },
+  // Precision antique-brass clasp/bookmark snap
+  snap: () => {
+    tone(620, 0.07, 0.16, 'triangle', 0, { slideTo: 940 });
+    noiseBurst(0.05, 2900, 2.2, 0.16);
+  },
+  // Muted leather-and-brass guard brace clack
+  brace: () => {
+    tone(260, 0.09, 0.15, 'triangle', 0, { slideTo: 195 });
+    noiseBurst(0.06, 860, 1.6, 0.14);
+  },
+  // Dramatic Phase II escalation swell when Dog-Ear rattles or Chaos enters Midnight Vortex
+  phase2: () => {
+    noiseBurst(0.68, 360, 1.1, 0.26, { endFreq: 2400 });
+    [220, 261.63, 329.63, 415.3, 523.25].forEach((f, i) => tone(f, 0.56, 0.072, 'triangle', i * 0.065));
+    tone(110, 0.52, 0.2, 'sawtooth', 0.05, { slideTo: 146.83 });
+  },
   // Warm golden morning harp chord at 6:45 AM Sunrise
   sunrise: () => {
     [349.23, 440.0, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(f, 1.15, 0.062, i * 0.095));

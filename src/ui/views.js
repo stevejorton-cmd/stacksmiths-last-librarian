@@ -16,7 +16,7 @@ import { renderBot, framePreview, coreGlyph, moveGlyph, shortLabel } from './bot
 import { renderFoe } from './foesvg.js';
 import { BEAT_BACKDROP } from './app.js';
 import { canSpeak } from './speech.js';
-import { combatKineticProfile, duelFaceScaleFor } from './fx.js';
+import { combatKineticProfile, duelFaceScaleFor, STANCE_POOL } from './fx.js';
 
 const ART = (globalThis.__STACKSMITHS_ART__ || {});
 export const art = (name) => ART[name] || `assets/art/${name}.webp`;
@@ -124,7 +124,7 @@ function titleView(app) {
           <p class="small">About 30 minutes. No login. Progress saves on this device only.</p>
           <div class="btn-row">
             ${started ? `<button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue</button><button class="btn" data-act="start-over" data-key="start-over">${icon('rotate')}Start over</button>` : `<button class="btn btn-primary" data-act="start" data-key="start">${icon('play')}Begin</button>`}
-            ${cleared ? `<button class="btn btn-brass" data-act="start-audit" data-key="title-audit">${icon('sparkle')}Bonus: Shelf Audit</button>` : ''}
+            ${cleared ? `<button class="btn btn-brass" data-act="start-audit" data-key="title-audit">${icon('sparkle')}Bonus: Shelf Audit</button><button class="btn" data-act="modal" data-modal="guide" data-key="title-guide">${icon('book')}Field Guide</button>` : ''}
             <button class="btn" data-act="modal" data-modal="teacher" data-key="open-teacher">${icon('key')}Teacher tools</button>
             <button class="btn" data-act="modal" data-modal="settings" data-key="open-settings-title">${icon('gear')}Settings</button>
           </div>
@@ -584,18 +584,23 @@ function fightView(app) {
   const foeStance = f.foeStance || 'ready';
   const botFace = duelFaceScaleFor(build.frame || 'bot', 'bot');
   const foeFace = duelFaceScaleFor(f.n === 2 ? 'chaos' : 'dogear', 'foe');
+  const isPhase2 = s.hp > 0 && s.hp <= Math.floor(s.maxHp / 2);
+  const isVictory = s.phase === 'won';
   const botCls = [
     s.missing.length >= 2 ? 'is-wobbly' : '',
     s.staggered ? 'is-staggered' : '',
     s.charge >= chargeNeed(s) ? 'is-charged' : '',
+    isVictory ? 'is-victory' : '',
   ].filter(Boolean).join(' ');
   const foeCls = [
     f.n === 2 ? 'is-major-boss' : '',
+    isPhase2 ? 'is-phase2' : '',
     s.snared ? 'is-snared' : '',
     s.hp > 0 && s.hp / s.maxHp <= 0.35 ? 'is-critical-foe' : '',
   ].filter(Boolean).join(' ');
   return `<div class="fight ${s.phase === 'repair' ? 'is-repair' : ''} ${busy ? 'is-animating' : ''}" data-fight-n="${f.n}">
-    <div class="stage">
+    <div class="stage ${isPhase2 ? 'is-phase2' : ''}">
+      <div class="arena-moonbeams" aria-hidden="true"><span></span><span></span><span></span></div>
       <div class="arena-motes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
       ${f.n === 2 ? '<div class="arena-storm-flecks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>' : ''}
       <div class="stage-hud">
@@ -607,7 +612,7 @@ function fightView(app) {
         <div class="stage-log">${log}</div>
       </div>
       <div class="stage-arena">
-        <div class="bot-stage ${botCls}" data-archetype="${prof.archetype}" data-stance="${botStance}" data-idle-frame="0">
+        <div class="bot-stage ${botCls}" data-archetype="${prof.archetype}" data-stance="${botStance}" data-idle-frame="0"${isVictory ? ' data-combat-pose="victory"' : ''}>
           <div class="fighter-slot">
             <div class="stage-shadow bot-shadow-floor" aria-hidden="true"></div>
             <div class="fighter-wrap bot-wrap" data-sprite-face="${botFace}" style="--sprite-face:${botFace}">${bot}</div>
@@ -702,6 +707,7 @@ function endView(app) {
       <div class="btn-row">
         <button class="btn btn-brass" data-act="card" data-key="make-card">${icon('card')}Make my Bot Card</button>
         <button class="btn btn-primary" data-act="start-audit" data-key="end-audit">${icon('sparkle')}Bonus: Shelf Audit</button>
+        <button class="btn" data-act="modal" data-modal="guide" data-key="end-guide">${icon('book')}Field Guide</button>
         <button class="btn" data-act="title" data-key="to-title">Title screen</button>
       </div>
     </div>
@@ -728,6 +734,7 @@ function cardView(app) {
     <div class="no-print btn-row card-tools">
       <button class="btn btn-brass" data-act="download-card" data-key="card-download">${icon('download')}Save card as PNG</button>
       <button class="btn btn-primary" onclick="window.print()">${icon('print')}Print my Bot Card</button>
+      <button class="btn" data-act="modal" data-modal="guide" data-key="card-guide">${icon('book')}Field Guide</button>
       <button class="btn" data-act="back-end" data-key="card-back" data-autofocus>Back</button>
     </div>
     ${trimBar}
@@ -851,8 +858,9 @@ function modalView(app) {
   if (m === 'catalog') { title = 'Library Catalog'; body = catalogModal(app); }
   if (m === 'settings') { title = 'Settings'; body = settingsModal(app); }
   if (m === 'teacher') { title = 'Teacher tools'; body = teacherModal(app); }
+  if (m === 'guide') { title = 'Stacksmith Field Guide'; body = guideModal(app); }
   return `<div class="modal-backdrop" data-modal-root>
-    <div class="modal on-paper" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal ${m === 'guide' ? 'modal-wide' : ''} on-paper" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-head"><h2 id="modal-title" tabindex="-1">${esc(title)}</h2><button class="btn btn-small" data-act="close-modal" data-key="close-modal" aria-label="Close">${icon('close')}Close</button></div>
       ${body}
     </div>
@@ -953,7 +961,63 @@ function teacherModal(app) {
       <div class="btn-row"><button class="btn btn-primary" data-act="print" data-key="print">${icon('print')}Open printable labels</button>
       <button class="btn" data-act="print-card" data-key="print-card" ${app.data.build.frame ? '' : 'aria-disabled="true"'}>${icon('card')}This student\u2019s Bot Card</button></div>`;
   } else if (t === 'lab') {
-    body = `<p>Try any of the ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} guardian builds (${FRAMES.length} frames \u00d7 ${CORES.length} cores \u00d7 ${ATTACKS.length} strikes \u00d7 ${DEFENSES.length} defenses) to defend the library against Dog-Ear or Chaos. Repairs can be auto-completed. Every build is tested to win in a similar number of moves.</p><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Defense Lab</button>`;
+    body = `<p>Try any of the ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} guardian builds (${FRAMES.length} frames \u00d7 ${CORES.length} cores \u00d7 ${ATTACKS.length} strikes \u00d7 ${DEFENSES.length} defenses) to defend the library against Dog-Ear or Chaos. Repairs can be auto-completed. Every build is tested to win in a similar number of moves.</p><div class="btn-row"><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Defense Lab</button><button class="btn" data-act="modal" data-modal="guide" data-key="lab-guide">${icon('book')}Open Field Guide</button></div>`;
   }
   return `<div class="teacher-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="btn btn-small" role="tab" aria-selected="${t === id}" data-act="teacher-tab" data-tab="${id}" data-key="ttab-${id}">${esc(label)}</button>`).join('')}</div>${body}`;
+}
+
+function guideModal(app) {
+  const stance = app.ui.guideStance || STANCE_POOL[0];
+  const p2 = Boolean(app.ui.guidePhase2);
+  const archLabels = { heavy: 'Heavy', agile: 'Agile', precision: 'Precision' };
+  const bots = FRAMES.map((f, i) => {
+    const prof = combatKineticProfile(f.id);
+    const core = CORES[i % CORES.length];
+    return `<article class="guide-card">
+      <div class="guide-art bot-stage" data-archetype="${prof.archetype}" data-stance="${stance}" data-idle-frame="0">
+        <div class="guide-wrap">${framePreview(f.id, core.id, app.data.build.trim || 'brass')}</div>
+      </div>
+      <div class="guide-meta">
+        <span class="guide-pill is-${prof.archetype}">${archLabels[prof.archetype] || 'Balanced'}</span>
+        <h3>${esc(f.name)}</h3>
+        <p class="small"><b>${esc(f.trait)}:</b> ${esc(f.does)}</p>
+      </div>
+    </article>`;
+  }).join('');
+
+  const foes = [
+    {
+      n: 1,
+      name: 'Dog-Ear',
+      tag: 'Defend 1 \u00b7 Midnight Stacks',
+      note: 'A crooked book creature conjured out of loose bindings by Chaos. Rattles faster below half strength.',
+      p2Label: p2 ? 'Rattled Phase II' : 'Normal',
+    },
+    {
+      n: 2,
+      name: 'Chaos',
+      tag: 'Defend 2 \u00b7 Dawn Whirlwind',
+      note: 'A towering paper whirlwind with orbiting open storybooks. Escalates into Midnight Vortex below half strength.',
+      p2Label: p2 ? 'Midnight Vortex (Phase II)' : 'Normal',
+    },
+  ].map((m) => `<article class="guide-card guide-foe ${p2 ? 'is-phase2' : ''}">
+    <div class="guide-art foe-stage ${m.n === 2 ? 'is-major-boss' : ''} ${p2 ? 'is-phase2' : ''}" data-stance="${stance}">
+      <div class="guide-wrap">${renderFoe(m.n, { mood: 'idle', id: `guide-foe-${m.n}` })}</div>
+    </div>
+    <div class="guide-meta">
+      <span class="guide-pill is-boss">${esc(m.tag)}</span>
+      <h3>${esc(m.name)} <span class="small">(${esc(m.p2Label)})</span></h3>
+      <p class="small">${esc(m.note)}</p>
+    </div>
+  </article>`).join('');
+
+  return `<p>Ms. Vale\u2019s illuminated notes on all ${FRAMES.length} book-automaton forms and the two midnight Chaos creatures.</p>
+    <div class="btn-row guide-controls">
+      <button class="btn btn-primary" data-act="guide-pose" data-key="guide-pose" data-autofocus>${icon('rotate')}Stance: ${esc(cap(stance))}</button>
+      <button class="btn ${p2 ? 'btn-brass' : ''}" data-act="guide-phase2" data-key="guide-phase2" aria-pressed="${p2}">${icon('sparkle')}Chaos creatures: ${p2 ? 'Phase II' : 'Phase I'}</button>
+    </div>
+    <h3 class="guide-heading">Book Automatons (${FRAMES.length} Forms)</h3>
+    <div class="guide-grid">${bots}</div>
+    <h3 class="guide-heading">Midnight Chaos Creatures</h3>
+    <div class="guide-grid guide-foe-grid">${foes}</div>`;
 }

@@ -19,11 +19,12 @@ import { validateCatalogCSV, csvTemplate } from '../logic/catalog.js';
 import { setSound, play } from './audio.js';
 import { renderApp } from './views.js';
 import { resumable } from './resume.js';
-import { playTurnFX, playFightEntranceFX, playBeatFX, flyPartArc, celebrateBench, pickBattleStartingPose, syncArenaGroundContact, startDuelSpotIdleLoop, stopDuelSpotIdleLoop } from './fx.js';
+import { playTurnFX, playFightEntranceFX, playBeatFX, flyPartArc, celebrateBench, pickBattleStartingPose, syncArenaGroundContact, startDuelSpotIdleLoop, stopDuelSpotIdleLoop, STANCE_POOL } from './fx.js';
 import { isSpeaking, stopSpeech, speakText, extractPageSpeech } from './speech.js';
 import { downloadBotCardPNG } from './cardexport.js';
 import { compareStripHTML } from './html.js';
 import { spineSpriteFor } from './sprites.js';
+import { bindGamepad } from './gamepad.js';
 
 /** Linear steps that advance with a single "next" button. */
 export const STEP_NEXT = {
@@ -480,6 +481,7 @@ export class App {
         syncArenaGroundContact(this.root);
       });
     }, { passive: true });
+    bindGamepad(this);
   }
 
   act(name, ds, el) {
@@ -557,6 +559,18 @@ export class App {
   on_skip_intro() { this.go('round:r1'); }
   on_modal(ds) { stopSpeech(); this.ui.speaking = false; this.ui.modal = ds.modal; this.ui.returnFocus = this.ui.lastActKey; if (ds.modal === 'catalog') this.data.flags.openedCatalog = true; }
   on_close_modal() { this.closeModal(); }
+  on_guide_pose() {
+    const cur = this.ui.guideStance || STANCE_POOL[0];
+    const next = STANCE_POOL[(STANCE_POOL.indexOf(cur) + 1) % STANCE_POOL.length];
+    this.ui.guideStance = next;
+    play('snap');
+    this.announce(`Field Guide stance: ${next}.`);
+  }
+  on_guide_phase2() {
+    this.ui.guidePhase2 = !this.ui.guidePhase2;
+    play(this.ui.guidePhase2 ? 'phase2' : 'soft');
+    this.announce(`Chaos creatures preview: ${this.ui.guidePhase2 ? 'Phase II' : 'Phase I'}.`);
+  }
   closeModal() { stopSpeech(); this.ui.speaking = false; this.ui.modal = null; this.ui.restoreKey = this.ui.returnFocus; this.render(); }
   on_toggle_sound() { this.data.settings.sound = !this.data.settings.sound; setSound(this.data.settings.sound); play('soft'); }
   on_speak() {

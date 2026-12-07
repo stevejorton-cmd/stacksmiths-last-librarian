@@ -461,20 +461,20 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     await audit(page, `${tag} bonus audit fiction`);
     await page.click('[data-key="audit-dew"]');
     await audit(page, `${tag} bonus audit dewey`);
-    // Solve the active Dewey audit cleanly using true sorted order
+    // Solve the active Dewey audit cleanly using true anchor placement logic
     await page.evaluate(async () => {
       const a = globalThis.__stacksmiths;
-      const { compareInSection } = await import(new URL('src/logic/callnumber.js', location.href).href);
-      const { isPlacementCorrect, orderWithout } = await import(new URL('src/logic/shelf.js', location.href).href);
-      for (let guard = 0; guard < 12 && !a.ui.audit.done; guard++) {
+      const { isPlacementCorrect, orderWithout, placeBook } = await import(new URL('src/logic/shelf.js', location.href).href);
+      for (let guard = 0; guard < 16 && !a.ui.audit.done; guard++) {
         const sh = a.ui.audit.state;
         const bad = sh.order.find((id) => !isPlacementCorrect(sh, id, a.books, a.config));
         if (!bad) break;
         const base = orderWithout(sh, bad);
-        let gap = base.length;
-        for (let i = 0; i < base.length; i++) {
-          if (compareInSection(a.books[bad], a.books[base[i]], a.config) <= 0) { gap = i; break; }
+        let gap = -1;
+        for (let i = 0; i <= base.length; i++) {
+          if (isPlacementCorrect(placeBook(sh, bad, i), bad, a.books, a.config)) { gap = i; break; }
         }
+        if (gap < 0) break;
         a.ui.held = bad;
         a.act('place', { gap: String(gap) }, null);
       }
@@ -595,6 +595,39 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
       check(r >= 1.2, `Face-off QA Rule #7: Chaos towers over hero in '${st}' stance (${r}x >= 1.20x)`);
     }
   }
+
+  // Boss Phase II escalation (<= 50% HP) & Automaton Victory Flourish
+  const p2Ok = await page.evaluate(() => {
+    const a = globalThis.__stacksmiths;
+    a.ui.fight.state = { ...a.ui.fight.state, hp: Math.floor(a.ui.fight.state.maxHp / 2) };
+    a.render();
+    return Boolean(document.querySelector('.stage.is-phase2 .foe-stage.is-phase2') && document.querySelector('.arena-moonbeams'));
+  });
+  check(p2Ok, 'Face-off QA: Chaos <= 50% HP activates Phase II Midnight Vortex visual escalation + moonbeams');
+  const vicOk = await page.evaluate(() => {
+    const a = globalThis.__stacksmiths;
+    a.ui.fight.state = { ...a.ui.fight.state, hp: 0, phase: 'won' };
+    a.render();
+    return Boolean(document.querySelector('.bot-stage.is-victory[data-combat-pose="victory"]'));
+  });
+  check(vicOk, 'Face-off QA: Automaton holds Victory Flourish pose when Chaos unravels');
+
+  // Spoiler-safe Stacksmith Field Guide: hidden on fresh Title, unlocked after Sunrise / in Teacher Tools
+  await page.evaluate(() => { localStorage.clear(); });
+  await page.reload();
+  check(!(await page.$('[data-key="title-guide"]')), 'Field Guide stays hidden on fresh Title screen (zero Chaos spoilers)');
+  await jump(page, 'end');
+  await page.click('[data-key="end-guide"]');
+  const guideStats = await page.evaluate(() => ({
+    bots: document.querySelectorAll('.guide-card:not(.guide-foe)').length,
+    foes: document.querySelectorAll('.guide-card.guide-foe').length,
+  }));
+  check(guideStats.bots === 10 && guideStats.foes === 2, `Field Guide shows all 10 book automatons + 2 Chaos creatures (${guideStats.bots}/${guideStats.foes})`);
+  await page.click('[data-key="guide-pose"]');
+  await page.click('[data-key="guide-phase2"]');
+  check(Boolean(await page.$('.guide-card.guide-foe.is-phase2')), 'Field Guide interactive stance & Phase II preview toggle works');
+  await audit(page, '1366x768 Field Guide modal');
+  await page.click('[data-key="close-modal"]');
   await ctx.close();
 
   // Rule #10: OS prefers-reduced-motion: reduce disables standing idle sway loops cleanly

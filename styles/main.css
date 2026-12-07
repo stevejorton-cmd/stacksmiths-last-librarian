@@ -703,6 +703,35 @@ svg.bot, svg.foe { display: block; overflow: visible; }
   50% { transform: translate(-36px, -24px) rotate(140deg) scale(1.05); opacity: .66; }
 }
 
+/* Soft ambient moonbeam shafts slanting through the high arched windows */
+.arena-moonbeams { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.arena-moonbeams span {
+  position: absolute; top: -18%; bottom: -8%; width: 16%;
+  background: linear-gradient(180deg, rgba(196, 224, 255, .15) 0%, rgba(255, 232, 168, .08) 55%, transparent 94%);
+  transform-origin: top center; filter: blur(6px);
+  animation: moonbeam-breathe 8.5s ease-in-out infinite;
+}
+.arena-moonbeams span:nth-child(1) { left: 16%; transform: rotate(14deg); animation-delay: 0s; }
+.arena-moonbeams span:nth-child(2) { left: 46%; width: 20%; transform: rotate(9deg); animation-delay: -2.8s; animation-duration: 9.8s; }
+.arena-moonbeams span:nth-child(3) { left: 74%; transform: rotate(-10deg); animation-delay: -5.1s; animation-duration: 7.9s; }
+@keyframes moonbeam-breathe {
+  0%, 100% { opacity: .42; }
+  50% { opacity: .82; }
+}
+
+/* Phase II (<= 50% HP): Midnight Vortex crimson-indigo tension & faster storm paper flecks */
+.stage.is-phase2::before {
+  background: linear-gradient(180deg, rgba(36, 10, 20, .54) 0%, rgba(18, 12, 22, .22) 45%, rgba(44, 14, 16, .62) 88%, rgba(16, 6, 8, .86) 100%);
+}
+.stage.is-phase2 .arena-moonbeams span {
+  background: linear-gradient(180deg, rgba(255, 138, 122, .2) 0%, rgba(228, 182, 79, .12) 55%, transparent 94%);
+  animation-duration: 5.5s;
+}
+.stage.is-phase2 .arena-storm-flecks span {
+  animation-duration: 3.1s !important;
+  opacity: .76;
+}
+
 .stage-hud { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; align-items: center; z-index: 4; }
 .stage-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .fight-title { font-family: var(--display); margin: 0; font-size: 1.32rem; color: var(--paper); text-shadow: 0 2px 4px rgba(0,0,0,.92); white-space: nowrap; }
@@ -1372,7 +1401,16 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 .foe-stage[data-stance='flare']  .foe-dogear:not(.mood-beaten) .foe-arm-l { transform: rotate(24deg); }
 .foe-stage[data-stance='flare']  .foe-dogear:not(.mood-beaten) .foe-arm-r { transform: rotate(-22deg); }
 
-/* Rule #9: 4-Stage Kinetic Combat Poses (windup -> launch -> strike -> recover + hurt/guard/dodge) */
+/* Chaos 5-Stance expressions across its 6 painted paper-vortex layers */
+.foe-stage[data-stance='crouch'] .foe-chaos:not(.mood-beaten) .chaos-crown-sheets { transform: scale(.93, .92); }
+.foe-stage[data-stance='guard']  .foe-chaos:not(.mood-beaten) .chaos-orbit-l { transform: translate(22px, -6px) rotate(-14deg); }
+.foe-stage[data-stance='guard']  .foe-chaos:not(.mood-beaten) .chaos-orbit-r { transform: translate(-22px, -6px) rotate(14deg); }
+.foe-stage[data-stance='poise']  .foe-chaos:not(.mood-beaten) .chaos-crown-sheets { transform: scale(1.05, 1.04) rotate(-3deg); }
+.foe-stage[data-stance='flare']  .foe-chaos:not(.mood-beaten) .chaos-crown-sheets { transform: scale(1.1, 1.05) rotate(5deg); }
+.foe-stage[data-stance='flare']  .foe-chaos:not(.mood-beaten) .chaos-orbit-l { transform: translate(-14px, -16px) rotate(-18deg); }
+.foe-stage[data-stance='flare']  .foe-chaos:not(.mood-beaten) .chaos-orbit-r { transform: translate(14px, -18px) rotate(18deg); }
+
+/* Rule #9: 4-Stage Kinetic Combat Poses (windup -> launch -> strike -> recover + hurt/guard/dodge/victory) */
 .bot-stage[data-combat-pose='windup']  .bot .bot-arm-r { transform: rotate(-38deg) !important; }
 .bot-stage[data-combat-pose='windup']  .bot .bot-head  { transform: rotate(-4deg) !important; }
 .bot-stage[data-combat-pose='launch']  .bot .bot-arm-r { transform: rotate(-52deg) !important; }
@@ -1385,10 +1423,40 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 .bot-stage[data-combat-pose='hurt']    .bot .bot-arm-l { transform: rotate(-22deg) !important; }
 .bot-stage[data-combat-pose='dodge']   .bot .bot-head  { transform: rotate(-8deg) !important; }
 
+/* Section 2 Tier A1: Automaton Victory Flourish Pose held triumphantly when Dog-Ear or Chaos unravels */
+.bot-stage.is-victory .bot .bot-arm-r,
+.bot-stage[data-combat-pose='victory'] .bot .bot-arm-r { transform: rotate(-118deg) !important; }
+.bot-stage.is-victory .bot .bot-arm-l,
+.bot-stage[data-combat-pose='victory'] .bot .bot-arm-l { transform: rotate(112deg) !important; }
+.bot-stage.is-victory .bot .bot-wing-l,
+.bot-stage[data-combat-pose='victory'] .bot .bot-wing-l { transform: rotate(-20deg) !important; }
+.bot-stage.is-victory .bot .bot-wing-r,
+.bot-stage[data-combat-pose='victory'] .bot .bot-wing-r { transform: rotate(20deg) !important; }
+.bot-stage.is-victory .bot .bot-head,
+.bot-stage[data-combat-pose='victory'] .bot .bot-head { transform: rotate(4deg) !important; }
+.bot-stage.is-victory .bot .core-aura { opacity: 1 !important; }
+.bot-stage.is-victory .bot-wrap svg { filter: drop-shadow(0 0 16px rgba(255, 224, 130, .82)); }
+
 .foe-stage[data-combat-pose='windup'] .foe .foe-head   { transform: rotate(8deg) !important; }
 .foe-stage[data-combat-pose='strike'] .foe .foe-arm-l  { transform: rotate(-34deg) !important; }
 .foe-stage[data-combat-pose='hurt']   .foe .foe-head   { transform: rotate(16deg) !important; }
 .foe-stage[data-combat-pose='guard']  .foe .foe-arm-r  { transform: rotate(-26deg) !important; }
+.foe-stage[data-combat-pose='windup'] .foe-chaos .chaos-crown-sheets { transform: scale(.88, .92) rotate(-10deg) !important; }
+.foe-stage[data-combat-pose='strike'] .foe-chaos .chaos-crown-sheets { transform: scale(1.16, 1.06) rotate(12deg) !important; }
+.foe-stage[data-combat-pose='hurt']   .foe-chaos .chaos-eyes { transform: translateX(8px) rotate(12deg) scale(.94) !important; }
+.foe-stage[data-combat-pose='guard']  .foe-chaos .chaos-orbit-l { transform: translate(26px, -6px) !important; }
+
+/* Section 2 Tier B: Boss Phase II Visual Escalation (<= 50% HP on Chaos & Dog-Ear) */
+.foe-stage.is-phase2 .foe-chaos:not(.mood-beaten) .chaos-ring-a { animation-duration: .82s; }
+.foe-stage.is-phase2 .foe-chaos:not(.mood-beaten) .chaos-ring-b { animation-duration: .68s; }
+.foe-stage.is-phase2 .foe-chaos:not(.mood-beaten) .chaos-crown-sheets { animation-duration: 1.15s; }
+.foe-stage.is-phase2 .foe-chaos:not(.mood-beaten) .chaos-orbit-l { animation-duration: 1.05s; }
+.foe-stage.is-phase2 .foe-chaos:not(.mood-beaten) .chaos-orbit-r { animation-duration: 1.12s; }
+.foe-stage.is-phase2 .foe-chaos:not(.mood-beaten) .chaos-eyes { filter: drop-shadow(0 0 10px rgba(255, 110, 88, .92)); }
+.foe-stage.is-phase2 .foe-wrap svg,
+.guide-art.foe-stage.is-phase2 svg { filter: drop-shadow(0 0 14px rgba(255, 108, 86, .78)); }
+.foe-stage.is-phase2 .foe-dogear:not(.mood-beaten) .foe-body-rig { animation-duration: 1.45s; }
+.foe-stage.is-phase2 .foe-hud { border-color: #ff9c78; box-shadow: 0 0 12px rgba(255, 108, 86, .35); }
 
 /* Tinted SVG silhouette afterimage ghosts trailing dashes, dodges & Power Moves */
 .vfx-afterimage {
@@ -1415,7 +1483,7 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 }
 .vfx-slash-arc.is-heavy { filter: drop-shadow(0 0 22px rgba(255,210,96,.98)); }
 
-/* Theatrical RPG angled Power Move & FINAL FORM Cut-In Banner */
+/* Theatrical RPG angled Power Move, FINAL FORM & Boss Phase II Cut-In Banners */
 .vfx-cutin {
   position: absolute; left: -4%; right: -4%; top: 50%; z-index: 16; pointer-events: none;
   background: linear-gradient(90deg, rgba(12,32,25,.96) 0%, rgba(22,57,47,.97) 48%, rgba(56,36,12,.96) 100%);
@@ -1427,6 +1495,12 @@ svg.bot, svg.foe { display: block; overflow: visible; }
   background: linear-gradient(90deg, rgba(64,16,20,.96) 0%, rgba(92,26,28,.96) 50%, rgba(36,24,8,.96) 100%);
   border-color: #ffe082;
 }
+.vfx-cutin.is-boss-p2 {
+  background: linear-gradient(90deg, rgba(32,10,18,.97) 0%, rgba(96,20,28,.97) 52%, rgba(44,12,24,.97) 100%);
+  border-color: #ff9c7a;
+  box-shadow: 0 12px 36px rgba(0,0,0,.78), 0 0 32px rgba(255,104,88,.55);
+}
+.vfx-cutin.is-boss-p2 .vfx-cutin-tag { color: #ffbe9f; }
 .vfx-cutin-inner {
   max-width: 720px; margin: 0 auto; padding: 6px 24px;
   display: flex; align-items: center; justify-content: center; gap: 20px;
@@ -1435,6 +1509,10 @@ svg.bot, svg.foe { display: block; overflow: visible; }
   width: 96px; height: 84px; flex: none; overflow: hidden; border-radius: 12px;
   background: radial-gradient(circle at 50% 42%, rgba(255,224,130,.32), rgba(10,20,16,.88));
   border: 2.5px solid var(--brass); display: flex; align-items: flex-start; justify-content: center;
+}
+.vfx-cutin-portrait.is-boss {
+  background: radial-gradient(circle at 50% 48%, rgba(255,112,92,.36), rgba(20,8,14,.92));
+  border-color: #ff9c7a;
 }
 .vfx-cutin-portrait svg { width: 132px; height: auto; margin-top: -6px; }
 .vfx-cutin-portrait svg * { animation: none !important; }
@@ -1456,22 +1534,56 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 .foe-stage.is-critical-foe .foe-wrap svg { filter: drop-shadow(0 0 12px rgba(255,96,88,.72)); }
 .foe-stage.is-critical-foe .foe-hud { border-color: #ff8c7a; }
 
+/* ---------- Stacksmith Field Guide Gallery Modal ---------- */
+.modal.modal-wide { max-width: 920px; }
+.guide-controls { margin: 8px 0 12px; }
+.guide-heading { font-family: var(--display); color: var(--forest); margin: 14px 0 8px; font-size: 1.18rem; border-bottom: 2px solid #dfd0b0; padding-bottom: 4px; }
+.guide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 10px; }
+.guide-foe-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.guide-card {
+  display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; align-items: center;
+  background: #fffdf6; border: 2px solid #c9b48a; border-radius: 12px; padding: 8px 10px;
+}
+.guide-card.guide-foe { border-color: #c88d82; background: #fff9f6; }
+.guide-card.guide-foe.is-phase2 { border-color: #b43c3c; background: #fff3f0; }
+.guide-art {
+  width: 104px; height: 112px; border-radius: 9px; overflow: hidden;
+  background: radial-gradient(circle at 50% 66%, #2c4a3e, #121c18);
+  border: 2px solid var(--wood); display: flex; align-items: flex-end; justify-content: center; padding: 4px;
+}
+.guide-card.guide-foe .guide-art { background: radial-gradient(circle at 50% 62%, #3f2228, #140c10); }
+.guide-wrap { width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.guide-wrap svg { height: 100%; width: auto; max-width: 100%; }
+.guide-meta { min-width: 0; }
+.guide-meta h3 { margin: 4px 0 3px; font-size: 1rem; color: var(--forest); line-height: 1.15; }
+.guide-meta p { margin: 0; line-height: 1.28; }
+.guide-pill {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  background: #e6efe9; color: var(--forest); border: 1px solid #b8d0c2;
+}
+.guide-pill.is-heavy { background: #f2e5cf; color: #5c3a10; border-color: #d4b074; }
+.guide-pill.is-agile { background: #dff1ea; color: #124d3b; border-color: #8cc9b0; }
+.guide-pill.is-precision { background: #e5e8f8; color: #26336b; border-color: #a9b5e0; }
+.guide-pill.is-boss { background: #f9dedb; color: #7a1c1c; border-color: #e0a09a; }
+
 @media (max-width: 760px) {
   .stage-title-row { flex-wrap: wrap; gap: 6px; }
   .vfx-cutin-portrait { width: 68px; height: 62px; }
   .vfx-cutin-portrait svg { width: 92px; }
+  .guide-grid, .guide-foe-grid { grid-template-columns: 1fr; }
 }
 
 /* ---------- Motion preferences (Rule #10) ---------- */
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .alarm-wash { animation: none !important; opacity: .75; }
-  .bot *, .foe *, .arena-motes span, .arena-storm-flecks span, .vfx-vortex-ring, .foe-telegraph, .sunrise-beams span, .fighter-wrap.is-foot-settle, .fighter-wrap.is-spot-coil, .fighter-wrap.is-spot-brace { animation: none !important; }
+  .bot *, .foe *, .arena-motes span, .arena-moonbeams span, .arena-storm-flecks span, .vfx-vortex-ring, .foe-telegraph, .sunrise-beams span, .fighter-wrap.is-foot-settle, .fighter-wrap.is-spot-coil, .fighter-wrap.is-spot-brace { animation: none !important; }
   .bot .pupil { transition: none; }
 }
 .reduce-motion * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 .reduce-motion .alarm-wash { animation: none !important; opacity: .75; }
-.reduce-motion .bot *, .reduce-motion .foe *, .reduce-motion .arena-motes span, .reduce-motion .arena-storm-flecks span, .reduce-motion .vfx-vortex-ring, .reduce-motion .foe-telegraph, .reduce-motion .sunrise-beams span, .reduce-motion .fighter-wrap.is-foot-settle, .reduce-motion .fighter-wrap.is-spot-coil, .reduce-motion .fighter-wrap.is-spot-brace { animation: none !important; }
+.reduce-motion .bot *, .reduce-motion .foe *, .reduce-motion .arena-motes span, .reduce-motion .arena-moonbeams span, .reduce-motion .arena-storm-flecks span, .reduce-motion .vfx-vortex-ring, .reduce-motion .foe-telegraph, .reduce-motion .sunrise-beams span, .reduce-motion .fighter-wrap.is-foot-settle, .reduce-motion .fighter-wrap.is-spot-coil, .reduce-motion .fighter-wrap.is-spot-brace { animation: none !important; }
 .reduce-motion .spine:hover, .reduce-motion .choice-card:hover, .reduce-motion .move-card:hover, .reduce-motion .btn-replay:hover, .reduce-motion .jump-btn:hover { transform: none; }
 
 /* ---------- Print: Bot Card and spine labels only ---------- */
