@@ -305,4 +305,36 @@ test('per-form combat kinetic profiles differentiate heavy, agile, and precision
   assert.equal(prec.archetype, 'precision');
   assert.ok(heavy.hopCount >= 2 && heavy.hitstopMs > agile.hitstopMs, 'heavy form stomps with deeper hitstop');
   assert.ok(Math.abs(agile.arcY) > Math.abs(heavy.arcY) && agile.ghostTimes.length >= 4, 'agile form soars higher with faster ghosts');
+  assert.ok(agile.idleTempoMs < prec.idleTempoMs && prec.idleTempoMs < heavy.idleTempoMs, 'idle tempos scale by weight class');
+});
+
+test('shuffle-bag starting stances cycle all 5 poses before repeating and never repeat across refill', async () => {
+  const { STANCE_POOL, pickBattleStartingPose, resetStanceBags } = await import('../src/ui/fx.js');
+  resetStanceBags();
+  assert.equal(STANCE_POOL.length, 5);
+  let prev = null;
+  for (let cycle = 0; cycle < 6; cycle++) {
+    const seen = new Set();
+    for (let i = 0; i < STANCE_POOL.length; i++) {
+      const s = pickBattleStartingPose('unit-test-hero');
+      assert.ok(STANCE_POOL.includes(s), `valid stance ${s}`);
+      assert.notEqual(s, prev, 'never repeats back-to-back across refill boundaries');
+      assert.ok(!seen.has(s), `no duplicate ${s} inside a single shuffle bag`);
+      seen.add(s);
+      prev = s;
+    }
+    assert.equal(seen.size, 5, 'all 5 stances visited per bag');
+  }
+});
+
+test('universal facing registry aligns left-side hero facing right and right-side foes facing left', async () => {
+  const { fighterNaturalFacing, duelFaceScaleFor } = await import('../src/ui/fx.js');
+  assert.equal(fighterNaturalFacing('atlas-glider'), 'right');
+  assert.equal(fighterNaturalFacing('dogear'), 'left');
+  assert.equal(fighterNaturalFacing('chaos'), 'left');
+  assert.equal(duelFaceScaleFor('atlas-glider', 'bot'), 1);
+  assert.equal(duelFaceScaleFor('dogear', 'foe'), 1);
+  assert.equal(duelFaceScaleFor('chaos', 'foe'), 1);
+  assert.equal(duelFaceScaleFor('dogear', 'bot'), -1);
+  assert.equal(duelFaceScaleFor('atlas-glider', 'foe'), -1);
 });

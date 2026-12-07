@@ -718,6 +718,7 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 .btn-replay .icon { width: 16px; height: 16px; flex: none; }
 .btn-speed { padding: 6px 10px; font-variant-numeric: tabular-nums; }
 .btn-speed[aria-pressed='true'] { background: var(--brass); color: var(--brass-ink); border-color: #fff3c4; }
+.btn-speed.is-turbo { background: linear-gradient(135deg, #ffe082, #d48b1c); color: #261808; border-color: #fff9db; }
 
 /* Unclipped horizontal flex-wrap event ribbon (all combat outcomes stay 100% readable) */
 .stage-log { min-width: 0; max-height: none; overflow: visible; }
@@ -757,42 +758,89 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 }
 .bot-stage, .foe-stage {
   height: 100%; width: 100%; min-height: 0; display: flex; flex-direction: column;
-  align-items: center; justify-content: flex-end; gap: 2px; position: relative;
+  align-items: center; justify-content: flex-end; gap: 3px; position: relative;
+}
+/* Rule #1: Suppress baked SVG floor shadows & alcove sigils inside the combat hall so airborne leaps never drag a shadow */
+.stage .bot .conjure-sigil,
+.stage .bot .bot-shadow,
+.stage .foe .foe-shadow { display: none !important; }
+
+/* Section 5.1 Stage Z-Stack inside .fighter-slot: z:3 Contact AO shadow | z:4 Fighter | z:5 Foreground rug grip */
+.fighter-slot {
+  flex: 1 1 0; min-height: 0; width: 100%; position: relative;
+  display: flex; align-items: flex-end; justify-content: center;
 }
 .fighter-wrap {
-  flex: 1 1 0; min-height: 0; width: 100%; display: flex; align-items: flex-end; justify-content: center;
-  position: relative; z-index: 4; will-change: transform; transform-origin: 50% 94%;
+  position: relative; z-index: 4; height: 100%; width: 100%;
+  display: flex; align-items: flex-end; justify-content: center;
+  will-change: transform; transform-origin: 50% 94.8%;
+  transform: scaleX(var(--sprite-face, 1));
 }
-/* Zero floating downward shadow when planted; restore subtle airborne depth during kinetic leaps */
-.fighter-wrap svg { height: 100%; max-height: 268px; width: auto; max-width: 100%; filter: drop-shadow(0 1px 1.5px rgba(8,5,2,.52)); }
-.fighter-wrap.is-kinetic-move svg { filter: drop-shadow(0 8px 12px rgba(4,3,2,.64)); }
+/* Rule #2: Zero floating downward shadow while planted; deeper drop-shadow restored ONLY while airborne */
+.fighter-wrap:not(.is-kinetic-move) svg { filter: drop-shadow(0 1px 1.5px rgba(8,5,2,.52)); }
+.fighter-wrap.is-kinetic-move svg { filter: drop-shadow(0 7px 10px rgba(4,3,2,.64)); }
 
-/* Two-tier warm Contact Occlusion Floor Shadow tracking horizontal travel & airborne height */
+/* Rule #6 & #7: Calibrated 5-stance container volumes + Boss Dominance Guardrail (Chaos >= 1.25x hero even in flare) */
+.bot-stage { --stance-base-h: min(71%, 180px); }
+.bot-stage .bot-wrap svg { height: var(--stance-base-h); width: auto; max-width: 100%; transition: height .18s ease; }
+.bot-stage[data-stance='crouch'] .bot-wrap svg { height: calc(var(--stance-base-h) * 0.88); }
+.bot-stage[data-stance='guard']  .bot-wrap svg { height: calc(var(--stance-base-h) * 0.94); }
+.bot-stage[data-stance='ready']  .bot-wrap svg { height: var(--stance-base-h); }
+.bot-stage[data-stance='poise']  .bot-wrap svg { height: calc(var(--stance-base-h) * 1.03); }
+.bot-stage[data-stance='flare']  .bot-wrap svg { height: calc(var(--stance-base-h) * 1.10); }
+
+.foe-stage .foe-wrap svg { height: min(88%, 226px); width: auto; max-width: 100%; }
+.foe-stage.is-major-boss .foe-wrap svg { height: min(100%, 268px); width: auto; max-width: 100%; }
+
+/* z-index 3: Two-tier warm Contact Occlusion Floor Shadow locked beneath measured foot pixels */
 .stage-shadow {
-  position: relative; z-index: 2; width: 148px; max-width: 48%; height: 14px;
-  margin-top: -11px; margin-bottom: 1px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 52%, rgba(16,9,4,.76) 0%, rgba(16,9,4,.36) 54%, transparent 80%);
+  position: absolute; z-index: 3; bottom: 2px; left: calc(50% - 70px); width: 140px; height: 14px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 52%, rgba(16,9,4,.78) 0%, rgba(16,9,4,.38) 54%, transparent 80%);
   mix-blend-mode: multiply; filter: blur(1.4px); will-change: transform, opacity;
 }
 .stage-shadow::after {
   content: ''; position: absolute; left: 16%; right: 16%; top: 20%; bottom: 22%; border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 50%, rgba(10,5,2,.92) 0%, rgba(10,5,2,.48) 58%, transparent 88%);
+  background: radial-gradient(ellipse at 50% 50%, rgba(10,5,2,.92) 0%, rgba(10,5,2,.5) 58%, transparent 88%);
   filter: blur(.5px);
 }
-.fight.is-repair .stage-shadow { display: none; }
-
-/* Battle-ready livelier fighter stances inside the combat hall */
-.stage .bot:not(.mood-asleep):not(.compact) .bot-body-rig { animation: bot-battle-stance 1.95s ease-in-out infinite; }
-@keyframes bot-battle-stance {
-  0%, 100% { transform: translateY(0) scale(1, 1) rotate(1.2deg); }
-  50% { transform: translateY(-7px) scale(1.018, .985) rotate(2.8deg); }
+/* z-index 5: Foreground rug-nap ground-grip wrap kissing front toe tips (softens while airborne) */
+.stage-grip {
+  position: absolute; z-index: 5; bottom: -1px; left: calc(50% - 76px); width: 152px; height: 9px;
+  border-radius: 50%; pointer-events: none; transition: opacity .16s ease;
+  background: radial-gradient(ellipse at 50% 68%, rgba(28, 56, 44, .42) 0%, rgba(168, 128, 54, .22) 48%, transparent 78%);
+  filter: blur(.6px);
 }
-.stage .bot:not(.mood-asleep):not(.compact) .bot-arm-r { animation: bot-battle-arm-r 1.95s ease-in-out infinite; }
-@keyframes bot-battle-arm-r { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(-13deg); } }
-.stage .foe-dogear:not(.mood-beaten) .foe-body-rig { animation: dogear-battle-stance 1.85s ease-in-out infinite; }
-@keyframes dogear-battle-stance {
-  0%, 100% { transform: translateY(0) rotate(-3deg); }
-  50% { transform: translateY(-8px) rotate(2.8deg); }
+.stage-grip.is-airborne { opacity: .42; }
+.fight.is-repair .stage-shadow,
+.fight.is-repair .stage-grip { display: none; }
+
+/* Rule #5: Grounded standing idles inside the hall keep translate: 0 0 and pivot strictly at planted floor (160px 334px) */
+.stage .bot:not(.mood-asleep):not(.compact) .bot-body-rig {
+  transform-origin: 160px 334px;
+  animation: none;
+}
+.stage .bot:not(.mood-asleep):not(.compact) .bot-head,
+.stage .bot:not(.mood-asleep):not(.compact) .bot-arm-l,
+.stage .bot:not(.mood-asleep):not(.compact) .bot-arm-r,
+.stage .bot.frame-popup-hopper:not(.mood-asleep):not(.compact) .bot-root,
+.stage .bot.frame-bookworm-runner:not(.mood-asleep):not(.compact) .bot-leg-l,
+.stage .bot.frame-bookworm-runner:not(.mood-asleep):not(.compact) .bot-leg-r,
+.stage .bot.frame-index-spider:not(.mood-asleep):not(.compact) .bot-leg-l,
+.stage .bot.frame-index-spider:not(.mood-asleep):not(.compact) .bot-leg-r {
+  animation: none;
+}
+.stage .foe-dogear:not(.mood-beaten) .foe-body-rig {
+  transform-origin: 160px 334px;
+  animation: none;
+}
+.stage .foe-dogear:not(.mood-beaten) .foe-root,
+.stage .foe-dogear:not(.mood-beaten) .foe-head,
+.stage .foe-dogear:not(.mood-beaten) .foe-arm-l,
+.stage .foe-dogear:not(.mood-beaten) .foe-arm-r,
+.stage .foe-dogear:not(.mood-beaten) .foe-leg-l,
+.stage .foe-dogear:not(.mood-beaten) .foe-leg-r {
+  animation: none;
 }
 
 .stage-name {
@@ -932,11 +980,12 @@ svg.bot, svg.foe { display: block; overflow: visible; }
     flex: 0 0 auto;
     gap: 4px;
   }
-  .fight.is-repair .foe-stage .fighter-wrap {
+  .fight.is-repair .foe-stage .fighter-slot {
     flex: none;
     height: 118px;
   }
   .fight.is-repair .foe-stage .fighter-wrap svg {
+    height: 100%;
     max-height: 118px;
   }
   .fight.is-repair .bot-stage {
@@ -947,6 +996,7 @@ svg.bot, svg.foe { display: block; overflow: visible; }
     gap: 4px;
   }
   .fight.is-repair .bot-stage .fighter-wrap svg {
+    height: 100%;
     max-height: 310px;
   }
 }
@@ -957,7 +1007,7 @@ svg.bot, svg.foe { display: block; overflow: visible; }
   .fight.is-repair .fight-title { font-size: 1.05rem; }
   .fight.is-repair .stage-log { max-height: none; overflow: visible; }
   .fight.is-repair .fight-events, .fight.is-repair .fight-events-empty { font-size: .78rem; line-height: 1.2; padding: 4px 8px; }
-  .fight.is-repair .fighter-wrap svg { max-height: 78px; }
+  .fight.is-repair .fighter-wrap svg { height: 78px; max-height: 78px; }
   .fight.is-repair .stage-name, .fight.is-repair .meter-text { font-size: .78rem; }
   .fight.is-repair .meter { height: 11px; max-width: 130px; }
   .fight.is-repair .fight-panel { gap: 6px; padding-top: 8px; }
@@ -967,7 +1017,9 @@ svg.bot, svg.foe { display: block; overflow: visible; }
   .stage { height: auto; min-height: 230px; padding: 6px 10px; }
   .stage-hud { grid-template-columns: 1fr; gap: 4px; }
   .fight-title { font-size: 1.1rem; }
-  .fighter-wrap svg { max-height: 140px; }
+  .bot-stage { --stance-base-h: min(71%, 104px); }
+  .foe-stage .foe-wrap svg { height: min(88%, 124px); }
+  .foe-stage.is-major-boss .foe-wrap svg { height: min(100%, 146px); }
   .foe-hud { flex-direction: column; gap: 2px; }
   .meter { width: 100%; max-width: 150px; }
   .fight.is-repair .stage { height: auto; min-height: 120px; }
@@ -1193,61 +1245,156 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 .jump-btn b { color: var(--forest); font-size: .94rem; }
 .jump-btn span { font-size: .8rem; color: var(--ink-soft); line-height: 1.25; }
 
-/* ---------- Guardians-Inspired Studio Face-Off Motion & VFX ---------- */
-/* Hit-stop freeze pauses idle sway for razor-sharp impact weight */
+/* ---------- Guardians-Inspired Studio Face-Off Motion & VFX (10-Rule Architecture) ---------- */
+/* Hit-stop freeze pauses idle sway & ambient flecks for razor-sharp impact weight */
 .stage.is-hitstop .bot *, .stage.is-hitstop .foe *, .stage.is-hitstop .arena-motes span, .stage.is-hitstop .arena-storm-flecks span {
   animation-play-state: paused !important;
 }
 
-/* Weighted landing foot-settle micro-compression (pivots strictly on planted feet) */
-.fighter-wrap.is-foot-settle {
-  transform-origin: 50% 94% !important;
-  animation: foot-settle .19s cubic-bezier(.22, .8, .3, 1) 1 !important;
-}
-@keyframes foot-settle {
-  0% { transform: scale(1, 1); }
-  38% { transform: scale(1.06, .92); }
-  74% { transform: scale(.99, 1.02); }
-  100% { transform: scale(1, 1); }
+@media (prefers-reduced-motion: no-preference) {
+  /* Rule #5: Planted living sway — STRICTLY translate: 0 0 pivoting on floor baseline (160px 334px) */
+  .bot-stage[data-archetype='agile'] .bot:not(.mood-asleep):not(.compact) .bot-body-rig {
+    transform-origin: 160px 334px;
+    animation: duel-sway-agile 1.75s ease-in-out infinite;
+  }
+  .bot-stage[data-archetype='precision'] .bot:not(.mood-asleep):not(.compact) .bot-body-rig {
+    transform-origin: 160px 334px;
+    animation: duel-sway-precision 2.15s ease-in-out infinite;
+  }
+  .bot-stage[data-archetype='heavy'] .bot:not(.mood-asleep):not(.compact) .bot-body-rig,
+  .foe-stage[data-archetype='heavy'] .foe-dogear:not(.mood-beaten) .foe-body-rig {
+    transform-origin: 160px 334px;
+    animation: duel-sway-heavy 2.55s ease-in-out infinite;
+  }
+  @keyframes duel-sway-agile {
+    0%, 100% { transform: scale(1, 1); }
+    38%      { transform: scale(1.024, .974); }
+    72%      { transform: scale(.988, 1.016); }
+  }
+  @keyframes duel-sway-precision {
+    0%, 100% { transform: scale(1, 1); }
+    45%      { transform: scale(1.02, .978); }
+    80%      { transform: scale(.992, 1.012); }
+  }
+  @keyframes duel-sway-heavy {
+    0%, 100% { transform: scale(1, 1); }
+    50%      { transform: scale(1.032, .968); }
+  }
+
+  /* Weighted landing foot-settle micro-compression — pivots STRICTLY on planted floor feet */
+  .fighter-wrap.is-foot-settle {
+    transform-origin: 50% 94.8% !important;
+    animation: foot-settle .19s cubic-bezier(.22, .8, .3, 1) 1 !important;
+  }
+  @keyframes foot-settle {
+    0%   { transform: scaleX(var(--sprite-face, 1)) scaleY(1); }
+    38%  { transform: scaleX(calc(var(--sprite-face, 1) * 1.055)) scaleY(.925); }
+    74%  { transform: scaleX(calc(var(--sprite-face, 1) * .992)) scaleY(1.015); }
+    100% { transform: scaleX(var(--sprite-face, 1)) scaleY(1); }
+  }
+
+  /* Rule #8: Paired pre-strike spring coil (attacker) & guard brace (defender) — feet stay planted (translate 0 0) */
+  .fighter-wrap.is-spot-coil {
+    transform-origin: 50% 94.8% !important;
+    animation: spot-coil .22s cubic-bezier(.22, .82, .28, 1) forwards;
+  }
+  @keyframes spot-coil {
+    0%   { transform: scaleX(var(--sprite-face, 1)) scaleY(1) rotate(0deg); }
+    45%  { transform: scaleX(calc(var(--sprite-face, 1) * 1.065)) scaleY(.91) rotate(-3.4deg); }
+    100% { transform: scaleX(calc(var(--sprite-face, 1) * 1.035)) scaleY(.945) rotate(-1.9deg); }
+  }
+  .foe-wrap.is-spot-coil {
+    transform-origin: 50% 94.8% !important;
+    animation: spot-coil-foe .22s cubic-bezier(.22, .82, .28, 1) forwards;
+  }
+  @keyframes spot-coil-foe {
+    0%   { transform: scaleX(var(--sprite-face, 1)) scaleY(1) rotate(0deg); }
+    45%  { transform: scaleX(calc(var(--sprite-face, 1) * 1.065)) scaleY(.91) rotate(3.4deg); }
+    100% { transform: scaleX(calc(var(--sprite-face, 1) * 1.035)) scaleY(.945) rotate(1.9deg); }
+  }
+  .fighter-wrap.is-spot-brace {
+    transform-origin: 50% 94.8% !important;
+    animation: spot-brace .24s cubic-bezier(.22, .82, .28, 1) forwards;
+  }
+  @keyframes spot-brace {
+    0%   { transform: scaleX(var(--sprite-face, 1)) scaleY(1) rotate(0deg); }
+    50%  { transform: scaleX(calc(var(--sprite-face, 1) * 1.04)) scaleY(.945) rotate(-2.6deg); }
+    100% { transform: scaleX(calc(var(--sprite-face, 1) * 1.02)) scaleY(.965) rotate(-1.6deg); }
+  }
+  .foe-wrap.is-spot-brace {
+    transform-origin: 50% 94.8% !important;
+    animation: spot-brace-foe .24s cubic-bezier(.22, .82, .28, 1) forwards;
+  }
+  @keyframes spot-brace-foe {
+    0%   { transform: scaleX(var(--sprite-face, 1)) scaleY(1) rotate(0deg); }
+    50%  { transform: scaleX(calc(var(--sprite-face, 1) * 1.04)) scaleY(.945) rotate(2.6deg); }
+    100% { transform: scaleX(calc(var(--sprite-face, 1) * 1.02)) scaleY(.965) rotate(1.6deg); }
+  }
+
+  /* Rule #8: Continuous 3-Frame Foot-Locked In-Spot Idle Poses (0 -> 1 -> 2 -> 1) on upper joints (0px foot drift) */
+  .stage .bot .bot-head, .stage .bot .bot-arm-l, .stage .bot .bot-arm-r, .stage .bot .bot-wing-l, .stage .bot .bot-wing-r,
+  .stage .foe .foe-head, .stage .foe .foe-arm-l, .stage .foe .foe-arm-r, .stage .foe .chaos-eyes {
+    transition: transform .16s ease-out;
+  }
+  .bot-stage[data-idle-frame='1'] .bot:not(.mood-asleep) .bot-head { transform: rotate(2.6deg); }
+  .bot-stage[data-idle-frame='1'] .bot:not(.mood-asleep) .bot-arm-r { transform: rotate(-9deg); }
+  .bot-stage[data-idle-frame='1'] .bot:not(.mood-asleep) .bot-arm-l { transform: rotate(6deg); }
+  .bot-stage[data-idle-frame='2'] .bot:not(.mood-asleep) .bot-head { transform: rotate(4.5deg); }
+  .bot-stage[data-idle-frame='2'] .bot:not(.mood-asleep) .bot-arm-r { transform: rotate(-16deg); }
+  .bot-stage[data-idle-frame='2'] .bot:not(.mood-asleep) .bot-arm-l { transform: rotate(11deg); }
+  .bot-stage[data-idle-frame='2'] .bot:not(.mood-asleep) .bot-wing-l { transform: rotate(-9deg); }
+  .bot-stage[data-idle-frame='2'] .bot:not(.mood-asleep) .bot-wing-r { transform: rotate(9deg); }
+  .bot-stage[data-idle-frame='2'] .bot:not(.mood-asleep) .core-aura { opacity: .82; }
+
+  .foe-stage[data-idle-frame='1'] .foe-dogear:not(.mood-beaten) .foe-head { transform: rotate(-3.5deg); }
+  .foe-stage[data-idle-frame='1'] .foe-dogear:not(.mood-beaten) .foe-arm-l { transform: rotate(9deg); }
+  .foe-stage[data-idle-frame='2'] .foe-dogear:not(.mood-beaten) .foe-head { transform: rotate(-6deg); }
+  .foe-stage[data-idle-frame='2'] .foe-dogear:not(.mood-beaten) .foe-arm-l { transform: rotate(16deg); }
+  .foe-stage[data-idle-frame='2'] .foe-dogear:not(.mood-beaten) .foe-arm-r { transform: rotate(-14deg); }
+  .foe-stage[data-idle-frame='1'] .foe-chaos:not(.mood-beaten) .chaos-eyes { transform: translateX(-3px) rotate(-2deg); }
+  .foe-stage[data-idle-frame='2'] .foe-chaos:not(.mood-beaten) .chaos-eyes { transform: translateX(-6px) rotate(-4deg) scale(1.06); }
 }
 
-/* Paired pre-strike coil (attacker compresses into rug) & guard brace (defender leans braced) */
-.fighter-wrap.is-spot-coil {
-  transform-origin: 50% 94% !important;
-  animation: spot-coil .17s cubic-bezier(.2, .85, .3, 1) forwards;
-}
-@keyframes spot-coil {
-  0% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
-  100% { transform: translate(-10px, 5px) scale(1.1, .88) rotate(-8deg); }
-}
-.foe-wrap.is-spot-coil {
-  animation: spot-coil-foe .17s cubic-bezier(.2, .85, .3, 1) forwards;
-}
-@keyframes spot-coil-foe {
-  0% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
-  100% { transform: translate(12px, 5px) scale(1.1, .88) rotate(9deg); }
-}
-.fighter-wrap.is-spot-brace {
-  transform-origin: 50% 94% !important;
-  animation: spot-brace .18s cubic-bezier(.22, .8, .3, 1) forwards;
-}
-@keyframes spot-brace {
-  0% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
-  100% { transform: translate(-6px, 3px) scale(1.04, .95) rotate(-5deg); }
-}
-.foe-wrap.is-spot-brace {
-  animation: spot-brace-foe .18s cubic-bezier(.22, .8, .3, 1) forwards;
-}
-@keyframes spot-brace-foe {
-  0% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
-  100% { transform: translate(7px, 3px) scale(1.04, .95) rotate(6deg); }
-}
+/* Rule #6: 5 Distinct Shuffle-Bag Stance Postures (upper joints only — zero foot lift) */
+.bot-stage[data-stance='crouch'] .bot:not(.mood-asleep) .bot-arm-l { transform: rotate(14deg); }
+.bot-stage[data-stance='crouch'] .bot:not(.mood-asleep) .bot-arm-r { transform: rotate(-18deg); }
+.bot-stage[data-stance='guard']  .bot:not(.mood-asleep) .bot-arm-l { transform: rotate(28deg); }
+.bot-stage[data-stance='guard']  .bot:not(.mood-asleep) .bot-head  { transform: rotate(-2.5deg); }
+.bot-stage[data-stance='poise']  .bot:not(.mood-asleep) .bot-arm-r { transform: rotate(-22deg); }
+.bot-stage[data-stance='poise']  .bot:not(.mood-asleep) .bot-head  { transform: rotate(3deg); }
+.bot-stage[data-stance='flare']  .bot:not(.mood-asleep) .bot-wing-l { transform: rotate(-15deg); }
+.bot-stage[data-stance='flare']  .bot:not(.mood-asleep) .bot-wing-r { transform: rotate(15deg); }
+.bot-stage[data-stance='flare']  .bot:not(.mood-asleep) .bot-arm-r  { transform: rotate(-26deg); }
+
+.foe-stage[data-stance='crouch'] .foe-dogear:not(.mood-beaten) .foe-arm-l { transform: rotate(15deg); }
+.foe-stage[data-stance='guard']  .foe-dogear:not(.mood-beaten) .foe-arm-r { transform: rotate(-18deg); }
+.foe-stage[data-stance='poise']  .foe-dogear:not(.mood-beaten) .foe-head  { transform: rotate(-5deg); }
+.foe-stage[data-stance='flare']  .foe-dogear:not(.mood-beaten) .foe-arm-l { transform: rotate(24deg); }
+.foe-stage[data-stance='flare']  .foe-dogear:not(.mood-beaten) .foe-arm-r { transform: rotate(-22deg); }
+
+/* Rule #9: 4-Stage Kinetic Combat Poses (windup -> launch -> strike -> recover + hurt/guard/dodge) */
+.bot-stage[data-combat-pose='windup']  .bot .bot-arm-r { transform: rotate(-38deg) !important; }
+.bot-stage[data-combat-pose='windup']  .bot .bot-head  { transform: rotate(-4deg) !important; }
+.bot-stage[data-combat-pose='launch']  .bot .bot-arm-r { transform: rotate(-52deg) !important; }
+.bot-stage[data-combat-pose='launch']  .bot .bot-wing-l { transform: rotate(-20deg) !important; }
+.bot-stage[data-combat-pose='strike']  .bot .bot-arm-r { transform: rotate(34deg) !important; }
+.bot-stage[data-combat-pose='strike']  .bot .bot-head  { transform: rotate(6deg) !important; }
+.bot-stage[data-combat-pose='recover'] .bot .bot-arm-r { transform: rotate(10deg) !important; }
+.bot-stage[data-combat-pose='guard']   .bot .bot-arm-l { transform: rotate(42deg) !important; }
+.bot-stage[data-combat-pose='hurt']    .bot .bot-head  { transform: rotate(-14deg) !important; }
+.bot-stage[data-combat-pose='hurt']    .bot .bot-arm-l { transform: rotate(-22deg) !important; }
+.bot-stage[data-combat-pose='dodge']   .bot .bot-head  { transform: rotate(-8deg) !important; }
+
+.foe-stage[data-combat-pose='windup'] .foe .foe-head   { transform: rotate(8deg) !important; }
+.foe-stage[data-combat-pose='strike'] .foe .foe-arm-l  { transform: rotate(-34deg) !important; }
+.foe-stage[data-combat-pose='hurt']   .foe .foe-head   { transform: rotate(16deg) !important; }
+.foe-stage[data-combat-pose='guard']  .foe .foe-arm-r  { transform: rotate(-26deg) !important; }
 
 /* Tinted SVG silhouette afterimage ghosts trailing dashes, dodges & Power Moves */
 .vfx-afterimage {
-  position: absolute; pointer-events: none; z-index: 9;
+  position: absolute; pointer-events: none; z-index: 3;
   display: flex; align-items: flex-end; justify-content: center;
-  transform-origin: 50% 94%; opacity: .58;
+  transform-origin: 50% 94.8%; opacity: .58;
   animation: afterimage-fade .36s ease-out forwards;
 }
 .vfx-afterimage svg { height: 100%; max-height: 268px; width: auto; max-width: 100%; }
@@ -1301,17 +1448,12 @@ svg.bot, svg.foe { display: block; overflow: visible; }
 }
 .vfx-cutin-sub { font-size: .86rem; font-weight: 700; color: #e8dbb8; }
 
-/* Reactive combat postures & between-turn stance variety */
-.bot-stage[data-stance='1'] .bot:not(.mood-asleep) .bot-body-rig { transform: rotate(2.4deg) translateY(-2px); }
-.bot-stage[data-stance='2'] .bot:not(.mood-asleep) .bot-body-rig { transform: rotate(-1.8deg) translateY(1px); }
-.foe-stage[data-stance='1'] .foe:not(.mood-beaten) .foe-body-rig { transform: rotate(-2.5deg); }
-.foe-stage[data-stance='2'] .foe:not(.mood-beaten) .foe-body-rig { transform: rotate(2.2deg); }
-
-.bot-stage.is-charged .bot-wrap svg { filter: drop-shadow(0 0 12px rgba(255,224,130,.72)); }
-.bot-stage.is-wobbly .bot-wrap svg { filter: drop-shadow(0 0 8px rgba(255,146,120,.58)); }
+/* Reactive combat status indicators */
+.bot-stage.is-charged .bot-wrap svg { filter: drop-shadow(0 0 10px rgba(255,224,130,.68)); }
+.bot-stage.is-wobbly .bot-wrap svg { filter: drop-shadow(0 0 7px rgba(255,146,120,.54)); }
 .bot-stage.is-staggered .bot .bot-head { transform: rotate(-7deg); }
-.foe-stage.is-snared .foe-wrap svg { filter: drop-shadow(0 0 12px rgba(228,182,79,.75)); }
-.foe-stage.is-critical-foe .foe-wrap svg { filter: drop-shadow(0 0 14px rgba(255,96,88,.76)); }
+.foe-stage.is-snared .foe-wrap svg { filter: drop-shadow(0 0 10px rgba(228,182,79,.72)); }
+.foe-stage.is-critical-foe .foe-wrap svg { filter: drop-shadow(0 0 12px rgba(255,96,88,.72)); }
 .foe-stage.is-critical-foe .foe-hud { border-color: #ff8c7a; }
 
 @media (max-width: 760px) {
@@ -1320,7 +1462,7 @@ svg.bot, svg.foe { display: block; overflow: visible; }
   .vfx-cutin-portrait svg { width: 92px; }
 }
 
-/* ---------- Motion preferences ---------- */
+/* ---------- Motion preferences (Rule #10) ---------- */
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .alarm-wash { animation: none !important; opacity: .75; }

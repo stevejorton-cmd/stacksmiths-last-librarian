@@ -492,6 +492,125 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   }
 }
 
+// ------------------------------------------------------------ 7. Section 9 Studio Face-Off QA Gate (10-Rule Architecture)
+{
+  const { ctx, page } = await openPage({ width: 1366, height: 768 });
+  await page.goto(BASE);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+
+  // Open Defend 1 (Dog-Ear) via Teacher Lesson Jump -> Ready 1 -> Begin Defend 1
+  await jump(page, 'ready:1', { through: 'r3' });
+  await page.click('[data-key="begin-fight"]');
+  await page.evaluate(() => globalThis.__stacksmiths.cancelFightIntro());
+  await page.waitForTimeout(120);
+
+  // Rule #1 & #2: Baked shadows hidden; Contact AO shadow (multiply, z:3) + Fighter (z:4) + Foreground grip (z:5)
+  const grounding = await page.evaluate(() => {
+    const botShadow = document.querySelector('.stage .bot .bot-shadow');
+    const sigil = document.querySelector('.stage .bot .conjure-sigil');
+    const foeShadow = document.querySelector('.stage .foe .foe-shadow');
+    const floorShadow = document.querySelector('.stage .bot-shadow-floor');
+    const wrap = document.querySelector('.stage .bot-wrap');
+    const grip = document.querySelector('.stage .bot-grip');
+    return {
+      botShadowHidden: !botShadow || getComputedStyle(botShadow).display === 'none',
+      sigilHidden: !sigil || getComputedStyle(sigil).display === 'none',
+      foeShadowHidden: !foeShadow || getComputedStyle(foeShadow).display === 'none',
+      shadowBlend: floorShadow ? getComputedStyle(floorShadow).mixBlendMode : '',
+      zShadow: floorShadow ? Number(getComputedStyle(floorShadow).zIndex) : 0,
+      zWrap: wrap ? Number(getComputedStyle(wrap).zIndex) : 0,
+      zGrip: grip ? Number(getComputedStyle(grip).zIndex) : 0,
+      botFace: wrap?.dataset.spriteFace,
+      foeFace: document.querySelector('.stage .foe-wrap')?.dataset.spriteFace,
+      stance: document.querySelector('.stage .bot-stage')?.dataset.stance,
+    };
+  });
+  check(grounding.botShadowHidden && grounding.sigilHidden && grounding.foeShadowHidden, 'Face-off QA Rule #1: baked SVG shadows & alcove sigil suppressed inside combat hall');
+  check(grounding.shadowBlend === 'multiply', `Face-off QA Rule #2: Contact AO shadow uses mix-blend-mode: multiply (${grounding.shadowBlend})`);
+  check(grounding.zShadow === 3 && grounding.zWrap === 4 && grounding.zGrip === 5, `Face-off QA Z-stack: shadow(3) < fighter(4) < grip(5) (got ${grounding.zShadow}/${grounding.zWrap}/${grounding.zGrip})`);
+  check(grounding.botFace === '1' && grounding.foeFace === '1', `Face-off QA Rule #4: fighters face each other (${grounding.botFace}/${grounding.foeFace})`);
+  check(['ready', 'crouch', 'guard', 'poise', 'flare'].includes(grounding.stance), `Face-off QA Rule #6: valid shuffle-bag starting stance (${grounding.stance})`);
+
+  // Rule #3 & #5: Foot-lock invariance across 3-frame idle loop (0 -> 1 -> 2) <= 1px bottom delta
+  const footLock = await page.evaluate(() => {
+    const botStage = document.querySelector('.stage .bot-stage');
+    const foeStage = document.querySelector('.stage .foe-stage');
+    const botBottoms = [];
+    const foeBottoms = [];
+    for (const f of ['0', '1', '2']) {
+      botStage.dataset.idleFrame = f;
+      foeStage.dataset.idleFrame = f;
+      const bLeg = botStage.querySelector('.bot-legs-layer');
+      const fLeg = foeStage.querySelector('.foe-leg-l');
+      botBottoms.push(bLeg.getBoundingClientRect().bottom);
+      foeBottoms.push(fLeg.getBoundingClientRect().bottom);
+    }
+    return {
+      botDelta: Math.max(...botBottoms) - Math.min(...botBottoms),
+      foeDelta: Math.max(...foeBottoms) - Math.min(...foeBottoms),
+    };
+  });
+  check(footLock.botDelta <= 1.0, `Face-off QA Rule #3/#5: Stacksmith 3-frame idle foot bottom delta <= 1px (${footLock.botDelta.toFixed(2)}px)`);
+  check(footLock.foeDelta <= 1.0, `Face-off QA Rule #3/#5: Dog-Ear 3-frame idle foot bottom delta <= 1px (${footLock.foeDelta.toFixed(2)}px)`);
+
+  // Rule #10: 3-tier speed toggle (1x -> 2x -> Turbo) & Turbo instant turn resolution
+  const speedLabels = [];
+  speedLabels.push((await page.textContent('[data-key="toggle-speed"]')).trim());
+  await page.click('[data-key="toggle-speed"]');
+  speedLabels.push((await page.textContent('[data-key="toggle-speed"]')).trim());
+  await page.click('[data-key="toggle-speed"]');
+  speedLabels.push((await page.textContent('[data-key="toggle-speed"]')).trim());
+  check(speedLabels.join(',') === '1×,2×,Turbo', `Face-off QA Rule #10: 3-tier speed pill cycles 1× -> 2× -> Turbo (${speedLabels.join(',')})`);
+  const beforeTurbo = await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.turn);
+  await page.click('[data-act="move"] >> nth=0');
+  const afterTurbo = await page.evaluate(() => ({ animating: globalThis.__stacksmiths.ui.animating, turn: globalThis.__stacksmiths.ui.fight.state.turn }));
+  check(!afterTurbo.animating && afterTurbo.turn > beforeTurbo, 'Face-off QA Rule #10: Turbo mode resolves turn immediately');
+  await page.click('[data-key="toggle-speed"]'); // cycle back to 1x
+
+  // Rule #7: Boss Dominance Guardrail — Chaos (Defend 2) height / hero height >= 1.20 across ALL 5 hero stances (incl. flare)
+  await jump(page, 'ready:2');
+  await page.click('[data-key="begin-fight"]');
+  await page.evaluate(() => globalThis.__stacksmiths.cancelFightIntro());
+  await page.waitForTimeout(120);
+  const ratios = await page.evaluate(async () => {
+    const botStage = document.querySelector('.stage .bot-stage');
+    const foeSvg = document.querySelector('.stage .foe-stage.is-major-boss .foe-wrap svg');
+    const botSvg = document.querySelector('.stage .bot-wrap svg');
+    if (!botStage || !foeSvg || !botSvg) return null;
+    botSvg.style.transition = 'none';
+    const out = {};
+    for (const st of ['ready', 'crouch', 'guard', 'poise', 'flare']) {
+      botStage.dataset.stance = st;
+      void botSvg.offsetHeight;
+      const fh = foeSvg.getBoundingClientRect().height;
+      const bh = botSvg.getBoundingClientRect().height;
+      out[st] = Number((fh / bh).toFixed(3));
+    }
+    return out;
+  });
+  check(Boolean(ratios), 'Face-off QA Rule #7: Defend 2 renders Chaos with .is-major-boss');
+  if (ratios) {
+    for (const [st, r] of Object.entries(ratios)) {
+      check(r >= 1.2, `Face-off QA Rule #7: Chaos towers over hero in '${st}' stance (${r}x >= 1.20x)`);
+    }
+  }
+  await ctx.close();
+
+  // Rule #10: OS prefers-reduced-motion: reduce disables standing idle sway loops cleanly
+  const rm = await openPage({ width: 1366, height: 768 }, { reducedMotion: 'reduce' });
+  await rm.page.goto(BASE);
+  await jump(rm.page, 'ready:1', { through: 'r3' });
+  await rm.page.click('[data-key="begin-fight"]');
+  await rm.page.waitForTimeout(180);
+  const rmAnim = await rm.page.evaluate(() => {
+    const rig = document.querySelector('.stage .bot-body-rig');
+    return rig ? getComputedStyle(rig).animationName : 'missing';
+  });
+  check(rmAnim === 'none', `Face-off QA Rule #10: prefers-reduced-motion disables standing sway (${rmAnim})`);
+  await rm.ctx.close();
+}
+
 await browser.close();
 if (fails.length) { console.error(`\n${fails.length} FAILED, ${oks} passed`); process.exit(1); }
 console.log(`PASS: ${oks} checks`);

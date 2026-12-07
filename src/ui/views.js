@@ -16,6 +16,7 @@ import { renderBot, framePreview, coreGlyph, moveGlyph, shortLabel } from './bot
 import { renderFoe } from './foesvg.js';
 import { BEAT_BACKDROP } from './app.js';
 import { canSpeak } from './speech.js';
+import { combatKineticProfile, duelFaceScaleFor } from './fx.js';
 
 const ART = (globalThis.__STACKSMITHS_ART__ || {});
 export const art = (name) => ART[name] || `assets/art/${name}.webp`;
@@ -569,20 +570,27 @@ function fightView(app) {
   const replayBtn = s.phase === 'choose' && !busy
     ? `<button class="btn-replay" data-act="replay-intro" data-key="replay-intro" title="Replay entrance animation">${icon('rotate')}<span>Replay intro</span></button>`
     : '';
-  const fast = Boolean(app.data.settings.fastCombat);
+  const speed = app.combatSpeed();
+  const speedLabel = speed === 'turbo' ? 'Turbo' : speed === 'quick' ? '2\u00d7' : '1\u00d7';
+  const speedAria = speed === 'turbo' ? 'Animation speed: Turbo instant' : speed === 'quick' ? 'Animation speed: 2x quick' : 'Animation speed: 1x normal';
   const speedBtn = s.phase === 'choose' && !busy
-    ? `<button class="btn-replay btn-speed" data-act="toggle-speed" data-key="toggle-speed" aria-pressed="${fast}" aria-label="Animation speed ${fast ? '2x fast' : '1x normal'}" title="Switch animation speed">${fast ? '2\u00d7' : '1\u00d7'}</button>`
+    ? `<button class="btn-replay btn-speed ${speed === 'turbo' ? 'is-turbo' : ''}" data-act="toggle-speed" data-key="toggle-speed" aria-pressed="${speed !== 'normal'}" aria-label="${speedAria}" title="Switch animation speed (1x, 2x, Turbo)">${speedLabel}</button>`
     : '';
   const telegraph = s.phase === 'choose'
     ? `<div class="foe-telegraph tele-${s.next}" aria-hidden="true">${icon('warn')}<span>Next: ${esc(CHAOS_KINDS[s.next].name)}</span></div>`
     : '';
-  const stance = s.turn % 3;
+  const prof = combatKineticProfile(build.frame);
+  const botStance = f.botStance || 'ready';
+  const foeStance = f.foeStance || 'ready';
+  const botFace = duelFaceScaleFor(build.frame || 'bot', 'bot');
+  const foeFace = duelFaceScaleFor(f.n === 2 ? 'chaos' : 'dogear', 'foe');
   const botCls = [
     s.missing.length >= 2 ? 'is-wobbly' : '',
     s.staggered ? 'is-staggered' : '',
     s.charge >= chargeNeed(s) ? 'is-charged' : '',
   ].filter(Boolean).join(' ');
   const foeCls = [
+    f.n === 2 ? 'is-major-boss' : '',
     s.snared ? 'is-snared' : '',
     s.hp > 0 && s.hp / s.maxHp <= 0.35 ? 'is-critical-foe' : '',
   ].filter(Boolean).join(' ');
@@ -599,15 +607,21 @@ function fightView(app) {
         <div class="stage-log">${log}</div>
       </div>
       <div class="stage-arena">
-        <div class="bot-stage ${botCls}" data-stance="${stance}">
-          <div class="fighter-wrap bot-wrap">${bot}</div>
-          <div class="stage-shadow bot-shadow-floor" aria-hidden="true"></div>
+        <div class="bot-stage ${botCls}" data-archetype="${prof.archetype}" data-stance="${botStance}" data-idle-frame="0">
+          <div class="fighter-slot">
+            <div class="stage-shadow bot-shadow-floor" aria-hidden="true"></div>
+            <div class="fighter-wrap bot-wrap" data-sprite-face="${botFace}" style="--sprite-face:${botFace}">${bot}</div>
+            <div class="stage-grip bot-grip" aria-hidden="true"></div>
+          </div>
           <p class="stage-name">${esc(build.name || 'Your Stacksmith')}${s.missing.length ? ` \u00b7 ${s.missing.length} part${s.missing.length === 1 ? '' : 's'} on the floor` : ''}</p>
         </div>
-        <div class="foe-stage ${foeCls}" data-stance="${(stance + 1) % 3}">
+        <div class="foe-stage ${foeCls}" data-archetype="${f.n === 2 ? 'boss' : 'heavy'}" data-stance="${foeStance}" data-idle-frame="0">
           ${telegraph}
-          <div class="fighter-wrap foe-wrap">${foe}</div>
-          <div class="stage-shadow foe-shadow-floor" aria-hidden="true"></div>
+          <div class="fighter-slot">
+            <div class="stage-shadow foe-shadow-floor" aria-hidden="true"></div>
+            <div class="fighter-wrap foe-wrap" data-sprite-face="${foeFace}" style="--sprite-face:${foeFace}">${foe}</div>
+            <div class="stage-grip foe-grip" aria-hidden="true"></div>
+          </div>
           <div class="foe-hud">
             <div class="meter" role="meter" aria-label="${esc(ft.name)} strength" aria-valuemin="0" aria-valuemax="${s.maxHp}" aria-valuenow="${s.hp}"><span style="width:${pct}%"></span></div>
             <p class="meter-text">${esc(ft.name)}: ${s.hp} of ${s.maxHp}</p>

@@ -19,7 +19,7 @@ import { validateCatalogCSV, csvTemplate } from '../logic/catalog.js';
 import { setSound, play } from './audio.js';
 import { renderApp } from './views.js';
 import { resumable } from './resume.js';
-import { playTurnFX, playFightEntranceFX, playBeatFX, flyPartArc, celebrateBench } from './fx.js';
+import { playTurnFX, playFightEntranceFX, playBeatFX, flyPartArc, celebrateBench, pickBattleStartingPose, syncArenaGroundContact, startDuelSpotIdleLoop, stopDuelSpotIdleLoop } from './fx.js';
 import { isSpeaking, stopSpeech, speakText, extractPageSpeech } from './speech.js';
 import { downloadBotCardPNG } from './cardexport.js';
 import { compareStripHTML } from './html.js';
@@ -56,7 +56,7 @@ function freshData() {
     build: createBuild(),
     seed: null,
     stats: { section: { right: 0, wrong: 0 }, order: { right: 0, wrong: 0 }, hints: 0, lookups: { right: 0, wrong: 0 }, explain: { right: 0, wrong: 0 }, repairs: 0, audits: 0 },
-    settings: { sound: false, reduceMotion: false, magnifier: false, cardView: false, readAloud: false, fastCombat: false },
+    settings: { sound: false, reduceMotion: false, magnifier: false, cardView: false, readAloud: false, fastCombat: false, combatSpeed: 'normal' },
     flags: {},
     fights: {},
     teacher: { tieBreak: 'none', extraPrefixes: {}, customRecords: null },
@@ -472,6 +472,14 @@ export class App {
       const r = e.target?.getBoundingClientRect?.();
       if (r && r.width) look(r.left + r.width / 2, r.top + r.height / 2);
     });
+    let resizeRaf = 0;
+    window.addEventListener('resize', () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        syncArenaGroundContact(this.root);
+      });
+    }, { passive: true });
   }
 
   act(name, ds, el) {
@@ -948,13 +956,26 @@ export class App {
   }
 
   // ---------- fights ----------
+  combatSpeed() {
+    const s = this.data.settings.combatSpeed;
+    if (s === 'normal' || s === 'quick' || s === 'turbo') return s;
+    return this.data.settings.fastCombat ? 'quick' : 'normal';
+  }
+
   on_begin_fight(ds) {
     const n = Number(ds.n);
     const cfg = FIGHTS[n];
     if (!cfg) return;
     for (const r of cfg.repairs) delete this.data.shelves[r.set];
     const parts = this.builtSlots();
-    this.ui.fight = { n, state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS, seed: newSeed() }), log: [], events: [] };
+    this.ui.fight = {
+      n,
+      state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS, seed: newSeed() }),
+      log: [],
+      events: [],
+      botStance: pickBattleStartingPose(`bot:${this.data.build.frame || 'default'}`),
+      foeStance: pickBattleStartingPose(`foe:${n}`),
+    };
     this.go(`fight:${n}`);
     this.ui.pendingIntro = n;
     this.announce(`Defend the library! Chaos is about to ${this.ui.fight.state.next}.`);
@@ -973,9 +994,14 @@ export class App {
   }
 
   on_toggle_speed() {
-    this.data.settings.fastCombat = !this.data.settings.fastCombat;
+    const order = ['normal', 'quick', 'turbo'];
+    const cur = this.combatSpeed();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    this.data.settings.combatSpeed = next;
+    this.data.settings.fastCombat = next !== 'normal';
     play('soft');
-    this.announce(`Animation speed ${this.data.settings.fastCombat ? '2x fast' : '1x normal'}.`);
+    const label = next === 'turbo' ? 'Turbo instant' : next === 'quick' ? '2x quick' : '1x normal';
+    this.announce(`Animation speed ${label}.`);
   }
 
   on_move(ds) {
@@ -991,6 +1017,9 @@ export class App {
       f.state = res.state;
       f.events = res.events;
       f.log = [...res.events.map((e) => e.text), ...f.log].slice(0, 24);
+      const b = f.lab ? f.build : this.data.build;
+      f.botStance = pickBattleStartingPose(`bot:${b.frame || 'default'}`);
+      f.foeStance = pickBattleStartingPose(`foe:${f.n}`);
       this.ui.feedback = null;
       const lost = res.events.some((e) => e.t === 'lost');
       if (instant) {
@@ -1012,7 +1041,8 @@ export class App {
       this.announce(res.events.map((e) => e.text).join(' '));
     };
 
-    if (this.reducedMotion() || ds._instant) {
+    const speed = this.combatSpeed();
+    if (this.reducedMotion() || ds._instant || speed === 'turbo') {
       commitTurn(true);
       return;
     }
@@ -1040,7 +1070,8 @@ export class App {
           frameId: build.frame,
           build,
           foeName,
-          fast: Boolean(this.data.settings.fastCombat),
+          speed,
+          fast: speed === 'quick',
           isAlive,
           onSfx: play,
         });
@@ -1109,7 +1140,16 @@ export class App {
     this.cancelFightIntro();
     this.ui.animToken += 1;
     this.ui.animating = false;
-    this.ui.fight = { lab: true, n, build, state: createFight({ build, fight: n, parts: ALL_BASE_PARTS, seed: newSeed() }), log: [], events: [] };
+    this.ui.fight = {
+      lab: true,
+      n,
+      build,
+      state: createFight({ build, fight: n, parts: ALL_BASE_PARTS, seed: newSeed() }),
+      log: [],
+      events: [],
+      botStance: pickBattleStartingPose(`bot:${build.frame || 'default'}`),
+      foeStance: pickBattleStartingPose(`foe:${n}`),
+    };
     this.data.step = 'lab';
     this.ui.focusMain = true;
     this.ui.pendingIntro = n;
@@ -1341,6 +1381,7 @@ export class App {
     this.ui.pendingBeat = null;
     this.ui.autoRead = false;
     this.cancelFightIntro();
+    stopDuelSpotIdleLoop('all');
     this.ui.arriving = reduce ? [] : flights.map((f) => f.slot);
     this.ui.snapped = reduce && flights.length ? flights[flights.length - 1].slot : null;
     this.root.innerHTML = renderApp(this);
@@ -1368,9 +1409,19 @@ export class App {
       target.focus({ preventScroll });
       if (sel && 'setSelectionRange' in target && target.dataset.key === key) { try { target.setSelectionRange(sel[0], sel[1]); } catch { /* ignore */ } }
     }
+    const liveFight = this.ui.fight && (/^fight:|^lab$/.test(this.data.step));
+    if (liveFight) {
+      const f = this.ui.fight;
+      const b = f.lab ? f.build : this.data.build;
+      const disableLoop = reduce || this.combatSpeed() === 'turbo' || f.state.phase !== 'choose' || this.ui.animating;
+      requestAnimationFrame(() => {
+        syncArenaGroundContact(this.root);
+        startDuelSpotIdleLoop(this.root, { frameId: b.frame, fightNum: f.n, disabled: disableLoop });
+      });
+    }
     if (!reduce) {
       this.flyParts(flights);
-      if (introFight) this.runFightIntro(introFight);
+      if (introFight && this.combatSpeed() !== 'turbo') this.runFightIntro(introFight);
       if (pendingBeat) requestAnimationFrame(() => playBeatFX({ root: this.root, step: pendingBeat, onSfx: play }));
     }
     if (autoRead && this.data.settings.readAloud) {

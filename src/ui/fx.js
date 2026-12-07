@@ -16,25 +16,197 @@ export function combatKineticProfile(frameId) {
   if (frameId === 'dictionary-golem' || frameId === 'folio-tortoise' || frameId === 'bookend-beetle') {
     return {
       archetype: 'heavy',
-      coilX: -22, arcY: -36, hopCount: 2, rushMs: 420, retMs: 360,
+      coilX: -24, coilMs: 155, arcY: -36, hopCount: 2, rushMs: 420, retMs: 360,
       tiltPeak: 19, scalePeak: 1.18, ghostTimes: [0.22, 0.48, 0.74],
-      camScale: 1.088, hitstopMs: 112, knockPx: 36, heavySlash: true,
+      camScale: 1.088, hitstopMs: 112, knockPx: 36, heavySlash: true, idleTempoMs: 320,
     };
   }
   if (frameId === 'atlas-glider' || frameId === 'popup-hopper' || frameId === 'bookworm-runner' || frameId === 'pocket-reader') {
     return {
       archetype: 'agile',
-      coilX: -14, arcY: -66, hopCount: 1, rushMs: 330, retMs: 300,
+      coilX: -16, coilMs: 115, arcY: -66, hopCount: 1, rushMs: 330, retMs: 300,
       tiltPeak: 24, scalePeak: 1.13, ghostTimes: [0.16, 0.36, 0.56, 0.76],
-      camScale: 1.062, hitstopMs: 84, knockPx: 28, heavySlash: false,
+      camScale: 1.062, hitstopMs: 84, knockPx: 28, heavySlash: false, idleTempoMs: 230,
     };
   }
   return {
     archetype: 'precision',
-    coilX: -18, arcY: -46, hopCount: 1, rushMs: 370, retMs: 330,
+    coilX: -20, coilMs: 135, arcY: -46, hopCount: 1, rushMs: 370, retMs: 330,
     tiltPeak: 17, scalePeak: 1.15, ghostTimes: [0.18, 0.44, 0.70],
-    camScale: 1.074, hitstopMs: 96, knockPx: 32, heavySlash: false,
+    camScale: 1.074, hitstopMs: 96, knockPx: 32, heavySlash: false, idleTempoMs: 270,
   };
+}
+
+/** 5 calibrated face-off starting stances (Rule #6: never repeats back-to-back via Fisher-Yates shuffle bag). */
+export const STANCE_POOL = ['ready', 'crouch', 'guard', 'poise', 'flare'];
+
+const _stanceBags = new Map();
+const _stanceLast = new Map();
+
+export function resetStanceBags() {
+  _stanceBags.clear();
+  _stanceLast.clear();
+}
+
+export function pickBattleStartingPose(unitId, pool = STANCE_POOL, rng = Math.random) {
+  if (!pool?.length) return 'ready';
+  if (pool.length === 1) return pool[0];
+  let bag = _stanceBags.get(unitId);
+  if (!bag || !bag.length) {
+    bag = [...pool];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    const prev = _stanceLast.get(unitId);
+    if (prev && bag.length > 1 && bag[bag.length - 1] === prev) {
+      const swap = Math.floor(rng() * (bag.length - 1));
+      [bag[bag.length - 1], bag[swap]] = [bag[swap], bag[bag.length - 1]];
+    }
+    _stanceBags.set(unitId, bag);
+  }
+  const chosen = bag.pop();
+  _stanceLast.set(unitId, chosen);
+  return chosen;
+}
+
+/**
+ * Universal Facing Registry (Rule #4).
+ * Stacksmith arena layout: hero stands on the LEFT facing RIGHT ('right'),
+ * foe stands on the RIGHT facing LEFT ('left'). Any asset whose raw art faces
+ * the opposite way is registered once here; --sprite-face is always computed.
+ */
+const LEFT_FACING_FIGHTERS = new Set(['dogear', 'chaos', 'foe-dogear', 'foe-chaos']);
+
+export function fighterNaturalFacing(id) {
+  if (!id) return 'right';
+  const key = String(id).toLowerCase();
+  return LEFT_FACING_FIGHTERS.has(key) ? 'left' : 'right';
+}
+
+export function duelFaceScaleFor(id, side = 'bot') {
+  const nat = fighterNaturalFacing(id);
+  const want = side === 'foe' ? 'left' : 'right';
+  return nat === want ? 1 : -1;
+}
+
+export function applyDuelSpriteFacing(wrapEl, id, side = 'bot') {
+  if (!wrapEl) return 1;
+  const fScale = duelFaceScaleFor(id, side);
+  const nextVal = String(fScale);
+  const flipped = wrapEl.dataset.spriteFace !== nextVal;
+  if (flipped) wrapEl.style.transition = 'none';
+  wrapEl.style.setProperty('--sprite-face', nextVal);
+  wrapEl.dataset.spriteFace = nextVal;
+  if (flipped) {
+    void wrapEl.offsetWidth;
+    wrapEl.style.transition = '';
+  }
+  return fScale;
+}
+
+/**
+ * Runtime Ground Contact Calibrator (Section 5.3).
+ * Measures each fighter's actual rendered foot geometry inside its .fighter-slot
+ * and locks the two-tier Contact AO floor shadow (z-index: 3) + foreground rug
+ * grip wrap (z-index: 5) directly to the measured foot centroid & span.
+ */
+export function syncArenaGroundContact(root) {
+  if (!root) return;
+  const stage = root.querySelector('.stage');
+  if (!stage) return;
+  const sides = [
+    {
+      slot: stage.querySelector('.bot-stage .fighter-slot'),
+      wrap: stage.querySelector('.bot-wrap'),
+      shadow: stage.querySelector('.bot-shadow-floor'),
+      grip: stage.querySelector('.bot-grip'),
+      footSel: '.bot-legs-layer, .bot-body-rig',
+    },
+    {
+      slot: stage.querySelector('.foe-stage .fighter-slot'),
+      wrap: stage.querySelector('.foe-wrap'),
+      shadow: stage.querySelector('.foe-shadow-floor'),
+      grip: stage.querySelector('.foe-grip'),
+      footSel: '.foe-leg-l, .foe-leg-r, .chaos-tip, .foe-defeated',
+    },
+  ];
+  for (const cfg of sides) {
+    if (!cfg.slot || !cfg.wrap || cfg.wrap.classList.contains('is-kinetic-move')) continue;
+    const slotRect = cfg.slot.getBoundingClientRect();
+    const svg = cfg.wrap.querySelector('svg');
+    if (!svg || slotRect.width < 20 || slotRect.height < 20) continue;
+    const svgRect = svg.getBoundingClientRect();
+    if (svgRect.width < 10 || svgRect.height < 10) continue;
+    const footEls = [...svg.querySelectorAll(cfg.footSel)].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2;
+    });
+    let minX = svgRect.left + svgRect.width * 0.24;
+    let maxX = svgRect.right - svgRect.width * 0.24;
+    if (footEls.length) {
+      minX = Math.min(...footEls.map((el) => el.getBoundingClientRect().left));
+      maxX = Math.max(...footEls.map((el) => el.getBoundingClientRect().right));
+    }
+    const footCenterX = (minX + maxX) * 0.5 - slotRect.left;
+    const footSpan = Math.max(svgRect.width * 0.36, maxX - minX);
+    if (cfg.shadow) {
+      const shadowW = Math.min(slotRect.width * 0.62, Math.max(82, footSpan * 1.38));
+      cfg.shadow.style.width = `${shadowW.toFixed(1)}px`;
+      cfg.shadow.style.left = `${(footCenterX - shadowW * 0.5).toFixed(1)}px`;
+    }
+    if (cfg.grip) {
+      const gripW = Math.min(slotRect.width * 0.68, Math.max(94, footSpan * 1.52));
+      cfg.grip.style.width = `${gripW.toFixed(1)}px`;
+      cfg.grip.style.left = `${(footCenterX - gripW * 0.5).toFixed(1)}px`;
+    }
+  }
+}
+
+/**
+ * Foot-Locked 3-Frame Ping-Pong In-Spot Idle Loop (0 -> 1 -> 2 -> 1) on BOTH fighters (Rule #8).
+ * Tempo adapts to archetype weight class; pauses automatically during moves/hitstop and
+ * early-returns cleanly under Reduced Motion or Turbo speed.
+ */
+const _spotLoops = { bot: null, foe: null };
+const BUSY_WRAP_CLASSES = ['is-kinetic-move', 'is-spot-coil', 'is-spot-brace', 'is-foot-settle'];
+
+export function stopDuelSpotIdleLoop(side = 'all') {
+  for (const s of (side === 'all' ? ['bot', 'foe'] : [side])) {
+    if (_spotLoops[s]) {
+      clearInterval(_spotLoops[s]);
+      _spotLoops[s] = null;
+    }
+  }
+}
+
+export function startDuelSpotIdleLoop(root, { frameId = null, fightNum = 1, disabled = false } = {}) {
+  stopDuelSpotIdleLoop('all');
+  if (disabled || !root) return;
+  const stage = root.querySelector('.stage');
+  if (!stage) return;
+  const prof = combatKineticProfile(frameId);
+  const seq = [0, 1, 2, 1];
+  const entries = [
+    { key: 'bot', stageEl: stage.querySelector('.bot-stage'), wrapEl: stage.querySelector('.bot-wrap'), tempoMs: prof.idleTempoMs || 270 },
+    { key: 'foe', stageEl: stage.querySelector('.foe-stage'), wrapEl: stage.querySelector('.foe-wrap'), tempoMs: Number(fightNum) === 2 ? 250 : 295 },
+  ];
+  for (const e of entries) {
+    if (!e.stageEl || !e.wrapEl) continue;
+    let idx = 0;
+    e.stageEl.dataset.idleFrame = '0';
+    _spotLoops[e.key] = setInterval(() => {
+      if (!e.stageEl.isConnected || !stage.isConnected) {
+        stopDuelSpotIdleLoop(e.key);
+        return;
+      }
+      const fightEl = stage.closest('.fight');
+      if (fightEl?.classList.contains('is-animating') || stage.classList.contains('is-hitstop')) return;
+      if (BUSY_WRAP_CLASSES.some((c) => e.wrapEl.classList.contains(c))) return;
+      idx = (idx + 1) % seq.length;
+      e.stageEl.dataset.idleFrame = String(seq[idx]);
+    }, e.tempoMs);
+  }
 }
 
 function miniBookHTML(book, color = '#7a2e2e') {
@@ -191,22 +363,30 @@ function cameraFocus(arena, tx = 0, zoom = 1.058, dur = 820, peak = 0.48) {
   ], { duration: dur, easing: 'linear' });
 }
 
+/** Helper to set/clear semantic 4-stage combat pose state on a fighter's stage column. */
+function setCombatPose(wrapEl, pose = '') {
+  const stageEl = wrapEl?.closest?.('.bot-stage, .foe-stage');
+  if (!stageEl) return;
+  if (pose) stageEl.dataset.combatPose = pose;
+  else delete stageEl.dataset.combatPose;
+}
+
 /** Color-tinted fighter silhouette afterimage ghost trailing lunges, dodges, and Power Moves. */
-function spawnDuelAfterimage(layer, arenaRect, baseRect, sourceWrap, { dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, tint = 'gold' } = {}) {
+function spawnDuelAfterimage(layer, arenaRect, baseRect, sourceWrap, { dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, face = 1, tint = 'gold' } = {}) {
   if (!layer || !sourceWrap || !baseRect) return null;
   const svg = sourceWrap.querySelector('svg');
   if (!svg) return null;
   const clone = svg.cloneNode(true);
   clone.removeAttribute('id');
   for (const el of clone.querySelectorAll('[id]')) el.removeAttribute('id');
-  for (const el of clone.querySelectorAll('.eye-lid, .bot-shadow, .foe-shadow')) el.remove();
+  for (const el of clone.querySelectorAll('.eye-lid, .bot-shadow, .foe-shadow, .conjure-sigil')) el.remove();
   const host = document.createElement('div');
   host.className = `vfx-afterimage is-${tint}`;
   host.style.left = `${(baseRect.left - arenaRect.left).toFixed(1)}px`;
   host.style.top = `${(baseRect.top - arenaRect.top).toFixed(1)}px`;
   host.style.width = `${baseRect.width.toFixed(1)}px`;
   host.style.height = `${baseRect.height.toFixed(1)}px`;
-  host.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  host.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scaleX(${(sx * face).toFixed(3)}) scaleY(${sy.toFixed(3)})`;
   host.appendChild(clone);
   layer.appendChild(host);
   setTimeout(() => host.remove(), 380);
@@ -247,14 +427,16 @@ function spawnSlashArc(layer, x, y, { flip = false, style = 'gold', heavy = fals
   return el;
 }
 
-/** True impact hit-stop freeze with damped per-frame micro-vibration on the struck fighter. */
+/** True impact hit-stop freeze with live --sprite-face reading and damped per-frame micro-vibration. */
 async function triggerHitstop(stage, targetEl, ms = 90, { heavy = false, isPower = false } = {}) {
   if (!stage || ms < 24 || typeof requestAnimationFrame !== 'function') {
     await wait(ms);
     return;
   }
   stage.classList.add('is-hitstop');
+  setCombatPose(targetEl, 'hurt');
   const prev = targetEl?.style.transform || '';
+  const liveFace = () => Number(targetEl?.dataset.spriteFace || 1);
   const amp = isPower ? 9.5 : heavy ? 7.5 : 5;
   try {
     await new Promise((resolve) => {
@@ -268,35 +450,39 @@ async function triggerHitstop(stage, targetEl, ms = 90, { heavy = false, isPower
         const decay = 1 - (elapsed / ms) * 0.38;
         const jx = (step % 2 === 0 ? 1 : -1) * amp * decay;
         const jy = ((step % 3) - 1) * 0.42 * amp * decay;
-        if (targetEl) targetEl.style.transform = `translate(${jx.toFixed(1)}px, ${jy.toFixed(1)}px)`;
+        if (targetEl) targetEl.style.transform = `translate(${jx.toFixed(1)}px, ${jy.toFixed(1)}px) scaleX(${liveFace()})`;
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
   } finally {
     if (targetEl) targetEl.style.transform = prev;
+    setCombatPose(targetEl, '');
     stage.classList.remove('is-hitstop');
   }
 }
 
 /** Weighted landing foot-settle micro-compression pivoting strictly on planted floor feet. */
-function triggerFootSettle(wrapEl, layer, x, floorY, dir = -1) {
+function triggerFootSettle(wrapEl, layer, x, floorY, dir = -1, root = null) {
   if (!wrapEl) return;
   wrapEl.classList.remove('is-foot-settle');
   void wrapEl.offsetWidth;
   wrapEl.classList.add('is-foot-settle');
   if (layer) spawnDustPuff(layer, x, floorY, dir, 2);
+  if (root) syncArenaGroundContact(root);
   setTimeout(() => wrapEl.classList.remove('is-foot-settle'), 220);
 }
 
 /** Paired pre-strike beat: attacker coils into the rug while defender plants into a guard brace. */
 async function playPreStrikeTell(attackerEl, defenderEl, layer, x, floorY, dir = -1, speedMult = 1) {
   if (!attackerEl) return () => {};
+  setCombatPose(attackerEl, 'windup');
   attackerEl.classList.remove('is-spot-coil', 'is-spot-brace');
   void attackerEl.offsetWidth;
   attackerEl.classList.add('is-spot-coil');
   if (layer) spawnDustPuff(layer, x, floorY, dir, 4);
   if (defenderEl) {
+    setCombatPose(defenderEl, 'guard');
     defenderEl.classList.remove('is-spot-coil', 'is-spot-brace');
     void defenderEl.offsetWidth;
     defenderEl.classList.add('is-spot-brace');
@@ -304,22 +490,31 @@ async function playPreStrikeTell(attackerEl, defenderEl, layer, x, floorY, dir =
   await wait(Math.max(55, Math.round(165 * speedMult)));
   return () => {
     attackerEl.classList.remove('is-spot-coil', 'is-spot-brace');
-    if (defenderEl) defenderEl.classList.remove('is-spot-coil', 'is-spot-brace');
+    if (defenderEl) {
+      defenderEl.classList.remove('is-spot-coil', 'is-spot-brace');
+      setCombatPose(defenderEl, '');
+    }
   };
 }
 
-/** Floor-shadow-tracked kinetic lunge/retreat arc with silhouette afterimages and live camera pan/zoom. */
+/**
+ * Floor-shadow-tracked kinetic lunge/coil/retreat arc with live --sprite-face reading,
+ * mid-air pose swap (onMidPose at u >= 0.48), foreground grip lift, afterimages, and camera tracking.
+ */
 async function animateTrackedArc(wrapEl, shadowEl, arena, layer, arenaRect, {
   fromX = 0, toX = 140, arcY = -44, hopCount = 1, durationMs = 360,
   tiltPeak = 18, scalePeak = 1.14, ghostTint = 'gold', ghostTimes = [],
-  camScale = 1.07, trackCamera = true, originRect = null, isAlive = () => true,
+  camScale = 1.07, trackCamera = true, gripEl = null, onMidPose = null,
+  originRect = null, isAlive = () => true,
 } = {}) {
   if (!wrapEl || typeof requestAnimationFrame !== 'function') return;
   const baseRect = originRect || wrapEl.getBoundingClientRect();
+  const liveFace = () => Number(wrapEl.dataset.spriteFace || 1);
   wrapEl.classList.add('is-kinetic-move');
   const firedGhosts = new Set();
+  let midFired = false;
   const maxLift = Math.max(24, Math.abs(arcY));
-  const dur = Math.max(80, durationMs);
+  const dur = Math.max(60, durationMs);
   try {
     await new Promise((resolve) => {
       let t0 = 0;
@@ -336,11 +531,19 @@ async function animateTrackedArc(wrapEl, shadowEl, arena, layer, arenaRect, {
         const rot = tiltPeak * sCurve;
         const sx = 1 + (scalePeak - 1) * sCurve;
         const sy = 1 + (scalePeak - 1) * sCurve * 0.86;
-        wrapEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+        const f = liveFace();
+        if (!midFired && onMidPose && u >= 0.48) {
+          midFired = true;
+          onMidPose();
+        }
+        wrapEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scaleX(${(sx * f).toFixed(3)}) scaleY(${sy.toFixed(3)})`;
         if (shadowEl) {
           const liftRatio = Math.min(1, Math.abs(y) / maxLift);
           shadowEl.style.transform = `translateX(${x.toFixed(1)}px) scale(${(1 - liftRatio * 0.42).toFixed(3)})`;
           shadowEl.style.opacity = (1 - liftRatio * 0.48).toFixed(2);
+        }
+        if (gripEl) {
+          gripEl.classList.toggle('is-airborne', Math.abs(y) > 4 || Math.abs(x) > 10);
         }
         if (trackCamera && arena) {
           const camX = Math.max(-36, Math.min(36, -x * 0.16));
@@ -351,7 +554,7 @@ async function animateTrackedArc(wrapEl, shadowEl, arena, layer, arenaRect, {
         for (const gt of ghostTimes) {
           if (!firedGhosts.has(gt) && u >= gt) {
             firedGhosts.add(gt);
-            spawnDuelAfterimage(layer, arenaRect, baseRect, wrapEl, { dx: x, dy: y, rot, sx, sy, tint: ghostTint });
+            spawnDuelAfterimage(layer, arenaRect, baseRect, wrapEl, { dx: x, dy: y, rot, sx, sy, face: f, tint: ghostTint });
           }
         }
         if (u >= 1) { resolve(); return; }
@@ -364,6 +567,7 @@ async function animateTrackedArc(wrapEl, shadowEl, arena, layer, arenaRect, {
       wrapEl.style.transform = '';
       wrapEl.classList.remove('is-kinetic-move');
       if (shadowEl) { shadowEl.style.transform = ''; shadowEl.style.opacity = ''; }
+      if (gripEl) gripEl.classList.remove('is-airborne');
       if (trackCamera && arena) arena.style.transform = '';
     }
   }
@@ -381,7 +585,7 @@ async function flashPowerCutin(stage, { botEl, name = 'Your Stacksmith', tag = '
     const clone = svg.cloneNode(true);
     clone.removeAttribute('id');
     for (const n of clone.querySelectorAll('[id]')) n.removeAttribute('id');
-    for (const lid of clone.querySelectorAll('.eye-lid, .bot-shadow, .alcove-dust')) lid.remove();
+    for (const lid of clone.querySelectorAll('.eye-lid, .bot-shadow, .conjure-sigil, .alcove-dust')) lid.remove();
     portraitMarkup = clone.outerHTML;
   }
   el.innerHTML = `<div class="vfx-cutin-inner">
@@ -1188,19 +1392,24 @@ export async function playFightEntranceFX({ root, fightNum, isAlive, onSfx = () 
  * flashes, comic speed-lines, floor dust puffs, lingering parrying shields, and
  * real-time part pop-offs. State math stays 100% pure in fight.js.
  */
-export async function playTurnFX({ root, prevState, nextState, action, events, books, partBooks = {}, frameId = null, build = null, foeName, fast = false, isAlive, onSfx = () => {} }) {
+export async function playTurnFX({ root, prevState, nextState, action, events, books, partBooks = {}, frameId = null, build = null, foeName, speed = null, fast = false, isAlive, onSfx = () => {} }) {
+  const mode = speed || (fast ? 'quick' : 'normal');
+  if (mode === 'turbo') return;
+
   const arena = root.querySelector('.stage-arena');
   const layer = root.querySelector('.arena-vfx');
   const botEl = root.querySelector('.bot-wrap');
   const foeEl = root.querySelector('.foe-wrap');
   const botShadow = root.querySelector('.bot-shadow-floor');
   const foeShadow = root.querySelector('.foe-shadow-floor');
+  const botGrip = root.querySelector('.bot-grip');
+  const foeGrip = root.querySelector('.foe-grip');
   const stage = root.querySelector('.stage');
   if (!arena || !layer || !botEl || !foeEl) return;
 
-  const speedMult = fast ? 0.55 : 1;
+  const speedMult = mode === 'quick' ? 0.55 : 1;
   const W = (ms) => wait(Math.max(40, Math.round(ms * speedMult)));
-  const D = (ms) => Math.max(80, Math.round(ms * speedMult));
+  const D = (ms) => Math.max(60, Math.round(ms * speedMult));
 
   const ar = arena.getBoundingClientRect();
   const br = botEl.getBoundingClientRect();
@@ -1238,13 +1447,18 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
     foeEl.style.transform = '';
     botEl.classList.remove('is-kinetic-move', 'is-spot-coil', 'is-spot-brace');
     foeEl.classList.remove('is-kinetic-move', 'is-spot-coil', 'is-spot-brace');
+    setCombatPose(botEl, '');
+    setCombatPose(foeEl, '');
     if (botShadow) { botShadow.style.transform = ''; botShadow.style.opacity = ''; }
     if (foeShadow) { foeShadow.style.transform = ''; foeShadow.style.opacity = ''; }
+    if (botGrip) botGrip.classList.remove('is-airborne');
+    if (foeGrip) foeGrip.classList.remove('is-airborne');
     stage?.classList.remove('is-hitstop');
+    syncArenaGroundContact(root);
   };
 
   try {
-    // ---- BEAT 1: Player Studio Multi-Limb Action ----
+    // ---- BEAT 1: Player 4-Stage Kinetic Action ----
     if (action.type === 'attack') {
       const id = action.id;
       if (isFinalForm) {
@@ -1256,10 +1470,17 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       }
       onSfx('click');
       if (id === 'tome-drop') {
-        // Paired coil/brace + heroic full-hall meteor leap-slam with silhouette afterimages & damped hitstop!
+        // Stage 1: Paired pre-strike tell + Anticipation Coil pull-back
         const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
         if (!isAlive()) { endTell(); return; }
         endTell();
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: 0, toX: prof.coilX, arcY: -6, hopCount: 1, durationMs: D(prof.coilMs),
+          tiltPeak: -11, scalePeak: 1.04, trackCamera: false, gripEl: botGrip, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        // Stage 2: Parabolic meteor leap + mid-air pose swap (launch -> strike)
+        setCombatPose(botEl, 'launch');
         animateBotArms(botEl, [
           { transform: 'rotate(0deg)' },
           { transform: 'rotate(-145deg)', offset: 0.45 },
@@ -1274,11 +1495,13 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         animateBotStride(botEl, D(940));
         spawnHammerSlam(layer, fx, fy);
         await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
-          fromX: 0, toX: contactX, arcY: -94, hopCount: 1, durationMs: D(prof.rushMs + 70),
+          fromX: prof.coilX, toX: contactX, arcY: -94, hopCount: 1, durationMs: D(prof.rushMs + 70),
           tiltPeak: 22, scalePeak: 1.18, ghostTint: isFinalForm ? 'power' : 'gold',
-          ghostTimes: prof.ghostTimes, camScale: prof.camScale + 0.014, originRect: br, isAlive,
+          ghostTimes: prof.ghostTimes, camScale: prof.camScale + 0.014, gripEl: botGrip,
+          onMidPose: () => setCombatPose(botEl, 'strike'), originRect: br, isAlive,
         });
         if (!isAlive()) return;
+        // Stage 3: Impact Hitstop + particles + defender hurt reaction
         onSfx('thunk');
         shakeStage(stage, 1.25);
         spawnHitStopFlash(layer, fx, fy);
@@ -1297,21 +1520,26 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         await triggerHitstop(stage, foeEl, D(prof.hitstopMs + 18), { heavy: true, isPower: isFinalForm });
         if (!isAlive()) return;
         recoilEl(foeEl, prof.knockPx + 4);
+        // Stage 4: Return arc (recover pose) + weighted foot-settle
+        setCombatPose(botEl, 'recover');
         await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
           fromX: contactX, toX: 0, arcY: -56, hopCount: 1, durationMs: D(prof.retMs + 40),
           tiltPeak: -18, scalePeak: 1.04, ghostTint: 'gold', ghostTimes: [0.35],
-          camScale: 1.02, originRect: br, isAlive,
+          camScale: 1.02, gripEl: botGrip, originRect: br, isAlive,
         });
         if (!isAlive()) return;
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
-        await W(160);
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
+        await W(150);
       } else if (id === 'page-storm' || id === 'footnote-barrage' || id === 'quill-volley') {
-        // Levitating magical cast pose unleashing a 6-projectile comet wave + triple micro-recoils + hitstop!
+        // Levitating magical cast pose unleashing a 6-projectile comet wave + hitstop!
         const kind = id === 'quill-volley' ? 'quill' : id === 'footnote-barrage' ? 'footnote' : 'book';
         const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
         if (!isAlive()) { endTell(); return; }
         endTell();
+        setCombatPose(botEl, 'strike');
         spawnShockwave(layer, bx, floorY - 4, '#ffe082', 78);
+        if (botGrip) botGrip.classList.add('is-airborne');
         botEl.animate([
           { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-out' },
           { transform: 'translate(-12px, -24px) scale(1.04) rotate(-8deg)', offset: 0.24, easing: 'ease-in-out' },
@@ -1359,14 +1587,23 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         await triggerHitstop(stage, foeEl, D(prof.hitstopMs), { heavy: isFinalForm, isPower: isFinalForm });
         if (!isAlive()) return;
         recoilEl(foeEl, prof.knockPx);
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
-        await W(360);
+        if (botGrip) botGrip.classList.remove('is-airborne');
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
+        await W(340);
       } else if (id === 'bookmark-whip' || id === 'ribbon-lash') {
-        // Paired coil/brace + tracked forward lunge with afterimages + undulating silk whip + hitstop!
+        // Stage 1: Paired coil/brace + Anticipation Coil pull-back
         const lunge = Math.min(dist * 0.34, 185);
         const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
         if (!isAlive()) { endTell(); return; }
         endTell();
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: 0, toX: Math.round(prof.coilX * 0.8), arcY: -5, hopCount: 1, durationMs: D(prof.coilMs - 15),
+          tiltPeak: -9, scalePeak: 1.03, trackCamera: false, gripEl: botGrip, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        // Stage 2: Tracked lunge + mid-air pose swap + undulating silk whip
+        setCombatPose(botEl, 'launch');
         animateBotArms(botEl, [
           { transform: 'rotate(0deg)' },
           { transform: 'rotate(-134deg)', offset: 0.28 },
@@ -1379,14 +1616,16 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         ], D(860));
         animateBotStride(botEl, D(820));
         await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
-          fromX: 0, toX: lunge, arcY: -28, hopCount: 1, durationMs: D(prof.rushMs - 30),
+          fromX: Math.round(prof.coilX * 0.8), toX: lunge, arcY: -28, hopCount: 1, durationMs: D(prof.rushMs - 30),
           tiltPeak: 16, scalePeak: 1.09, ghostTint: isFinalForm ? 'power' : 'gold',
-          ghostTimes: [0.25, 0.58], camScale: 1.055, originRect: br, isAlive,
+          ghostTimes: [0.25, 0.58], camScale: 1.055, gripEl: botGrip,
+          onMidPose: () => setCombatPose(botEl, 'strike'), originRect: br, isAlive,
         });
         if (!isAlive()) return;
         spawnBeam(layer, bx + lunge * 0.72 + 26, by, fx - 8, fy, 'whip');
-        await W(160);
+        await W(150);
         if (!isAlive()) return;
+        // Stage 3: Impact Hitstop
         onSfx('hit');
         shakeStage(stage, 0.9);
         spawnHitStopFlash(layer, fx, fy, '#ffd0d0');
@@ -1403,19 +1642,29 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         await triggerHitstop(stage, foeEl, D(prof.hitstopMs), { heavy: isFinalForm, isPower: isFinalForm });
         if (!isAlive()) return;
         recoilEl(foeEl, prof.knockPx);
+        // Stage 4: Return arc + weighted foot-settle
+        setCombatPose(botEl, 'recover');
         await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
           fromX: lunge, toX: 0, arcY: -24, hopCount: 1, durationMs: D(prof.retMs - 30),
           tiltPeak: -10, scalePeak: 1.02, ghostTint: 'gold', ghostTimes: [],
-          camScale: 1.01, originRect: br, isAlive,
+          camScale: 1.01, gripEl: botGrip, originRect: br, isAlive,
         });
         if (!isAlive()) return;
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
-        await W(160);
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
+        await W(150);
       } else {
-        // Full-hall melee sprint (Spine Slam / Index Strike) driven by per-form kinetic profile + silhouette afterimages + hitstop + foot-settle!
+        // Stage 1: Paired pre-strike tell + Anticipation Coil pull-back
         const endTell = await playPreStrikeTell(botEl, foeEl, layer, bx, floorY, -1, speedMult);
         if (!isAlive()) { endTell(); return; }
         endTell();
+        await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
+          fromX: 0, toX: prof.coilX, arcY: -6, hopCount: 1, durationMs: D(prof.coilMs),
+          tiltPeak: -10, scalePeak: 1.04, trackCamera: false, gripEl: botGrip, originRect: br, isAlive,
+        });
+        if (!isAlive()) return;
+        // Stage 2: Full-hall melee sprint + mid-air pose swap (launch -> strike)
+        setCombatPose(botEl, 'launch');
         setTimeout(() => { if (isAlive()) spawnDustPuff(layer, bx + contactX * 0.42, floorY, -1, 3); }, D(160));
         animateBotStride(botEl, D(920));
         animateBotArms(botEl, [
@@ -1430,11 +1679,13 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
           { transform: 'rotate(0deg)' },
         ], D(920));
         await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
-          fromX: 0, toX: contactX, arcY: prof.arcY, hopCount: prof.hopCount, durationMs: D(prof.rushMs),
+          fromX: prof.coilX, toX: contactX, arcY: prof.arcY, hopCount: prof.hopCount, durationMs: D(prof.rushMs),
           tiltPeak: prof.tiltPeak, scalePeak: prof.scalePeak, ghostTint: isFinalForm ? 'power' : 'gold',
-          ghostTimes: prof.ghostTimes, camScale: prof.camScale, originRect: br, isAlive,
+          ghostTimes: prof.ghostTimes, camScale: prof.camScale, gripEl: botGrip,
+          onMidPose: () => setCombatPose(botEl, 'strike'), originRect: br, isAlive,
         });
         if (!isAlive()) return;
+        // Stage 3: Impact Hitstop + defender hurt
         onSfx('thunk');
         shakeStage(stage, prof.heavySlash || isFinalForm ? 1.2 : 1.05);
         spawnHitStopFlash(layer, fx - 12, fy);
@@ -1451,36 +1702,40 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         await triggerHitstop(stage, foeEl, D(prof.hitstopMs), { heavy: prof.heavySlash, isPower: isFinalForm });
         if (!isAlive()) return;
         recoilEl(foeEl, prof.knockPx);
+        // Stage 4: Return arc (recover pose) + weighted foot-settle
+        setCombatPose(botEl, 'recover');
         await animateTrackedArc(botEl, botShadow, arena, layer, ar, {
           fromX: contactX, toX: 0, arcY: -64, hopCount: 1, durationMs: D(prof.retMs),
           tiltPeak: -22, scalePeak: 1.04, ghostTint: 'gold', ghostTimes: [0.35],
-          camScale: 1.02, originRect: br, isAlive,
+          camScale: 1.02, gripEl: botGrip, originRect: br, isAlive,
         });
         if (!isAlive()) return;
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
-        await W(160);
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
+        await W(150);
       }
     } else if (action.type === 'defend') {
       onSfx('clink');
+      setCombatPose(botEl, 'guard');
       spawnDustPuff(layer, bx - 16, floorY, -1, 2);
       spawnDustPuff(layer, bx + 16, floorY, 1, 2);
       botEl.animate([
         { transform: 'translateY(0) scale(1)', easing: 'ease-in' },
-        { transform: 'translateY(10px) scale(1.14, .85)', offset: 0.28, easing: 'ease-out' },
-        { transform: 'translateY(-6px) scale(1.03)', offset: 0.66, easing: 'ease-in-out' },
+        { transform: 'translateY(0) scale(1.12, .88)', offset: 0.28, easing: 'ease-out' },
+        { transform: 'translateY(0) scale(1.03, .98)', offset: 0.66, easing: 'ease-in-out' },
         { transform: 'translateY(0) scale(1)' },
-      ], { duration: D(680), easing: 'linear' });
+      ], { duration: D(620), easing: 'linear' });
       animateBotArms(botEl, null, [
         { transform: 'rotate(0deg)' },
         { transform: 'rotate(76deg)', offset: 0.28 },
         { transform: 'rotate(60deg)', offset: 0.78 },
         { transform: 'rotate(0deg)' },
-      ], D(780));
+      ], D(760));
       activeShield = spawnShieldDome(layer, bx + 26, by, action.id, { persist: true });
       spawnShockwave(layer, bx + 20, by, '#b8ecd0', 84);
       const tag = action.id === 'glue-mend' ? 'GLUE READY!' : action.id === 'page-flutter-dodge' ? 'DODGE READY!' : 'SHIELD UP!';
       spawnCallout(layer, bx, by - 50, tag, 'block');
-      await W(560);
+      await W(520);
     } else if (action.type === 'special') {
       // Theatrical Studio Power Move with RPG Cut-In Strip, background spotlight dim, afterimages, and hitstop!
       const cid = action.id;
@@ -1490,12 +1745,14 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       });
       if (!isAlive()) return;
       onSfx('chime');
+      setCombatPose(botEl, 'strike');
+      if (botGrip) botGrip.classList.add('is-airborne');
       spawnSuperDim(stage, D(1140), 0.56);
       spawnSpeedLines(layer, D(600), 'rgba(255,228,132,.48)');
       cameraFocus(arena, cid === 'quill' ? -20 : 16, 1.076, D(980), 0.44);
       spawnDustPuff(layer, bx - 18, floorY, -1, 3);
       spawnDustPuff(layer, bx + 18, floorY, 1, 3);
-      spawnDuelAfterimage(layer, ar, br, botEl, { dx: 0, dy: -16, rot: -4, sx: 1.08, sy: 1.08, tint: 'power' });
+      spawnDuelAfterimage(layer, ar, br, botEl, { dx: 0, dy: -16, rot: -4, sx: 1.08, sy: 1.08, face: Number(botEl.dataset.spriteFace || 1), tint: 'power' });
       botEl.animate([
         { transform: 'translateY(0) scale(1)', filter: 'brightness(1)', easing: 'ease-out' },
         { transform: 'translateY(-36px) scale(1.16)', filter: 'brightness(1.45)', offset: 0.42, easing: 'linear' },
@@ -1520,7 +1777,9 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         spawnParticles(layer, fx, fy, { count: 14, kind: 'spark', color: '#fff3b0', spread: 118 });
         spawnCallout(layer, (bx + fx) / 2, by - 54, 'SPOTLIGHT!', 'special');
         await W(700);
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        if (botGrip) botGrip.classList.remove('is-airborne');
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
       } else if (cid === 'quill') {
         spawnBeam(layer, bx + 28, by, fx, fy, 'ink');
         await W(320);
@@ -1538,8 +1797,10 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         await triggerHitstop(stage, foeEl, D(118), { heavy: true, isPower: true });
         if (!isAlive()) return;
         recoilEl(foeEl, 36);
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
-        await W(420);
+        if (botGrip) botGrip.classList.remove('is-airborne');
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
+        await W(400);
       } else if (cid === 'hourglass') {
         spawnBeam(layer, bx, by, fx, fy, 'clock');
         spawnStarburst(layer, bx, by, '#ffb38a', 102);
@@ -1559,23 +1820,28 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         await triggerHitstop(stage, foeEl, D(108), { heavy: true, isPower: true });
         if (!isAlive()) return;
         recoilEl(foeEl, 30);
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
-        await W(420);
+        if (botGrip) botGrip.classList.remove('is-airborne');
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
+        await W(400);
       } else {
         activeShield = spawnShieldDome(layer, bx + 24, by, cid === 'clasp' ? 'clasp-lock' : 'laminate-coat', { persist: true });
         spawnCallout(layer, bx, by - 52, cid === 'clasp' ? 'COUNTER-CLASP!' : 'REDIRECT!', 'special');
-        await W(560);
-        triggerFootSettle(botEl, layer, bx, floorY, -1);
+        await W(540);
+        if (botGrip) botGrip.classList.remove('is-airborne');
+        setCombatPose(botEl, '');
+        triggerFootSettle(botEl, layer, bx, floorY, -1, root);
       }
     }
 
     if (!isAlive()) { activeShield?.fadeOut(); return; }
 
-    // ---- BEAT 2: Foe Full-Hall Counter-Move + Real-Time Part Pop-Offs / Parries ----
+    // ---- BEAT 2: Foe Counter-Chain 4-Stage Move + Real-Time Part Pop-Offs / Parries ----
     if (fEvents.length > 0 && prevState.next) {
-      await W(180);
+      await W(140);
       if (!isAlive()) { activeShield?.fadeOut(); return; }
       const kind = prevState.next;
+      const counterSpeed = speedMult * 0.65; // Snappier counter-chain windup (Section 7.4)
       const foeArmR = foeEl.querySelector('.foe-arm-r');
       const foeArmL = foeEl.querySelector('.foe-arm-l');
       const foeLegL = foeEl.querySelector('.foe-leg-l');
@@ -1583,54 +1849,66 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       let foeNeedsReturn = false;
 
       if (kind === 'shove') {
-        // Paired enemy coil + Stacksmith guard brace -> full-hall bull-charge with crimson afterimages!
-        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, speedMult);
+        // Stage 1: Paired counter coil + Stacksmith guard brace + coil pull-back
+        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, counterSpeed);
         if (!isAlive()) { endTell(); activeShield?.fadeOut(); return; }
         endTell();
+        await animateTrackedArc(foeEl, foeShadow, arena, layer, ar, {
+          fromX: 0, toX: 20, arcY: -5, hopCount: 1, durationMs: D(115),
+          tiltPeak: 9, scalePeak: 1.04, trackCamera: false, gripEl: foeGrip, originRect: fr, isAlive,
+        });
+        if (!isAlive()) { activeShield?.fadeOut(); return; }
+        // Stage 2: Full-hall bull-charge + mid-air pose swap + crimson afterimages
+        setCombatPose(foeEl, 'launch');
         setTimeout(() => { if (isAlive()) spawnDustPuff(layer, fx - foeContactX * 0.45, floorY, 1, 3); }, D(160));
         if (foeArmR) foeArmR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-86deg)', offset: 0.25 }, { transform: 'rotate(56deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
         if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(46deg)', offset: 0.25 }, { transform: 'rotate(-54deg)', offset: 0.56 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
         if (foeLegL) foeLegL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(34deg)', offset: 0.3 }, { transform: 'rotate(-30deg)', offset: 0.6 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
         if (foeLegR) foeLegR.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-34deg)', offset: 0.3 }, { transform: 'rotate(30deg)', offset: 0.6 }, { transform: 'rotate(0deg)' }], { duration: D(840), easing: 'linear' });
         await animateTrackedArc(foeEl, foeShadow, arena, layer, ar, {
-          fromX: 0, toX: -foeContactX, arcY: -34, hopCount: 2, durationMs: D(410),
+          fromX: 20, toX: -foeContactX, arcY: -34, hopCount: 2, durationMs: D(400),
           tiltPeak: -18, scalePeak: 1.15, ghostTint: 'crimson', ghostTimes: [0.22, 0.5, 0.74],
-          camScale: 1.064, originRect: fr, isAlive,
+          camScale: 1.064, gripEl: foeGrip,
+          onMidPose: () => setCombatPose(foeEl, 'strike'), originRect: fr, isAlive,
         });
         foeNeedsReturn = true;
       } else if (kind === 'tangle') {
-        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, speedMult);
+        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, counterSpeed);
         if (!isAlive()) { endTell(); activeShield?.fadeOut(); return; }
         endTell();
+        setCombatPose(foeEl, 'strike');
         foeEl.animate([
           { transform: 'scale(1)', easing: 'ease-in' },
           { transform: 'translateX(18px) rotate(8deg)', offset: 0.2, easing: 'ease-out' },
           { transform: 'translateX(-46px) scale(1.12, .92) rotate(-10deg)', offset: 0.46, easing: 'ease-in-out' },
           { transform: 'scale(1)' },
-        ], { duration: D(780), easing: 'linear' });
-        if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-56deg)', offset: 0.42 }, { transform: 'rotate(0deg)' }], { duration: D(760), easing: 'linear' });
+        ], { duration: D(760), easing: 'linear' });
+        if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-56deg)', offset: 0.42 }, { transform: 'rotate(0deg)' }], { duration: D(740), easing: 'linear' });
         spawnBeam(layer, fx - 24, fy, bx + 16, by, 'tangle');
-        await W(400);
+        await W(380);
+        setCombatPose(foeEl, '');
       } else {
-        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, speedMult);
+        const endTell = await playPreStrikeTell(foeEl, botEl, layer, fx, floorY, 1, counterSpeed);
         if (!isAlive()) { endTell(); activeShield?.fadeOut(); return; }
         endTell();
+        setCombatPose(foeEl, 'strike');
         foeEl.animate([
           { transform: 'translateX(0) rotate(0deg)', easing: 'ease-in' },
           { transform: 'translateX(14px) rotate(8deg) scale(1.08)', offset: 0.2, easing: 'ease-out' },
           { transform: 'translateX(-48px) rotate(-16deg) scale(1.1)', offset: 0.46, easing: 'ease-in-out' },
           { transform: 'translateX(0) rotate(0deg)' },
-        ], { duration: D(780), easing: 'linear' });
-        if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(44deg)', offset: 0.24 }, { transform: 'rotate(-48deg)', offset: 0.48 }, { transform: 'rotate(0deg)' }], { duration: D(760), easing: 'linear' });
+        ], { duration: D(760), easing: 'linear' });
+        if (foeArmL) foeArmL.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(44deg)', offset: 0.24 }, { transform: 'rotate(-48deg)', offset: 0.48 }, { transform: 'rotate(0deg)' }], { duration: D(740), easing: 'linear' });
         for (let i = 0; i < 5; i++) {
           spawnProjectile(layer, fx - 22, fy + (i - 2) * 13, bx, by + (i - 2) * 13, {
             kind: i === 0 ? 'book' : i === 2 ? 'book2' : 'page',
-            dur: D(420),
-            delay: Math.round(i * 64 * speedMult),
+            dur: D(400),
+            delay: Math.round(i * 60 * speedMult),
             arc: -24 - (i % 2) * 18,
           });
         }
-        await W(400);
+        await W(380);
+        setCombatPose(foeEl, '');
       }
 
       if (!isAlive()) { activeShield?.fadeOut(); return; }
@@ -1654,23 +1932,27 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
           : fEvents.some((e) => /miss/i.test(e.text)) ? 'MISSED!'
           : fEvents.some((e) => /coil/i.test(e.text)) ? 'ABSORBED!'
           : 'BLOCKED!';
+        const bFace = Number(botEl.dataset.spriteFace || 1);
         if (/dodge|miss/i.test(bText)) {
+          setCombatPose(botEl, 'dodge');
           spawnParticles(layer, bx, by, { count: 10, kind: 'page', spread: 74, dur: D(500) });
-          spawnDuelAfterimage(layer, ar, br, botEl, { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, tint: 'silver' });
-          spawnDuelAfterimage(layer, ar, br, botEl, { dx: -14, dy: -40, rot: -16, sx: 0.96, sy: 1.04, tint: 'silver' });
+          spawnDuelAfterimage(layer, ar, br, botEl, { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, face: bFace, tint: 'silver' });
+          spawnDuelAfterimage(layer, ar, br, botEl, { dx: -14, dy: -40, rot: -16, sx: 0.96, sy: 1.04, face: bFace, tint: 'silver' });
           botEl.animate([
             { transform: 'translate(0, 0) rotate(0deg)', easing: 'ease-out' },
             { transform: 'translate(-20px, -62px) rotate(-24deg)', offset: 0.44, easing: 'ease-in' },
             { transform: 'translate(0, 0) rotate(0deg)' },
-          ], { duration: D(620), easing: 'linear' });
-          setTimeout(() => { if (isAlive()) triggerFootSettle(botEl, layer, bx, floorY, -1); }, D(540));
+          ], { duration: D(600), easing: 'linear' });
+          setTimeout(() => { if (isAlive()) { setCombatPose(botEl, ''); triggerFootSettle(botEl, layer, bx, floorY, -1, root); } }, D(520));
         } else {
-          // Crisp braced parry micro-slide!
+          // Crisp braced guard micro-slide!
+          setCombatPose(botEl, 'guard');
           botEl.animate([
             { transform: 'translateX(0)' },
             { transform: 'translateX(-14px) scale(1.06, .94)', offset: 0.35 },
             { transform: 'translateX(0)' },
           ], { duration: D(320), easing: 'ease-out' });
+          setTimeout(() => { if (isAlive()) setCombatPose(botEl, ''); }, D(340));
         }
         spawnCallout(layer, bx, by - 50, bText, 'block');
       } else if (fLost.length > 0) {
@@ -1691,6 +1973,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       } else if (fEvents.some((e) => e.t === 'soften')) {
         activeShield?.flareParry();
         activeShield = null;
+        setCombatPose(botEl, 'guard');
         onSfx('clink');
         spawnShockwave(layer, bx + 22, by, '#b8ecd0', 84);
         spawnCallout(layer, bx, by - 48, 'SOFTENED!', 'block');
@@ -1700,19 +1983,21 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
       }
 
       if (foeNeedsReturn && isAlive()) {
+        setCombatPose(foeEl, 'recover');
         await animateTrackedArc(foeEl, foeShadow, arena, layer, ar, {
           fromX: -foeContactX, toX: 0, arcY: -34, hopCount: 1, durationMs: D(320),
           tiltPeak: 12, scalePeak: 1.03, ghostTint: 'crimson', ghostTimes: [0.4],
-          camScale: 1.01, originRect: fr, isAlive,
+          camScale: 1.01, gripEl: foeGrip, originRect: fr, isAlive,
         });
-        if (isAlive()) triggerFootSettle(foeEl, layer, fx, floorY, 1);
+        setCombatPose(foeEl, '');
+        if (isAlive()) triggerFootSettle(foeEl, layer, fx, floorY, 1, root);
       }
 
       if (fBounceDmg > 0) {
-        await W(180);
+        await W(160);
         if (!isAlive()) return;
-        spawnProjectile(layer, bx + 26, by, fx, fy, { kind: 'bolt', dur: D(360), arc: -26 });
-        await W(340);
+        spawnProjectile(layer, bx + 26, by, fx, fy, { kind: 'bolt', dur: D(340), arc: -26 });
+        await W(320);
         if (!isAlive()) return;
         onSfx('thunk');
         shakeStage(stage, 0.95);
@@ -1737,7 +2022,7 @@ export async function playTurnFX({ root, prevState, nextState, action, events, b
         spawnCallout(layer, bx, by - 10, 'SNAPPED BACK!', 'block');
       }
 
-      await W(340);
+      await W(300);
     } else {
       activeShield?.fadeOut();
       activeShield = null;
