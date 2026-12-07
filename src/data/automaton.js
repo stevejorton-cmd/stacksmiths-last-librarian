@@ -5,16 +5,16 @@
 
 /** Frames: overall body shape + one passive trait. `planDoes` avoids Chaos/fight spoilers before midnight. */
 export const FRAMES = [
-  { id: 'atlas-glider', name: 'Atlas Glider', blurb: 'Map-page wings and a light brass frame.', trait: 'Glide', does: 'The first Chaos hit in each fight misses.', planDoes: 'Dodges the very first hit that comes its way.' },
+  { id: 'atlas-glider', name: 'Atlas Glider', blurb: 'Map-page wings and a light brass frame.', trait: 'Glide', does: 'The first Chaos hit when defending misses.', planDoes: 'Dodges the very first hit that comes its way.' },
   { id: 'dictionary-golem', name: 'Dictionary Golem', blurb: 'Huge tome feet and thick leather armor.', trait: 'Tome Feet', does: 'Shoves never knock it off balance or knock parts off.', planDoes: 'Shoves never knock it off balance or shake parts loose.' },
   { id: 'bookworm-runner', name: 'Bookworm Runner', blurb: 'A long, low body on quick little legs.', trait: 'Burrow', does: 'After every repair, its next attack deals 2 extra.', planDoes: 'After snapping loose parts back on, its next strike deals 2 extra.' },
   { id: 'folio-tortoise', name: 'Folio Tortoise', blurb: 'A domed shell of stacked folios.', trait: 'Hard Cover', does: 'Scatters knock off only 1 part, and the shell bounces 1 damage back.', planDoes: 'Scatters knock off only 1 part, and the shell bounces 1 impact back.' },
-  { id: 'pocket-reader', name: 'Pocket Reader', blurb: 'Small, quick, and full of pockets.', trait: 'Pocket Pages', does: 'Starts every fight with its Power Move ready.', planDoes: 'Starts out charged with its Power Move ready right away.' },
-  { id: 'index-spider', name: 'Index Spider', blurb: 'Eight bookmark legs and a card-file body.', trait: 'Spider Silk', does: 'Once per fight, snaps back the parts lost in a big hit, and its next attack deals 2 extra.', planDoes: 'Once when needed, snaps lost parts right back on and its next strike deals 2 extra.' },
+  { id: 'pocket-reader', name: 'Pocket Reader', blurb: 'Small, quick, and full of pockets.', trait: 'Pocket Pages', does: 'Starts ready to defend with its Power Move charged.', planDoes: 'Starts out charged with its Power Move ready right away.' },
+  { id: 'index-spider', name: 'Index Spider', blurb: 'Eight bookmark legs and a card-file body.', trait: 'Spider Silk', does: 'Once while defending, snaps back the parts lost in a big hit, and its next attack deals 2 extra.', planDoes: 'Once when needed, snaps lost parts right back on and its next strike deals 2 extra.' },
   { id: 'accordion-serpent', name: 'Accordion Serpent', blurb: 'A coiling body of folded pages.', trait: 'Coil', does: 'Every third Chaos hit is absorbed by its coils.', planDoes: 'Its coils absorb every third hit without losing a part.' },
   { id: 'bookend-beetle', name: 'Bookend Beetle', blurb: 'Heavy bookend horns and a hard back.', trait: 'Beetle Shell', does: 'Tangles never let Chaos pull pages back.', planDoes: 'Heavy horns keep Tangles from pulling loose pages away.' },
   { id: 'popup-hopper', name: 'Pop-up Hopper', blurb: 'Spring legs made from pop-up pages.', trait: 'Pop-Up', does: 'Its first attack after defending deals 1 extra.', planDoes: 'Its first strike after defending deals 1 extra.' },
-  { id: 'catalog-crane', name: 'Catalog Crane', blurb: 'A long neck and a catalog-drawer body.', trait: 'Long Reach', does: 'Its first attack in each fight deals 2 extra.', planDoes: 'Its very first strike reaches far and deals 2 extra.' },
+  { id: 'catalog-crane', name: 'Catalog Crane', blurb: 'A long neck and a catalog-drawer body.', trait: 'Long Reach', does: 'Its first attack while defending deals 2 extra.', planDoes: 'Its very first strike reaches far and deals 2 extra.' },
 ];
 
 /** Cores: the glowing heart. Each gives one Power Move (charged by repairs). */

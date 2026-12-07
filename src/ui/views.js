@@ -69,11 +69,11 @@ function objectiveFor(app) {
     return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${done} of ${round.slots.length} built` };
   }
   if (s === 'lookup') return { text: '<strong>Catalog lookup.</strong> Find where Chaos hid a book.', count: null };
-  if (s.startsWith('ready:')) return { text: '<strong>Get ready.</strong> Check your Stacksmith before the fight.', count: null };
+  if (s.startsWith('ready:')) return { text: '<strong>Get ready.</strong> Check your Stacksmith before defending the library.', count: null };
   if (s.startsWith('fight:') || s === 'lab') {
     const f = app.ui.fight;
     if (f?.state.phase === 'repair') return { text: '<strong>Repairs!</strong> Shelve the scattered books to snap parts back on.', count: null };
-    return { text: '<strong>Fight.</strong> Read the forecast, then pick a move.', count: null };
+    return { text: '<strong>Defend the library.</strong> Read the forecast, then pick a move.', count: null };
   }
   if (s.startsWith('beat:') || s.startsWith('intro:')) return { text: '<strong>One Night in the Library.</strong>', count: null };
   return { text: '', count: null };
@@ -224,7 +224,7 @@ function buildChips(app) {
   for (const id of b.attacks) chips.push(`<li><b>${pre ? 'Strike' : 'Attack'}:</b> ${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</li>`);
   for (const id of b.defenses) chips.push(`<li><b>Defense:</b> ${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</li>`);
   if (!chips.length) return '';
-  const style = b.attacks[0] && b.defenses[0] ? `<p class="style-name">${pre ? 'Guard style' : 'Fighting style'}: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : '';
+  const style = b.attacks[0] && b.defenses[0] ? `<p class="style-name">Guard style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : '';
   return `<div class="build-box">${style}<ul class="build-chips">${chips.join('')}</ul></div>`;
 }
 
@@ -417,7 +417,7 @@ function choiceOverlay(app) {
   }).join('');
   const swapNote = pre
     ? 'You can still switch your form, core, and first moves later before putting your Stacksmith to the test.'
-    : 'You can change your form, core and first moves on the \u201cReady for the fight?\u201d card.';
+    : 'You can change your form, core, and first moves on the \u201cReady to defend the library?\u201d card.';
   return `<div class="overlay" role="dialog" aria-modal="false" aria-labelledby="ov-title">
     <div class="overlay-card">
       <h2 id="ov-title" tabindex="-1" data-autofocus>${esc(title)}</h2>
@@ -493,11 +493,11 @@ function readyView(app, n) {
     ...b.defenses.map((id) => ({ t: 'defense', m: DEFENSE_BY_ID[id], up: b.upgrade === id })),
   ];
   return `<div class="split">
-    <section class="pane pane-library on-paper" aria-label="Ready for the fight">
+    <section class="pane pane-library on-paper" aria-label="Ready to defend the library">
       <div class="pane-inner ready">
-        <h2 class="section-title" tabindex="-1">Ready for the fight?</h2>
+        <h2 class="section-title" tabindex="-1">Ready to defend the library?</h2>
         <div class="foe-row"><div class="foe-thumb">${renderFoe(n, { mood: 'idle', id: `ready-foe-${n}`, label: ft.alt })}</div><p>${esc(ft.intro)}</p></div>
-        <p class="small">Want to try something different? Switch between the options you were offered. No choice is stronger than another; each one fights differently.</p>
+        <p class="small">Want to try something different? Switch between the options you were offered. No choice is stronger than another; each one defends the library differently.</p>
         ${row('frame', 'Form', o.frame, b.frame, (id) => FRAME_BY_ID[id].name)}
         ${row('core', 'Core', o.core, b.core, (id) => CORE_BY_ID[id].name)}
         ${row('attack', 'First attack', o.attack, b.attacks[0], (id) => ATTACK_BY_ID[id].name)}
@@ -507,7 +507,7 @@ function readyView(app, n) {
           ${b.core ? `<li>${moveGlyph('special', 28)}<span><b>${esc(CORE_BY_ID[b.core].special)}</b> (Power Move): ${esc(cap(CORE_BY_ID[b.core].does.replace(/^Power Move: /, '')))}</span></li>` : ''}
           ${b.frame ? `<li>${coreGlyph(b.core, 28)}<span><b>${esc(FRAME_BY_ID[b.frame].trait)}</b> (form trick): ${esc(FRAME_BY_ID[b.frame].does)}</span></li>` : ''}
         </ul></div>
-        <div class="actions"><span class="spacer"></span><button class="btn btn-danger" data-act="begin-fight" data-n="${n}" data-key="begin-fight">${icon('play')}Begin the fight</button></div>
+        <div class="actions"><span class="spacer"></span><button class="btn btn-danger" data-act="begin-fight" data-n="${n}" data-key="begin-fight">${icon('play')}Defend the library</button></div>
       </div>
     </section>
     <section class="pane pane-bench" aria-label="Reading alcove">${benchPane(app)}</section>
@@ -534,13 +534,13 @@ function fightView(app) {
   let panel;
   if (s.phase === 'won') {
     panel = `<div class="outcome" role="status">
-      <h2 tabindex="-1" data-autofocus>${f.lab ? 'Lab fight won' : `${esc(ft.name)} is beaten!`}</h2>
+      <h2 tabindex="-1" data-autofocus>${f.lab ? 'Library defended!' : `${esc(ft.name)} is driven back!`}</h2>
       <p>${esc(ft.won)} It took ${s.turn} turn${s.turn === 1 ? '' : 's'} and ${s.repairsDone} repair shelves.</p>
-      <div class="btn-row"><button class="btn btn-primary" data-act="fight-done" data-key="fight-done">${f.lab ? 'Back to title' : 'Continue'}${icon('arrowR')}</button>${f.lab ? '<button class="btn" data-act="lab-reset" data-key="lab-reset">Fight again</button>' : ''}</div>
+      <div class="btn-row"><button class="btn btn-primary" data-act="fight-done" data-key="fight-done">${f.lab ? 'Back to title' : 'Continue'}${icon('arrowR')}</button>${f.lab ? '<button class="btn" data-act="lab-reset" data-key="lab-reset">Defend again</button>' : ''}</div>
     </div>`;
   } else if (s.phase === 'repair') {
     panel = `<div class="repair-alert" role="alert">${icon('warn')}<div><b>Repairs needed!</b> Chaos scattered ${s.repair.size} books. Shelve each one correctly to snap a part back on. ${s.build.core === 'quill' ? 'Quill Core: your Power Move charges after 2 books.' : `Your Power Move charges when the shelf is fixed.`}</div></div>
-      ${f.lab ? `<div class="btn-row"><button class="btn btn-small" data-act="lab-repair" data-key="lab-repair">Auto-complete repair (Fight Lab)</button></div>` : ''}
+      ${f.lab ? `<div class="btn-row"><button class="btn btn-small" data-act="lab-repair" data-key="lab-repair">Auto-complete repair (Defense Lab)</button></div>` : ''}
       ${shelfPane(app, s.repair.set, { inFight: true })}`;
   } else {
     const K = CHAOS_KINDS[s.next];
@@ -561,7 +561,7 @@ function fightView(app) {
       <div class="arena-motes" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
       <div class="stage-hud">
         <div class="stage-title-row">
-          <h2 class="fight-title" tabindex="-1">${f.lab ? 'Fight Lab' : `Fight ${f.n}: ${esc(ft.name)}`}</h2>
+          <h2 class="fight-title" tabindex="-1">${f.lab ? 'Defense Lab' : `Defend ${f.n}: ${esc(ft.name)}`}</h2>
           ${replayBtn}
         </div>
         <div class="stage-log">${log}</div>
@@ -630,10 +630,10 @@ function labControls(app) {
     ${sel('core', 'Core', CORES.map((x) => [x.id, x.name]), L.core)}
     ${sel('attack', 'Attack', ATTACKS.map((x) => [x.id, x.name]), L.attack)}
     ${sel('defense', 'Defense', DEFENSES.map((x) => [x.id, x.name]), L.defense)}
-    ${sel('fight', 'Fight', [['1', 'Fight 1: Dog-Ear'], ['2', 'Fight 2: Chaos']], String(L.fight))}
+    ${sel('fight', 'Stand', [['1', 'Defend 1: Dog-Ear'], ['2', 'Defend 2: Chaos']], String(L.fight))}
   </div>
   <div class="btn-row"><button class="btn btn-small" data-act="lab-auto" data-key="lab-auto">Suggest and play one move</button><button class="btn btn-small" data-act="lab-reset" data-key="lab-reset2">Restart</button>
-  <span class="small">${FRAMES.length} frames \u00d7 ${CORES.length} cores = ${FRAMES.length * CORES.length} types; ${ATTACKS.length * DEFENSES.length} fighting styles; ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} builds, all tested to win.</span></div>`;
+  <span class="small">${FRAMES.length} frames \u00d7 ${CORES.length} cores = ${FRAMES.length * CORES.length} types; ${ATTACKS.length * DEFENSES.length} guard styles; ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} builds, all tested to win.</span></div>`;
 }
 
 // ============================================================ ending & card
@@ -674,7 +674,7 @@ function cardView(app) {
       <div class="card-body">
         <div class="card-bot">${renderBot({ frame: b.frame, core: b.core, trim: b.trim, attacks: b.attacks, defenses: b.defenses, upgrade: b.upgrade, parts: b.parts, books: app.books, mood: 'awake', id: 'card' })}</div>
         <div class="card-info">
-          ${b.attacks[0] && b.defenses[0] ? `<p class="card-style">Fighting style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : ''}
+          ${b.attacks[0] && b.defenses[0] ? `<p class="card-style">Guard style: <b>${esc(styleName(b.attacks[0], b.defenses[0]))}</b></p>` : ''}
           ${f ? `<p><b>Form trick, ${esc(f.trait)}:</b> ${esc(f.does)}</p>` : ''}
           ${c ? `<p><b>Power Move, ${esc(c.special)}:</b> ${esc(cap(c.does.replace(/^Power Move: /, '')))}</p>` : ''}
           <ul class="card-moves">${moves}</ul>
@@ -743,7 +743,7 @@ function settingsModal(app) {
 
 function teacherModal(app) {
   const t = app.ui.teacherTab;
-  const tabs = [['settings', 'Shelving rules'], ['csv', 'Your catalog (CSV)'], ['progress', 'Progress'], ['print', 'Printables'], ['lab', 'Fight Lab']];
+  const tabs = [['settings', 'Shelving rules'], ['csv', 'Your catalog (CSV)'], ['progress', 'Progress'], ['print', 'Printables'], ['lab', 'Defense Lab']];
   let body = '';
   const cfg = app.config;
   if (t === 'settings') {
@@ -773,7 +773,7 @@ function teacherModal(app) {
     const st = app.data.stats;
     const b = app.data.build;
     const rounds = ROUND_ORDER.map((r) => `<tr><td>${ROUND_LABEL[r]}: ${esc(SETS[ROUNDS[r].set].title)}</td><td colspan="2">${partsBuilt(b, r)} of ${ROUNDS[r].slots.length} books</td></tr>`).join('');
-    const fights = [1, 2].map((n) => `<tr><td>Fight ${n}: ${esc(FIGHT_TEXT[n].name)}</td><td colspan="2">${app.data.fights[n]?.won ? `Won in ${app.data.fights[n].moves} turns` : 'Not yet'}</td></tr>`).join('');
+    const fights = [1, 2].map((n) => `<tr><td>Defend ${n}: ${esc(FIGHT_TEXT[n].name)}</td><td colspan="2">${app.data.fights[n]?.won ? `Defended in ${app.data.fights[n].moves} turns` : 'Not yet'}</td></tr>`).join('');
     body = `<p>This session, on this device only. Nothing is sent anywhere.</p>
       <table class="data-table"><tr><th>Skill</th><th>Right</th><th>To fix</th></tr>
       <tr><td>Section choices (which section)</td><td>${st.section.right}</td><td>${st.section.wrong}</td></tr>
@@ -792,7 +792,7 @@ function teacherModal(app) {
       <div class="btn-row"><button class="btn btn-primary" data-act="print" data-key="print">${icon('print')}Open printable labels</button>
       <button class="btn" data-act="print-card" data-key="print-card" ${app.data.build.frame ? '' : 'aria-disabled="true"'}>${icon('card')}This student\u2019s Bot Card</button></div>`;
   } else if (t === 'lab') {
-    body = `<p>Try any of the ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} fight builds (${FRAMES.length} frames \u00d7 ${CORES.length} cores \u00d7 ${ATTACKS.length} attacks \u00d7 ${DEFENSES.length} defenses) against either fight. Repairs can be auto-completed. Every build is tested to win in a similar number of moves.</p><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Fight Lab</button>`;
+    body = `<p>Try any of the ${FRAMES.length * CORES.length * ATTACKS.length * DEFENSES.length} guardian builds (${FRAMES.length} frames \u00d7 ${CORES.length} cores \u00d7 ${ATTACKS.length} attacks \u00d7 ${DEFENSES.length} defenses) to defend the library against Dog-Ear or Chaos. Repairs can be auto-completed. Every build is tested to win in a similar number of moves.</p><button class="btn btn-primary" data-act="lab" data-key="lab-open">Open the Defense Lab</button>`;
   }
   return `<div class="teacher-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="btn btn-small" role="tab" aria-selected="${t === id}" data-act="teacher-tab" data-tab="${id}" data-key="ttab-${id}">${esc(label)}</button>`).join('')}</div>${body}`;
 }

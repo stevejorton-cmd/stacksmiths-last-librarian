@@ -739,7 +739,7 @@ export class App {
     this.ui.fight = { n, state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS, seed: newSeed() }), log: [], events: [] };
     this.go(`fight:${n}`);
     this.ui.pendingIntro = n;
-    this.announce(`The fight begins. Chaos is about to ${this.ui.fight.state.next}.`);
+    this.announce(`Defend the library! Chaos is about to ${this.ui.fight.state.next}.`);
   }
 
   on_replay_intro() {
@@ -901,7 +901,7 @@ export class App {
     if (!f?.lab || f.state.phase !== 'repair') return;
     for (let i = 0; i < f.state.repair.size; i++) f.state = repairBook(f.state).state;
     f.state = finishRepair(f.state);
-    f.log = ['Repair shelf auto-completed (Fight Lab).', ...f.log];
+    f.log = ['Repair shelf auto-completed (Defense Lab).', ...f.log];
   }
   on_lab_reset() { if (this.ui.fight?.lab) this.startLab(); }
 

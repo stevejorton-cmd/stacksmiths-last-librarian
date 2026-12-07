@@ -52,13 +52,15 @@ async function audit(page, label, { actionsVisible = false } = {}) {
     const quiz = document.querySelector('#quiz-q')?.closest('.coach')?.getBoundingClientRect();
     const bar = document.querySelector('.actions')?.getBoundingClientRect();
     const words = /\bgames?\b/i.test(document.body.innerText);
-    return { overflowX, labelClips, small, actBottom: act ? Math.round(act.bottom) : null, vh: innerHeight, quizCovered: Boolean(quiz && bar && quiz.bottom > bar.top + 2), words };
+    const fightWords = /\bfights?\b|\bfighting\b/i.test(document.body.innerText);
+    return { overflowX, labelClips, small, actBottom: act ? Math.round(act.bottom) : null, vh: innerHeight, quizCovered: Boolean(quiz && bar && quiz.bottom > bar.top + 2), words, fightWords };
   });
   check(!m.overflowX, `${label}: horizontal overflow`);
   check(m.labelClips.length === 0, `${label}: clipped spine labels ${m.labelClips.slice(0, 4).join(', ')}`);
   check(m.small.length === 0, `${label}: targets under 44px ${m.small.slice(0, 5).join(', ')}`);
   check(!m.quizCovered, `${label}: quiz hidden behind the action bar`);
   check(!m.words, `${label}: the word "game" appears`);
+  check(!m.fightWords, `${label}: the word "fight" appears`);
   if (actionsVisible) check(m.actBottom !== null && m.actBottom <= m.vh, `${label}: main action off screen (${m.actBottom}/${m.vh})`);
 }
 
@@ -409,7 +411,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     await jump(page, `round:${round}`, { pending: { round, kind }, through: round === 'r2' ? 'r1' : 'r2' });
     const txt = (await page.textContent('.overlay-card')) || '';
     check(!/\bChaos\b/i.test(txt), `${round}:${kind} overlay has no Chaos spoiler`);
-    check(!/Ready for the fight|repair shel/i.test(txt), `${round}:${kind} overlay has no fight/repair spoiler`);
+    check(!/Ready to defend|Ready for the fight|repair shel/i.test(txt), `${round}:${kind} overlay has no defense/repair spoiler`);
   }
   await ctx.close();
 }
