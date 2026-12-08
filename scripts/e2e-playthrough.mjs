@@ -1,22 +1,21 @@
 // End-to-end playthrough, keyboard only (focus + Enter), in a real browser.
-// One Night in the Library: door -> desk -> Round 1 sort (3) -> reveal ->
-// blueprint -> Round 2 fiction (5, frame + core choices, tutorial quiz) ->
-// Round 3 near-matches (7, attack, defense, name + trim) -> wake -> WARNING ->
-// note -> Ready -> Fight 1 (moves, 2 repair shelves) -> retreat -> catalog
-// lookup -> Round 4 Dewey (5, learn a move) -> Round 5 decimals (7, upgrade) ->
-// dawn -> Ready -> Fight 2 -> sunrise ending -> Bot Card.
+// Supports TRACK=fiction (default) or TRACK=nonfiction:
+// Title 2-choice picker -> door -> desk -> 5 Empty-Cart rounds (3, 4, 5, 6, 7 books) ->
+// reveal -> blueprint -> frame/core/attack/defense/name choices -> wake -> WARNING ->
+// note -> Ready -> Defend 1 (Dog-Ear + 2 empty-cart repair carts) -> retreat ->
+// catalog lookup -> Round 6 stocked shelf (5 books + quick check + learn) ->
+// Round 7 stocked shelf (7 books + upgrade) -> dawn -> Ready -> Defend 2 (Chaos +
+// 2 stocked repair shelves) -> sunrise ending -> Bot Card.
 // Also checks: reload/resume mid-round, no console errors, layout at 1366x768.
 //
-// Optional tooling (not a project dependency):
-//   npm i --no-save playwright && npx playwright install chromium
-//   node scripts/serve.mjs 8080 &   then   node scripts/e2e-playthrough.mjs
 // Env: BASE_URL (default http://localhost:8080/), PLAYWRIGHT_PATH, SHOTS (dir),
-//      VIEWPORT (e.g. 1280x800), SEED (number, fixes the offered options).
+//      VIEWPORT (e.g. 1280x800), SEED (number), TRACK (fiction | nonfiction).
 import { mkdirSync } from 'node:fs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_PATH || 'playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:8080/';
-const SHOTS = process.env.SHOTS || 'dist/e2e';
+const TRACK = process.env.TRACK === 'nonfiction' ? 'nonfiction' : 'fiction';
+const SHOTS = process.env.SHOTS || `dist/e2e/${TRACK}`;
 const [VW, VH] = (process.env.VIEWPORT || '1366x768').split('x').map(Number);
 mkdirSync(SHOTS, { recursive: true });
 
@@ -31,7 +30,7 @@ page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') 
 
 const state = () => page.evaluate(() => {
   const a = globalThis.__stacksmiths;
-  return { step: a.data.step, pending: a.data.pendingChoice, quiz: Boolean(a.ui.quiz), roundDone: Boolean(a.ui.roundDone), phase: a.ui.fight?.state.phase || null, held: a.ui.held };
+  return { step: a.data.step, track: a.data.track, pending: a.data.pendingChoice, quiz: Boolean(a.ui.quiz), roundDone: Boolean(a.ui.roundDone), phase: a.ui.fight?.state.phase || null, held: a.ui.held };
 });
 
 async function press(sel) {
@@ -46,7 +45,7 @@ const shotsTaken = new Set();
 async function shot(name) {
   if (shotsTaken.has(name)) return;
   shotsTaken.add(name);
-  await page.waitForTimeout(950); // let flights land
+  await page.waitForTimeout(900); // let flights land
   await page.screenshot({ path: `${SHOTS}/${String(shotsTaken.size).padStart(2, '0')}-${name}.png` });
 }
 
@@ -60,12 +59,6 @@ const correctGap = () => page.evaluate(async () => {
   for (let i = 0; i <= base.length; i++) if (isPlacementCorrect(placeBook(shelf, id, i), id, a.books, a.config)) return i;
   return -1;
 });
-
-const correctBin = (id) => page.evaluate(async (bookId) => {
-  const a = globalThis.__stacksmiths;
-  const { sectionOf } = await import(new URL('src/logic/callnumber.js', location.href).href);
-  return sectionOf(a.books[bookId].callNumber, a.config);
-}, id);
 
 async function shelveOne() {
   const ids = await page.$$eval('.cart [data-act="pick"]', (els) => els.map((e) => e.dataset.id));
@@ -91,10 +84,10 @@ await shot('title');
 let guard = 0;
 let reloaded = false;
 const seen = [];
-while (guard++ < 400) {
+while (guard++ < 500) {
   const s = await state();
   if (seen[seen.length - 1] !== s.step) { seen.push(s.step); }
-  if (s.step === 'title') { await press('[data-act="start"], [data-act="resume-saved"]'); continue; }
+  if (s.step === 'title') { await press(`[data-key="start-${TRACK}"]`); continue; }
   if (s.step.startsWith('intro:')) { await shot(s.step.replace(':', '-')); await press('[data-act="next"]'); continue; }
   if (s.pending) {
     await shot(`choice-${s.pending.kind}`);
@@ -117,28 +110,21 @@ while (guard++ < 400) {
     await press('[data-act="next"]');
     continue;
   }
-  if (s.step === 'round:r1') {
-    const ids = await page.$$eval('.cart [data-act="pick-sort"]', (els) => els.map((e) => e.dataset.id));
-    if (!ids.length) { await page.waitForTimeout(100); continue; }
-    await press(`.cart [data-act="pick-sort"][data-id="${ids[0]}"]`);
-    const bin = await correctBin(ids[0]);
-    await press(`[data-act="bin"][data-bin="${bin}"]`);
-    if (ids.length === 2) await shot('round-r1');
-    continue;
-  }
   if (s.step.startsWith('round:')) {
     if (s.quiz) { await shot(`quiz-${s.step.split(':')[1]}`); await answerQuiz(); continue; }
     if (s.roundDone) { await shot(`done-${s.step.split(':')[1]}`); await press('[data-act="continue"]'); continue; }
     const before = await page.$$eval('.cart [data-act="pick"]', (els) => els.length);
-    if (before === 3) await shot(`mid-${s.step.split(':')[1]}`);
-    if (!reloaded && s.step === 'round:r3' && before === 4) {
+    if (s.step === 'round:r1' && before === 3) await shot('round-r1-empty');
+    if (s.step === 'round:r6' && before === 5) await shot('round-r6-stocked');
+    if (before === 2 && (s.step === 'round:r1' || s.step === 'round:r5' || s.step === 'round:r7')) await shot(`mid-${s.step.split(':')[1]}`);
+    if (!reloaded && s.step === 'round:r5' && before === 4) {
       await page.reload();
       reloaded = true;
       const r = await state();
-      if (r.step !== 'round:r3') errors.push(`after reload expected round:r3, got ${r.step}`);
+      if (r.step !== 'round:r5' || r.track !== TRACK) errors.push(`after reload expected round:r5/${TRACK}, got ${r.step}/${r.track}`);
       const left = await page.$$eval('.cart [data-act="pick"]', (els) => els.length);
-      if (left !== 4) errors.push(`after reload expected 4 books on the cart, got ${left}`);
-      log('reload + resume ok:', r.step, left, 'books left');
+      if (left !== 4) errors.push(`after reload expected 4 books on the pile, got ${left}`);
+      log('reload + resume ok:', r.step, r.track, left, 'books left');
       continue;
     }
     if (!(await shelveOne())) await page.waitForTimeout(100);
@@ -147,7 +133,7 @@ while (guard++ < 400) {
   if (s.step === 'lookup') {
     await shot('lookup');
     await press('[data-act="modal"][data-modal="catalog"]');
-    await page.keyboard.type('bats');
+    await page.keyboard.type(TRACK === 'nonfiction' ? 'bats' : 'clockmaker');
     await page.waitForTimeout(150);
     await shot('catalog');
     await press('[data-act="close-modal"]');
@@ -182,16 +168,19 @@ while (guard++ < 400) {
   throw new Error(`Unhandled step ${s.step}`);
 }
 
-const final = await page.evaluate(() => {
+const final = await page.evaluate(async () => {
   const a = globalThis.__stacksmiths;
-  return { step: a.data.step, build: a.data.build, stats: a.data.stats };
+  const { totalBooksBuilt } = await import(new URL('src/logic/build.js', location.href).href);
+  return { step: a.data.step, track: a.data.track, build: a.data.build, stats: a.data.stats, totalBooks: totalBooksBuilt(a.data.build) };
 });
-log('steps:', seen.join(' > '));
+log('track:', final.track, 'steps:', seen.join(' > '));
 log('final:', final.step, final.build.name, final.build.frame, final.build.core, final.build.attacks, final.build.defenses, 'upgrade', final.build.upgrade);
 if (final.step !== 'card') errors.push(`did not reach the Bot Card (at ${final.step})`);
+if (final.track !== TRACK) errors.push(`expected track ${TRACK}, got ${final.track}`);
 const parts = Object.values(final.build.parts).filter(Boolean).length;
-log('parts built:', parts);
-if (parts !== 27) errors.push(`expected 27 parts, got ${parts}`);
+log('parts built:', parts, 'total books organized:', final.totalBooks);
+if (parts !== 27) errors.push(`expected 27 SVG parts, got ${parts}`);
+if (final.totalBooks !== 37) errors.push(`expected 37 total books organized, got ${final.totalBooks}`);
 await browser.close();
 if (errors.length) { console.error('FAIL\n' + errors.join('\n')); process.exit(1); }
-console.log(`PASS: full night played by keyboard at ${VW}x${VH}; ${shotsTaken.size} screenshots in ${SHOTS}`);
+console.log(`PASS (${TRACK}): full night played by keyboard at ${VW}x${VH}; ${shotsTaken.size} screenshots in ${SHOTS}`);

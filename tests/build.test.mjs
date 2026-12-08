@@ -2,28 +2,41 @@
 // per round, choices at the right moments, seeded 3-option offers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUNDS, ROUND_ORDER, ALL_PARTS, createBuild, assignPart, partsBuilt, nextSlot, choiceDue, makeOffers, learnOffers, upgradeOffers, nameOffers, botSerial, sanitizeBuild, validBuild } from '../src/logic/build.js';
+import { ROUNDS, ROUND_ORDER, TRACKS, ALL_PARTS, BASE_PARTS, roundSetId, createBuild, assignPart, partsBuilt, nextSlot, choiceDue, totalBooksBuilt, makeOffers, learnOffers, upgradeOffers, nameOffers, botSerial, sanitizeBuild, validBuild } from '../src/logic/build.js';
 import { NAME_FIRST, NAME_LAST, FRAMES, CORES, ATTACKS, DEFENSES } from '../src/data/automaton.js';
 import { BOOKS, SETS } from '../src/data/books.js';
 
-test('every round has at most 7 cart books and exactly one slot per cart book', () => {
-  for (const r of ROUND_ORDER) {
-    const set = SETS[ROUNDS[r].set];
-    assert.ok(set, `set for ${r}`);
-    assert.ok(set.cart.length <= 7, `${r} has ${set.cart.length} books`);
-    assert.equal(ROUNDS[r].slots.length, set.cart.length, `${r} slots vs cart`);
+test('every round on both Fiction and Nonfiction tracks has <= 7 books and builds all 27 SVG parts', () => {
+  for (const track of TRACKS) {
+    for (const r of ROUND_ORDER) {
+      const set = SETS[roundSetId(r, track)];
+      assert.ok(set, `set for ${track}/${r}`);
+      assert.ok(set.cart.length <= 7, `${track}/${r} has ${set.cart.length} books`);
+      assert.equal(ROUNDS[r].count, set.cart.length, `${track}/${r} count vs cart`);
+      if (['r1', 'r2', 'r3', 'r4', 'r5'].includes(r)) {
+        assert.equal(set.anchors.length, 0, `${track}/${r} starts with an empty cart`);
+        assert.equal(set.emptyStart, true, `${track}/${r} marked emptyStart`);
+        assert.equal(ROUNDS[r].slots.length, set.cart.length, `${track}/${r} 1-to-1 slots`);
+      } else {
+        assert.ok(set.anchors.length >= 6, `${track}/${r} has stocked anchor books`);
+        assert.equal(set.emptyStart, false, `${track}/${r} marked stocked`);
+      }
+    }
   }
+  assert.equal(BASE_PARTS.length, 25);
   assert.equal(new Set(ALL_PARTS).size, ALL_PARTS.length);
   assert.equal(ALL_PARTS.length, 27);
 });
 
-test('round sizes match the plan: 3, 5, 7, 5, 7', () => {
-  assert.deepEqual(ROUND_ORDER.map((r) => SETS[ROUNDS[r].set].cart.length), [3, 5, 7, 5, 7]);
+test('round sizes ramp 3, 4, 5, 6, 7 (empty cart) then 5, 7 (stocked shelves) on both tracks', () => {
+  for (const track of TRACKS) {
+    assert.deepEqual(ROUND_ORDER.map((r) => SETS[roundSetId(r, track)].cart.length), [3, 4, 5, 6, 7, 5, 7]);
+  }
 });
 
-test('one part per book, ever; parts fill in order', () => {
+test('one part per book, ever; parts fill in order and Round 6/7 charge crest & halo cleanly', () => {
   let b = createBuild();
-  const set = SETS.fic5.cart;
+  const set = SETS.ficE2.cart;
   let res = assignPart(b, 'r2', set[0]);
   assert.equal(res.slot, 'legL');
   b = res.build;
@@ -37,21 +50,38 @@ test('one part per book, ever; parts fill in order', () => {
   for (const id of set.slice(2)) b = assignPart(b, 'r2', id).build;
   assert.equal(nextSlot(b, 'r2'), null);
   assert.equal(assignPart(b, 'r2', 'f-extra-not-real').slot, null, 'no slots left');
+
+  // Stocked-shelf Round 6: first 4 books charge Crown Crest, 5th snaps physical crest slot
+  const r6Cart = SETS.fic5.cart;
+  for (let i = 0; i < 4; i++) {
+    res = assignPart(b, 'r6', r6Cart[i]);
+    assert.equal(res.charged, true, `book ${i + 1} charges crest`);
+    assert.equal(res.slot, null);
+    b = res.build;
+  }
+  assert.equal(partsBuilt(b, 'r6'), 4);
+  res = assignPart(b, 'r6', r6Cart[4]);
+  assert.equal(res.slot, 'crest', '5th book snaps physical crest');
+  b = res.build;
+  assert.equal(partsBuilt(b, 'r6'), 5);
+  assert.equal(totalBooksBuilt(b), 9);
 });
 
-test('choices pop up at the planned book counts', () => {
+test('choices pop up at the planned book counts across all 7 rounds', () => {
   const b = createBuild();
+  assert.equal(choiceDue(b, 'r1', 3), null);
   assert.equal(choiceDue(b, 'r2', 1), null);
   assert.equal(choiceDue(b, 'r2', 2), 'frame');
   assert.equal(choiceDue(b, 'r2', 4, { 'r2:frame': true }), 'core');
   assert.equal(choiceDue(b, 'r3', 2), 'attack');
-  assert.equal(choiceDue(b, 'r3', 4, { 'r3:attack': true }), 'defense');
-  assert.equal(choiceDue(b, 'r3', 7, { 'r3:attack': true, 'r3:defense': true }), 'name');
-  assert.equal(choiceDue(b, 'r5', 2), null);
-  assert.equal(choiceDue(b, 'r5', 3), 'learn');
-  assert.equal(choiceDue(b, 'r6', 6), null);
-  assert.equal(choiceDue(b, 'r6', 7), 'upgrade');
-  assert.equal(choiceDue(b, 'r1', 3), null);
+  assert.equal(choiceDue(b, 'r3', 5, { 'r3:attack': true }), 'defense');
+  assert.equal(choiceDue(b, 'r4', 6), null);
+  assert.equal(choiceDue(b, 'r5', 6), null);
+  assert.equal(choiceDue(b, 'r5', 7), 'name');
+  assert.equal(choiceDue(b, 'r6', 2), null);
+  assert.equal(choiceDue(b, 'r6', 3), 'learn');
+  assert.equal(choiceDue(b, 'r7', 6), null);
+  assert.equal(choiceDue(b, 'r7', 7), 'upgrade');
 });
 
 test('seeded offers are repeatable, 3 distinct options each', () => {

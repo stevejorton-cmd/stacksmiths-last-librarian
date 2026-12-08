@@ -9,8 +9,10 @@ export const NIGHT = {
   'round:r1': { time: '10:12 PM', tint: 'night' },
   'beat:reveal': { time: '10:20 PM', tint: 'night' },
   'beat:blueprint': { time: '10:24 PM', tint: 'night' },
-  'round:r2': { time: '11:02 PM', tint: 'night' },
-  'round:r3': { time: '11:45 PM', tint: 'late' },
+  'round:r2': { time: '10:36 PM', tint: 'night' },
+  'round:r3': { time: '11:02 PM', tint: 'night' },
+  'round:r4': { time: '11:28 PM', tint: 'late' },
+  'round:r5': { time: '11:48 PM', tint: 'late' },
   'beat:wake': { time: '11:58 PM', tint: 'late' },
   'beat:warning': { time: '12:00 AM', tint: 'alarm' },
   'beat:note': { time: '12:02 AM', tint: 'alarm' },
@@ -18,8 +20,8 @@ export const NIGHT = {
   'fight:1': { time: '12:15 AM', tint: 'alarm' },
   'beat:retreat': { time: '1:40 AM', tint: 'deep' },
   lookup: { time: '1:52 AM', tint: 'deep' },
-  'round:r5': { time: '2:05 AM', tint: 'deep' },
-  'round:r6': { time: '4:00 AM', tint: 'predawn' },
+  'round:r6': { time: '2:15 AM', tint: 'deep' },
+  'round:r7': { time: '4:00 AM', tint: 'predawn' },
   'beat:dawn': { time: '5:20 AM', tint: 'predawn' },
   'ready:2': { time: '5:25 AM', tint: 'dawn' },
   'fight:2': { time: '5:30 AM', tint: 'dawn' },
@@ -42,9 +44,9 @@ export const INTRO = [
     art: 'library-room',
     photo: 'keeper-vale',
     title: 'The empty desk',
-    body: 'Nobody is here. The librarian\u2019s chair is pushed back. Her tea is still warm. Next to it sits a framed photo of Ms. Vale\u2014just your everyday librarian in her green cardigan, a pencil tucked behind her ear. A return cart is parked by the desk with three books left on it, and behind the desk is a quiet reading alcove with a round woven rug.',
-    thought: 'I guess I can clean up a bit while I wait.',
-    action: 'Sort the cart',
+    body: 'Nobody is here. The librarian\u2019s chair is pushed back. Her tea is still warm. Next to it sits a framed photo of Ms. Vale\u2014just your everyday librarian in her green cardigan, a pencil tucked behind her ear. Beside an empty sorting cart sit three returned books, and behind the desk is a quiet reading alcove with a round woven rug.',
+    thought: 'I guess I can line these up on the empty cart while I wait.',
+    action: 'Organize the cart',
   },
 ];
 
@@ -65,8 +67,8 @@ export const BEATS = {
       'A leather folio tucked beside the reading chair slides open on its own\u2014pages of shimmering gold ink covered in Ms. Vale\u2019s neat librarian handwriting.',
     ],
     blueprint: 'STACKSMITH. Conjured by order. Awakened to guard the library if anything ever tries to scatter, shove, or tangle the shelves. Every book returned to its true place binds another part.',
-    thought: 'Ms. Vale isn\u2019t just a plain librarian\u2026 she has a secret. What happens if I shelve more?',
-    action: 'Shelve the fiction returns',
+    thought: 'Ms. Vale isn\u2019t just a plain librarian\u2026 she has a secret. What happens if I organize more?',
+    action: 'Line up the next cart',
   },
   wake: {
     title: 'It\u2019s awake!',
@@ -90,10 +92,10 @@ export const BEATS = {
     action: 'Get ready',
   },
   retreat: {
-    title: 'A rumble from Nonfiction',
+    title: 'Deeper into the stacks',
     body: [
       'Dog-Ear falls apart into loose pages. For a moment the library is quiet.',
-      'Then a low rumble rolls out of the Nonfiction stacks. Chaos itself is in there, and it is getting stronger.',
+      'Then a low rumble rolls from the tall library shelves. You have mastered organizing empty carts\u2014now it is time to shelve straight onto shelves that already have books on them!',
     ],
     action: 'Follow the rumble',
   },
@@ -101,19 +103,51 @@ export const BEATS = {
     title: 'Something rises',
     body: [
       'The windows turn gray-pink. Morning is close.',
-      'Then every loose page in the library swirls into one place. Chaos spins up out of the Nonfiction stacks: a swirling whirlwind of flying sheets and bookmark ribbons, with two fierce eyes glaring out.',
+      'Then every loose page in the library swirls into one place. Chaos spins up out of the stacks: a swirling whirlwind of flying sheets and bookmark ribbons, with two fierce eyes glaring out.',
     ],
     action: 'Protect the library',
   },
 };
 
-/** Vale's notebook tips (reframed from the old cards). */
+export function beatText(key, track = 'fiction') {
+  const b = BEATS[key];
+  if (!b) return null;
+  const wing = track === 'nonfiction' ? 'Nonfiction' : 'Fiction';
+  if (key === 'blueprint') {
+    return { ...b, action: `Line up the ${wing} cart` };
+  }
+  if (key === 'retreat') {
+    return {
+      ...b,
+      title: `Deeper into the ${wing} stacks`,
+      body: [
+        'Dog-Ear falls apart into loose pages. For a moment the library is quiet.',
+        `Then a low rumble rolls from the tall ${wing} shelves. You have mastered empty sorting carts\u2014now it is time to place books onto shelves that already have books on them!`,
+      ],
+    };
+  }
+  if (key === 'dawn') {
+    return {
+      ...b,
+      body: [
+        'The windows turn gray-pink. Morning is close.',
+        `Then every loose page in the library swirls into one place. Chaos spins up out of the ${wing} stacks: a swirling whirlwind of flying sheets and bookmark ribbons, with two fierce eyes glaring out.`,
+      ],
+    };
+  }
+  return b;
+}
+
+/** Vale's notebook tips for empty carts and stocked shelves (Fiction & Nonfiction only). */
 export const NOTEBOOK = {
-  sort: 'Read the first line of the spine. FIC means fiction. GN means graphic novel. A number means nonfiction.',
-  firstBook: 'Read the spine top to bottom. FIC means fiction. The second line is the author\u2019s last name. Ignore the title.',
-  nearMatch: 'When the first letters match, keep reading left to right. MAC comes before MAE, and SMI comes before SMY.',
-  deweyWhole: 'Nonfiction files by Dewey number first. Read 100s, 300s, 500s left to right, lowest to highest.',
-  deweyDecimal: 'Dewey decimals are not whole numbers. Compare one digit at a time after the point: 599.3 comes before 599.34.',
+  ficEmpty: 'Read the spine top to bottom. FIC means Fiction. Put these books in A to Z order by the author\u2019s last name on the empty cart. Ignore the title.',
+  ficSecond: 'When two authors start with the same first letter, keep reading left to right: PEL comes before PIN, and REE comes before ROB.',
+  ficNear: 'Compare letter by letter! MAC comes before MAE, and SMI comes before SMY.',
+  ficStocked: 'Level up! This shelf already has books on it. Read the books already in place and slide each new book into the right gap.',
+  dewEmpty: 'Put these Nonfiction books in order from lowest to highest Dewey number on the empty cart. Ignore the title.',
+  dewTens: 'When two books share the same hundred, check the tens and ones: 520 comes before 551, and 741 comes before 796.',
+  dewDecimal: 'Dewey decimals are not whole numbers. Compare one digit at a time after the point: 599.3 comes before 599.34.',
+  dewStocked: 'Level up! This shelf already has books on it. Read the Dewey numbers already in place and slide each new book into the right gap.',
   repair: 'Repair shelves are scrambled by Chaos. Every correct book snaps a part back on.',
   lookup: 'The catalog tells you three things: what it is, where it lives, and whether it is actually there.',
 };
@@ -123,17 +157,33 @@ export const FIGHT_TEXT = {
     name: 'Dog-Ear',
     art: 'scramble-dog-ear',
     alt: 'Dog-Ear, a lopsided creature of mismatched books with one big eye and loose paper ribbons.',
-    intro: 'Dog-Ear tumbles out of the Fiction stacks: a lopsided pile of mismatched books with one big eye. It is a piece of Chaos, and it wants your Stacksmith\u2019s parts.',
+    intro: 'Dog-Ear tumbles out of the stacks: a lopsided pile of mismatched books with one big eye. It is a piece of Chaos, and it wants your Stacksmith\u2019s parts.',
     won: 'Dog-Ear breaks apart into harmless loose pages.',
   },
   2: {
     name: 'Chaos',
     art: 'chaos',
     alt: 'Chaos, a fierce whirlwind of swirling paper sheets, bookmark ribbons, and tumbling open books with glowing scowling eyes.',
-    intro: 'Chaos spins above the Nonfiction stacks, a whirlwind of flying sheets, ribbons, and tumbling books. This is what has been scrambling the shelves all night.',
+    intro: 'Chaos spins above the stacks, a whirlwind of flying sheets, ribbons, and tumbling books. This is what has been scrambling the shelves all night.',
     won: 'Chaos unravels. The loose sheets drift down and settle, one by one, back into order.',
   },
 };
+
+export function fightText(n, track = 'fiction') {
+  const ft = FIGHT_TEXT[n];
+  if (!ft) return FIGHT_TEXT[1];
+  const wing = track === 'nonfiction' ? 'Nonfiction' : 'Fiction';
+  if (n === 1) {
+    return {
+      ...ft,
+      intro: `Dog-Ear tumbles out of the ${wing} stacks: a lopsided pile of mismatched books with one big eye. It is a piece of Chaos, and it wants your Stacksmith\u2019s parts.`,
+    };
+  }
+  return {
+    ...ft,
+    intro: `Chaos spins above the ${wing} stacks, a whirlwind of flying sheets, ribbons, and tumbling books. This is what has been scrambling the shelves all night.`,
+  };
+}
 
 export const ENDING = {
   title: 'Sunrise',

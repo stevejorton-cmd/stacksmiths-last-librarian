@@ -84,19 +84,12 @@ const FMS = 'Fiction M-S, Bay 1';
   book('f2-nor', 'The Thousand-Step Stair', 'Hana Norberg', ['FIC', 'NOR'], C.navy, 3, 'Count the steps wrong and you end up somewhere else.'),
 ].forEach((b) => add({ ...b, shelfRange: FMN }));
 
-// ---- Section sorting cart (3 progressive rounds: 3, 5, 7 books) ----
+// ---- Mixed Fiction & Nonfiction return books (Fiction & Dewey only; no GN or BIO) ----
 [
   book('m-mon', 'The Fox Who Kept Time', 'Aaron Monk', ['FIC', 'MON'], C.rust, 2, 'A fox steals the town clock and refuses to give it back.', { shelfRange: FMN }),
   book('m-mor', 'Clockwork Tide', 'Ines Moreno', ['FIC', 'MOR'], C.slate, 2, 'The tide machine is broken. The ocean has noticed.', { shelfRange: FMN }),
   book('m-nak', 'Echo Hollow', 'Ren Nakamura', ['FIC', 'NAK'], C.plum, 1, 'Shout into Echo Hollow and it answers with someone else\u2019s voice.', { shelfRange: FMN }),
   book('m-rey2', 'Lanterns Over Low Tide', 'Tomas Reyes', ['FIC', 'REY'], C.navy, 2, 'A boatman lights a trail across the foggy bay.', { shelfRange: FPT }),
-  book('m-oka', 'Skyline Sprinters', 'Mei Okada', ['GN', 'OKA'], C.teal, 1, 'A rooftop relay team races the city at sunrise. Graphic novel.', { shelfRange: 'Graphic Novels' }),
-  book('m-fie', 'The Moonlit Brigade', 'Sam Fields', ['GN', 'FIE'], C.navy, 1, 'Five kids and one very brave lamp patrol the night. Graphic novel.', { shelfRange: 'Graphic Novels' }),
-  book('m-sol', 'Starlight Sketchbook', 'Lina Solis', ['GN', 'SOL'], C.berry, 2, 'Every comic she draws in the margins comes true. Graphic novel.', { shelfRange: 'Graphic Novels' }),
-  book('m-kim2', 'Paper Robot Club', 'Minji Kim', ['GN', 'KIM'], C.mustard, 1, 'Four builders enter a cardboard derby. Graphic novel.', { shelfRange: 'Graphic Novels' }),
-  book('m-hal', 'Wren Halloway: Keeper of the Light', 'Pat Dunn', ['BIO', 'HAL'], C.mustard, 2, 'The life of a lighthouse keeper who never missed a night.', { shelfRange: 'Biography' }),
-  book('m-och', 'Tide Machines: The Story of Ada Ochoa', 'Lou Brandt', ['BIO', 'OCH'], C.olive, 2, 'How a girl who loved puddles grew up to build tide machines.', { shelfRange: 'Biography' }),
-  book('m-pat', 'Asha Patel: Mapping the Stars', 'Owen Cho', ['BIO', 'PAT'], C.oxblood, 2, 'How a stargazer charted southern skies from her rooftop.', { shelfRange: 'Biography' }),
   book('m-ald', 'Small Mammals of the Night Meadow', 'Nora Aldane', ['599.34', 'ALD'], C.forest, 2, 'Who is out there after dark? A field guide with flashlight tips.', { shelfRange: 'Nonfiction 500s' }),
   book('m-ben', 'Owls and Their Calls', 'Eli Bennett', ['598.2', 'BEN'], C.slate, 2, 'How to tell a barn owl from a barred owl after dusk.', { shelfRange: 'Nonfiction 500s' }),
   book('m-cho', 'Folktales of the Harbor', 'Min Cho', ['398', 'CHO'], C.plum, 2, 'Stories told around harbor fires across five continents.', { shelfRange: 'Nonfiction 300s' }),
@@ -209,100 +202,325 @@ const NF_599 = 'Nonfiction 599s';
   book('d-far', 'Fossil Footprints', 'Sam Far', ['599.95', 'FAR'], C.slate, 3, ''),
 ].forEach((b) => add({ ...b, shelfRange: 'Nonfiction 500s' }));
 
+// ---- Empty-Cart Practice Books: Fiction (Rounds 1-5: 3, 4, 5, 6, 7 books; no anchors) ----
+[
+  // Round 1 (3 books): wide-spread first letters, misleading title initials
+  book('fe1-tor', 'The Paper Kingdom', 'Elsie Torres', ['FIC', 'TOR'], C.teal, 3, 'Fold a crown and you might have to rule something.'),
+  book('fe1-bar', 'Zebra Express', 'Mia Barlow', ['FIC', 'BAR'], C.rust, 2, 'A midnight train painted in black and white stripes.'),
+  book('fe1-lee', 'Apple Orchard Magic', 'Grace Lee', ['FIC', 'LEE'], C.olive, 1, 'Every blossom on the hill hides a tiny riddle.'),
+  // Round 2 (4 books): distinct first letters
+  book('fe2-qui', 'Bear Creek Bridge', 'Ada Quill', ['FIC', 'QUI'], C.mustard, 2, 'A footbridge that hums whenever bears cross at dusk.'),
+  book('fe2-dia', 'Umbrella Island', 'Mateo Diaz', ['FIC', 'DIA'], C.navy, 2, 'Rain falls upward on the far side of the cove.'),
+  book('fe2-wul', 'Cathedral of Kites', 'Nora Wulff', ['FIC', 'WUL'], C.plum, 3, 'Paper sails strung between three hilltop windmills.'),
+  book('fe2-kim', 'Starlight Soup', 'Joon Kim', ['FIC', 'KIM'], C.forest, 1, 'A soup pot that catches constellations in its broth.'),
+  // Round 3 (5 books): introduces one shared first-letter pair (PAR / PRI)
+  book('fe3-sal', 'A Field Guide to Ghosts', 'Priya Salgado', ['FIC', 'SAL'], C.slate, 1, 'Rule one: ghosts hate being categorized.'),
+  book('fe3-cho', 'Whistle in the Pines', 'Min Cho', ['FIC', 'CHO'], C.teal, 2, 'The tallest pine tree whistles old train songs.'),
+  book('fe3-pri', "Saturday's Dragon", 'Owen Pritchard', ['FIC', 'PRI'], C.rust, 3, 'The dragon only shows up on weekends, and it has homework.'),
+  book('fe3-mon', 'The Fox Who Kept Time', 'Aaron Monk', ['FIC', 'MON'], C.oxblood, 2, 'A fox steals the town clock and refuses to give it back.'),
+  book('fe3-par', 'The Quiet Orchard', 'Hollis Parrish', ['FIC', 'PAR'], C.olive, 2, 'Every apple tree on the hill hums one note. One has stopped.'),
+  // Round 4 (6 books): second-letter pairs (PEL/PIN, REE/ROB, SHE/STO)
+  book('fe4-rob', 'Ironwood', 'Calvin Robles', ['FIC', 'ROB'], C.forest, 3, 'The oldest tree in town is growing iron leaves.'),
+  book('fe4-pin', 'The Saltwater Clock', 'Theo Pinkney', ['FIC', 'PIN'], C.navy, 2, 'A clock that runs on tides, and a town that runs on the clock.'),
+  book('fe4-sto', 'Under the Ninth Bridge', 'June Stokes', ['FIC', 'STO'], C.plum, 2, 'Eight bridges cross the river. Nobody talks about the ninth.'),
+  book('fe4-ree', 'Foxglove Lane', 'Samira Reed', ['FIC', 'REE'], C.olive, 1, 'Every mailbox on Foxglove Lane holds a different riddle.'),
+  book('fe4-pel', 'Glass Harbor', 'Mina Pelletier', ['FIC', 'PEL'], C.teal, 1, 'A girl who mends lighthouse lenses finds a message in the glass.'),
+  book('fe4-she', 'Paper Lanterns', 'Maya Shepherd', ['FIC', 'SHE'], C.berry, 2, 'A parade of lanterns that float against the wind.'),
+  // Round 5 (7 books): close 2nd & 3rd letter near-matches on an empty cart
+  book('fe5-mca', 'Harbor Fog', 'Cora McAllister', ['FIC', 'MCA'], C.navy, 2, 'The ferry horn sounds twice when the tide is wrong.'),
+  book('fe5-mab', 'Silver Bells', 'Toby Mabry', ['FIC', 'MAB'], C.mustard, 2, 'A bell rings in the attic whenever a train is late.'),
+  book('fe5-smi', 'Sparrow Code', 'Leo Smith', ['FIC', 'SMI'], C.berry, 2, 'The sparrows outside the window are spelling something.'),
+  book('fe5-mae', 'Lantern Rooftops', 'Jun Maeda', ['FIC', 'MAE'], C.olive, 1, 'Every lantern floats to a different rooftop.'),
+  book('fe5-smu', 'The Amber Key', 'Sam Smullen', ['FIC', 'SMU'], C.forest, 2, 'Found inside a block of pine resin.'),
+  book('fe5-mac', 'Kites Over Kestrel Street', 'Fiona MacLeod', ['FIC', 'MAC'], C.teal, 2, 'Every kite on Kestrel Street is tied to a wish.'),
+  book('fe5-smy', 'Thunder Under Glass', 'Juniper Smythe', ['FIC', 'SMY'], C.rust, 2, 'Someone has bottled a thunderstorm, and the cork is loose.'),
+].forEach((b) => add({ ...b, shelfRange: 'Sorting Cart · Fiction', availability: 'in_returns' }));
+
+// ---- Empty-Cart Practice Books: Nonfiction / Dewey (Rounds 1-5: 3, 4, 5, 6, 7 books; no anchors) ----
+[
+  // Round 1 (3 books): distinct hundreds
+  book('ne1-811', 'Poems for Rainy Days', 'Nia Cole', ['811', 'COL'], C.oxblood, 2, 'Short verses for quiet afternoons.'),
+  book('ne1-220', 'Ancient Scrolls', 'Samira Haddad', ['220', 'HAD'], C.mustard, 1, 'Clay jars and desert libraries.'),
+  book('ne1-520', 'Maps of the Night Sky', 'Mateo Diaz', ['520', 'DIA'], C.teal, 3, 'How to spot planets without a telescope.'),
+  // Round 2 (4 books): distinct hundreds including 000s
+  book('ne2-629', 'Gliders & Kites', 'Sora Eme', ['629', 'EME'], C.rust, 2, 'Paper wings that actually stay up.'),
+  book('ne2-004', 'How Computers Count', 'Ada Park', ['004', 'PAR'], C.slate, 2, 'Ones, zeros, and logic gates.'),
+  book('ne2-932', 'Pyramids & River Boats', 'Lin Gao', ['932', 'GAO'], C.mustard, 2, 'Builders along the Nile.'),
+  book('ne2-398', 'Folktales of the Coast', 'Min Cho', ['398', 'CHO'], C.plum, 2, 'Stories told around harbor fires.'),
+  // Round 3 (5 books): hundreds & tens (shared 500s and 700s)
+  book('ne3-796', 'Backyard Relay Races', 'Jude Fox', ['796', 'FOX'], C.olive, 1, 'Field relays you can mark with chalk.'),
+  book('ne3-150', 'How We Notice Things', 'Clara Baxter', ['150', 'BAX'], C.navy, 2, 'Everyday puzzles about memory and attention.'),
+  book('ne3-551', 'Volcanoes & Faults', 'Mei Jin', ['551', 'JIN'], C.oxblood, 2, 'Why mountains rumble and islands rise.'),
+  book('ne3-741', 'Drawing Comics', 'Bea Koa', ['741', 'KOA'], C.berry, 1, 'Panel layouts, ink brushes, and pacing.'),
+  book('ne3-520', 'Stargazer Atlas', 'Mateo Diaz', ['520', 'DIA'], C.teal, 3, 'Spot constellations without a telescope.'),
+  // Round 4 (6 books): first decimals in the 590s
+  book('ne4-5982', 'Owls and Their Calls', 'Pia Lamb', ['598.2', 'LAM'], C.slate, 2, 'How to tell a barn owl from a barred owl after dusk.'),
+  book('ne4-594', 'Snails, Slugs, and Shells', 'Ida Nurmi', ['594', 'NUR'], C.olive, 1, 'Spiral houses on garden leaves.'),
+  book('ne4-599', 'Mammals Near Home', 'Zoe Ada', ['599', 'ADA'], C.forest, 2, 'Tracks you can find after a rain.'),
+  book('ne4-598', 'Backyard Birds', 'Amy Kirby', ['598', 'KIR'], C.mustard, 2, 'Feathers, nests, and morning songs.'),
+  book('ne4-5994', 'Bats at Dusk', 'Ola Finn', ['599.4', 'FIN'], C.navy, 1, 'Echoes in the evening sky.'),
+  book('ne4-5957', 'Beetles Up Close', 'Tess Bell', ['595.7', 'BEL'], C.rust, 2, 'Shiny wing cases under the magnifying glass.'),
+  // Round 5 (7 books): digit-by-digit decimal traps on an empty cart
+  book('ne5-59934', 'Small Mammals of the Night Meadow', 'Nora Aldane', ['599.34', 'ALD'], C.forest, 2, 'Who is out there after dark?'),
+  book('ne5-5991', 'Otters of the Coast', 'Tessa Gib', ['599.1', 'GIB'], C.teal, 2, 'Seaweed beds and shell cracking.'),
+  book('ne5-5999', 'Primates of the Canopy', 'Noor Ives', ['599.9', 'IVE'], C.olive, 2, 'Hands built for high branches.'),
+  book('ne5-59912', 'River Otters', 'Kai Lim', ['599.12', 'LIM'], C.navy, 1, 'Mud slides and pebble juggling.'),
+  book('ne5-599', 'Meadow Mammals', 'Zoe Ada', ['599', 'ADA'], C.mustard, 2, 'Footprints beside the creek.'),
+  book('ne5-5993', 'Mice, Voles, and More', 'Sam Davies', ['599.3', 'DAV'], C.plum, 1, 'Tiny tunnels under the meadow.'),
+  book('ne5-5992', 'Pouched Animals', 'Eli Ben', ['599.2', 'BEN'], C.rust, 2, 'From opossums to tree kangaroos.'),
+].forEach((b) => add({ ...b, shelfRange: 'Sorting Cart · Nonfiction', availability: 'in_returns' }));
+
 // ---- Catalog-only records used by lookup requests ----
 add(book('c-whi', 'The Lantern Thief', 'Bea Whitlock', ['FIC', 'WHI'], C.ink, 2, 'Someone is stealing the lanterns. Every one leaves a riddle.', { shelfRange: 'Fiction U-Z, Bay 3', availability: 'checked_out' }));
 add(book('c-nas2', 'Fern and the Furnace', 'Tariq Nasser', ['FIC', 'NAS'], C.forest, 2, 'The school furnace has opinions. Fern is the only one who listens.', { shelfRange: FMN, availability: 'checked_out', copy: 2 }));
-add(book('c-oka2', 'Skyline Sprinters: Second Wind', 'Mei Okada', ['GN', 'OKA'], C.teal, 1, 'The relay team is back. Graphic novel.', { shelfRange: 'Graphic Novels', availability: 'checked_out' }));
 BOOKS['f2-nas'].copy = 1;
 
 export const DEWEY_AUDIT_IDS = ['d-arn', 'd-nur', 'd-bel', 'd-cos', 'd-kir', 'd-lam', 'd-dav', 'd-ald', 'd-fin', 'd-gra', 'd-hul', 'd-ive'];
 
 export const SETS = {
-  // ---- Round 1 (3 books): sort the left-behind cart into sections ----
-  sort3: {
-    id: 'sort3',
-    kind: 'sort',
+  // ---- Fiction Track: 5 Empty-Cart Practice Rounds (3, 4, 5, 6, 7 books) ----
+  ficE1: {
+    id: 'ficE1',
+    track: 'fiction',
+    emptyStart: true,
     title: 'The Left-Behind Cart',
-    skill: 'Section sorting',
-    shelfName: 'Sections',
-    bins: ['fiction', 'graphic', 'nonfiction'],
-    cart: ['m-mon', 'm-oka', 'm-ald'],
+    skill: 'Fiction A\u2013Z (3 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Fiction',
+    anchors: [],
+    cart: ['fe1-tor', 'fe1-bar', 'fe1-lee'],
   },
-  // ---- Round 2 (5 books): fiction by author, first letters ----
+  ficE2: {
+    id: 'ficE2',
+    track: 'fiction',
+    emptyStart: true,
+    title: 'First-Letter Cart',
+    skill: 'Fiction A\u2013Z (4 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Fiction',
+    anchors: [],
+    cart: ['fe2-qui', 'fe2-dia', 'fe2-wul', 'fe2-kim'],
+  },
+  ficE3: {
+    id: 'ficE3',
+    track: 'fiction',
+    emptyStart: true,
+    title: 'Author Lineup',
+    skill: 'Fiction A\u2013Z (5 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Fiction',
+    anchors: [],
+    cart: ['fe3-sal', 'fe3-cho', 'fe3-pri', 'fe3-mon', 'fe3-par'],
+  },
+  ficE4: {
+    id: 'ficE4',
+    track: 'fiction',
+    emptyStart: true,
+    title: 'Second-Letter Cart',
+    skill: 'Fiction A\u2013Z (6 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Fiction',
+    anchors: [],
+    cart: ['fe4-rob', 'fe4-pin', 'fe4-sto', 'fe4-ree', 'fe4-pel', 'fe4-she'],
+  },
+  ficE5: {
+    id: 'ficE5',
+    track: 'fiction',
+    emptyStart: true,
+    title: 'Close-Match Cart',
+    skill: 'Fiction A\u2013Z (7 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Fiction',
+    anchors: [],
+    cart: ['fe5-mca', 'fe5-mab', 'fe5-smi', 'fe5-mae', 'fe5-smu', 'fe5-mac', 'fe5-smy'],
+  },
+  // ---- Fiction Track: Stocked Library Shelves (Rounds 6 & 7: books already on shelf) ----
   fic5: {
     id: 'fic5',
-    title: 'Fiction Returns',
-    skill: 'Fiction order (first letters)',
+    track: 'fiction',
+    emptyStart: false,
+    title: 'Stocked Shelf: Fiction P\u2013T',
+    skill: 'Fiction order (books already on shelf)',
     shelfName: 'Fiction P\u2013T',
     anchors: ['f-pel', 'f-pri', 'f-qui', 'f-rey', 'f-rob', 'f-sal', 'f-sto', 'f-tal'],
     cart: ['f-riv', 'f-pin', 'f-san', 'f-tan', 'f-pac'],
     tutorialBook: 'f-riv',
   },
-  // ---- Round 3 (7 books): fiction near-matches ----
   near7: {
     id: 'near7',
-    title: 'Near-Match Shelf',
-    skill: 'Fiction order (tricky near-matches)',
+    track: 'fiction',
+    emptyStart: false,
+    title: 'Stocked Shelf: Near-Matches',
+    skill: 'Fiction near-matches (books already on shelf)',
     shelfName: 'Fiction M\u2013S',
     anchors: ['n-mac', 'n-mae', 'n-mar', 'n-mca', 'n-mcc', 'n-mcl', 'n-smi', 'n-smo'],
     cart: ['n-mad', 'n-mcb', 'n-maf', 'n-mab', 'n-smu', 'n-mcd', 'f-smy'],
   },
-  // ---- Fight 1 repair shelves (3 books each): fiction scattered by Chaos ----
+  // ---- Fiction Track: Fight Repairs (Defend 1 = empty cart, Defend 2 = stocked shelves) ----
+  repairFE1: {
+    id: 'repairFE1',
+    track: 'fiction',
+    emptyStart: true,
+    title: 'Repair Cart',
+    skill: 'Fiction order (empty cart repair)',
+    shelfName: 'Sorting Cart \u00b7 Fiction K',
+    anchors: [],
+    cart: ['a-kow', 'a-kel', 'a-kim'],
+  },
+  repairFE2: {
+    id: 'repairFE2',
+    track: 'fiction',
+    emptyStart: true,
+    title: 'Repair Cart',
+    skill: 'Fiction order (empty cart repair)',
+    shelfName: 'Sorting Cart \u00b7 Fiction L',
+    anchors: [],
+    cart: ['a-luc', 'a-lin', 'a-lop'],
+  },
   repairF1: {
     id: 'repairF1',
+    track: 'fiction',
+    emptyStart: false,
     title: 'Repair Shelf',
-    skill: 'Fiction order (repair)',
+    skill: 'Fiction order (stocked shelf repair)',
     shelfName: 'Fiction K',
     anchors: ['a-kae', 'a-kea', 'a-ken', 'a-kno', 'a-kra', 'a-lee1'],
     cart: ['a-kim', 'a-kel', 'a-kow'],
   },
   repairF2: {
     id: 'repairF2',
+    track: 'fiction',
+    emptyStart: false,
     title: 'Repair Shelf',
-    skill: 'Fiction order (repair)',
+    skill: 'Fiction order (stocked shelf repair)',
     shelfName: 'Fiction L',
     anchors: ['a-lan', 'a-lev', 'a-lim', 'a-liu', 'a-low', 'a-lun'],
     cart: ['a-lop', 'a-lin', 'a-luc'],
   },
-  // ---- Round 5 (5 books): Dewey hundreds and tens ----
+  repairF3: {
+    id: 'repairF3',
+    track: 'fiction',
+    emptyStart: false,
+    title: 'Repair Shelf',
+    skill: 'Fiction order (stocked shelf repair)',
+    shelfName: 'Fiction L',
+    anchors: ['a-lan', 'a-lev', 'a-lim', 'a-liu', 'a-low', 'a-lun'],
+    cart: ['a-lop', 'a-lee1', 'a-luc', 'a-lin', 'a-lyn'],
+  },
+
+  // ---- Nonfiction Track: 5 Empty-Cart Practice Rounds (3, 4, 5, 6, 7 books) ----
+  dewE1: {
+    id: 'dewE1',
+    track: 'nonfiction',
+    emptyStart: true,
+    title: 'The Left-Behind Cart',
+    skill: 'Dewey order (3 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Nonfiction',
+    anchors: [],
+    cart: ['ne1-811', 'ne1-220', 'ne1-520'],
+  },
+  dewE2: {
+    id: 'dewE2',
+    track: 'nonfiction',
+    emptyStart: true,
+    title: 'Hundreds Cart',
+    skill: 'Dewey order (4 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Nonfiction',
+    anchors: [],
+    cart: ['ne2-629', 'ne2-004', 'ne2-932', 'ne2-398'],
+  },
+  dewE3: {
+    id: 'dewE3',
+    track: 'nonfiction',
+    emptyStart: true,
+    title: 'Hundreds & Tens Cart',
+    skill: 'Dewey order (5 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Nonfiction',
+    anchors: [],
+    cart: ['ne3-796', 'ne3-150', 'ne3-551', 'ne3-741', 'ne3-520'],
+  },
+  dewE4: {
+    id: 'dewE4',
+    track: 'nonfiction',
+    emptyStart: true,
+    title: 'First Decimals Cart',
+    skill: 'Dewey decimals (6 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Nonfiction',
+    anchors: [],
+    cart: ['ne4-5982', 'ne4-594', 'ne4-599', 'ne4-598', 'ne4-5994', 'ne4-5957'],
+  },
+  dewE5: {
+    id: 'dewE5',
+    track: 'nonfiction',
+    emptyStart: true,
+    title: 'Decimal-Trap Cart',
+    skill: 'Dewey decimals (7 books, empty cart)',
+    shelfName: 'Sorting Cart \u00b7 Nonfiction',
+    anchors: [],
+    cart: ['ne5-59934', 'ne5-5991', 'ne5-5999', 'ne5-59912', 'ne5-599', 'ne5-5993', 'ne5-5992'],
+  },
+  // ---- Nonfiction Track: Stocked Library Shelves (Rounds 6 & 7: books already on shelf) ----
   dewey5: {
     id: 'dewey5',
-    title: 'Hundreds & Tens',
-    skill: 'Dewey decimal order (whole numbers)',
+    track: 'nonfiction',
+    emptyStart: false,
+    title: 'Stocked Shelf: Hundreds & Tens',
+    skill: 'Dewey order (books already on shelf)',
     shelfName: 'Nonfiction 000\u2013999',
     anchors: ['dw1-004', 'dw1-150', 'dw1-292', 'dw1-423', 'dw1-520', 'dw1-629', 'dw1-811', 'dw1-932'],
     cart: ['dw1-551', 'dw1-133', 'dw1-973', 'dw1-310', 'dw1-741'],
+    tutorialBook: 'dw1-551',
   },
-  // ---- Round 6 (7 books): Dewey decimal traps ----
   decimal7: {
     id: 'decimal7',
-    title: 'Decimal Traps',
-    skill: 'Dewey decimal order (digit by digit)',
+    track: 'nonfiction',
+    emptyStart: false,
+    title: 'Stocked Shelf: Decimal Traps',
+    skill: 'Dewey decimals (books already on shelf)',
     shelfName: 'Nonfiction 599s',
     anchors: ['dw2-599', 'dw2-59912', 'dw2-5992', 'dw2-59932', 'dw2-5994', 'dw2-5995', 'dw2-59965', 'dw2-5998'],
     cart: ['dw2-59934', 'dw2-5991', 'dw2-5993', 'dw2-59915', 'dw2-5999', 'dw2-59945', 'dw2-59975'],
   },
-  // ---- Final fight repair shelves (3, then 5 books): Dewey ----
+  // ---- Nonfiction Track: Fight Repairs (Defend 1 = empty cart, Defend 2 = stocked shelves) ----
+  repairNE1: {
+    id: 'repairNE1',
+    track: 'nonfiction',
+    emptyStart: true,
+    title: 'Repair Cart',
+    skill: 'Dewey order (empty cart repair)',
+    shelfName: 'Sorting Cart \u00b7 Nonfiction',
+    anchors: [],
+    cart: ['dw1-641', 'dw1-031', 'dw1-220'],
+  },
+  repairNE2: {
+    id: 'repairNE2',
+    track: 'nonfiction',
+    emptyStart: true,
+    title: 'Repair Cart',
+    skill: 'Dewey decimals (empty cart repair)',
+    shelfName: 'Sorting Cart \u00b7 Nonfiction 599s',
+    anchors: [],
+    cart: ['dw2-5999', 'dw2-5993', 'dw2-59934'],
+  },
   repairD1: {
     id: 'repairD1',
+    track: 'nonfiction',
+    emptyStart: false,
     title: 'Repair Shelf',
-    skill: 'Dewey decimal order (repair)',
+    skill: 'Dewey order (stocked shelf repair)',
     shelfName: 'Nonfiction 000\u2013999',
     anchors: ['dw1-004', 'dw1-150', 'dw1-398', 'dw1-520', 'dw1-796', 'dw1-932'],
     cart: ['dw1-220', 'dw1-031', 'dw1-641'],
   },
   repairD2: {
     id: 'repairD2',
+    track: 'nonfiction',
+    emptyStart: false,
     title: 'Repair Shelf',
-    skill: 'Dewey decimal order (repair)',
+    skill: 'Dewey decimals (stocked shelf repair)',
     shelfName: 'Nonfiction 599s',
     anchors: ['dw2-599', 'dw2-5992', 'dw2-5994', 'dw2-5995', 'dw2-59965', 'dw2-59991'],
     cart: ['dw2-59945', 'dw2-59928', 'dw2-59992', 'dw2-5996', 'dw2-59975'],
   },
-  // ---- Deferred (not in the v2 story; kept for teacher use and tests) ----
+  // ---- Deferred audit sets (kept for teacher use and tests) ----
   audit: {
     id: 'audit',
-    wing: 'Fiction Wing \u00b7 Level 3 of 3',
+    wing: 'Fiction Wing \u00b7 Shelf Audit',
     title: 'Fiction Shelf Audit',
     skill: 'Near-match audit (no hints)',
     shelfName: 'Fiction K\u2013L',
@@ -313,7 +531,7 @@ export const SETS = {
   },
   dewey3: {
     id: 'dewey3',
-    wing: 'Dewey Wing \u00b7 Level 3 of 3',
+    wing: 'Nonfiction Wing \u00b7 Shelf Audit',
     title: 'Dewey Shelf Audit',
     skill: 'Dewey decimal audit (no hints)',
     shelfName: 'Nonfiction 500s',
@@ -325,23 +543,44 @@ export const SETS = {
 };
 
 export const SET_IDS = Object.keys(SETS);
-/** Sets shelved in the v2 story, in order (repairs happen inside fights). */
-export const STORY_SETS = ['sort3', 'fic5', 'near7', 'repairF1', 'repairF2', 'dewey5', 'decimal7', 'repairD1', 'repairD2'];
+/** All story & repair shelf sets across both Fiction and Nonfiction tracks. */
+export const STORY_SETS = [
+  'ficE1', 'ficE2', 'ficE3', 'ficE4', 'ficE5', 'repairFE1', 'repairFE2', 'fic5', 'near7', 'repairF1', 'repairF3',
+  'dewE1', 'dewE2', 'dewE3', 'dewE4', 'dewE5', 'repairNE1', 'repairNE2', 'dewey5', 'decimal7', 'repairD1', 'repairD2',
+];
 
-/** Catalog records visible in the lookup tool. */
+/** Catalog records visible in the lookup tool (Fiction & Nonfiction only, no duplicates). */
 export function catalogRecords(overrides = {}) {
   return Object.values(BOOKS)
-    .filter((b) => !b.id.startsWith('d-'))
+    .filter((b) => !/^(d-|fe\d-|ne\d-)/.test(b.id))
     .map((b) => ({ ...b, availability: overrides[b.id] ?? b.availability }));
 }
 
 export const REQUESTS = {
+  chaosHidFiction: {
+    id: 'chaosHidFiction',
+    from: 'A torn page from Ms. Vale\u2019s notebook',
+    ask: 'Chaos ripped the spine label off \u201cThe Clockmaker\u2019s Cat\u201d and buried it in the Fiction stacks. Look it up so you know exactly where it belongs.',
+    hint: 'Search the catalog by title. Read the call number and the shelf range.',
+    answerRecord: 'a-kow',
+    bookTitle: 'The Clockmaker\u2019s Cat',
+    placeholder: 'Try: clockmaker, or Kowalski',
+    options: [
+      { id: 'right', text: 'FIC / KOW, in Fiction K\u2013L. Author: Kowalski.' },
+      { id: 'title', text: 'FIC / CLO, in Fiction A\u2013D. First word: Clockmaker.' },
+      { id: 'first', text: 'FIC / ANY, in Fiction A\u2013D. First name: Anya.' },
+    ],
+    correct: 'right',
+    why: 'The record says FIC / KOW. Fiction files by the author\u2019s last name (Kowalski), not the title or first name.',
+  },
   chaosHid: {
     id: 'chaosHid',
     from: 'A torn page from Ms. Vale\u2019s notebook',
-    ask: 'Chaos ripped the spine label off \u201cBats at Dusk\u201d and buried it in the stacks. Look it up so you know exactly where it belongs.',
+    ask: 'Chaos ripped the spine label off \u201cBats at Dusk\u201d and buried it in the Nonfiction stacks. Look it up so you know exactly where it belongs.',
     hint: 'Search the catalog by title. Read the call number and the shelf range.',
     answerRecord: 'dw2-5994',
+    bookTitle: 'Bats at Dusk',
+    placeholder: 'Try: bats, or Finn',
     options: [
       { id: 'right', text: '599.4 / FIN, in Nonfiction 599s.' },
       { id: 'fic', text: 'FIC / FIN, in Fiction. The author is Finn.' },
@@ -351,3 +590,7 @@ export const REQUESTS = {
     why: 'The record says 599.4 / FIN. Nonfiction files by Dewey number, not author, and the decimal matters: 599.4 is not 594.',
   },
 };
+
+export function requestForTrack(track = 'fiction') {
+  return track === 'nonfiction' ? REQUESTS.chaosHid : REQUESTS.chaosHidFiction;
+}

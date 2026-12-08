@@ -4,7 +4,7 @@
 // external URLs or server calls.
 
 import { FRAME_BY_ID, CORE_BY_ID, ATTACK_BY_ID, DEFENSE_BY_ID, TRIM_BY_ID, typeName, styleName } from '../data/automaton.js';
-import { ALL_PARTS, botSerial } from '../logic/build.js';
+import { ALL_PARTS, totalBooksBuilt, botSerial } from '../logic/build.js';
 import { shortLabel } from './botsvg.js';
 
 async function urlToDataURI(url) {
@@ -249,9 +249,10 @@ export async function downloadBotCardPNG({ svgEl, build, books }) {
   ctx.stroke();
 
   const ids = ALL_PARTS.map((s) => build.parts[s]).filter(Boolean);
+  const totalBooks = totalBooksBuilt(build);
   ctx.fillStyle = '#1E1B16';
   ctx.font = '800 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`Built from ${ids.length} books shelved in one night:`, 68, 830);
+  ctx.fillText(`Built from ${totalBooks} books organized in one night (${ids.length} bound parts):`, 68, 830);
 
   let cx = 68;
   let cy = 846;

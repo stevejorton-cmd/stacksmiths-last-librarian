@@ -7,7 +7,7 @@ export const SCHEMA_VERSION = 2;
 export const NEW_STORY_NOTICE = 'Stacksmiths has a new story! Your settings were kept, and this is a fresh start.';
 
 /** Keys allowed at the top level of a save. Anything else is dropped. */
-const ALLOWED = ['schema', 'step', 'shelves', 'sort', 'build', 'seed', 'stats', 'settings', 'flags', 'fights', 'teacher', 'resumeStep', 'pendingChoice', 'made', 'nameRoll'];
+const ALLOWED = ['schema', 'track', 'step', 'shelves', 'sort', 'build', 'seed', 'stats', 'settings', 'flags', 'fights', 'teacher', 'resumeStep', 'pendingChoice', 'made', 'nameRoll'];
 
 export function sanitizeSave(raw) {
   const out = {};

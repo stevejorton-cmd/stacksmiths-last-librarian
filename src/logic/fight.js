@@ -20,7 +20,11 @@ export const FIGHTS = {
     hp: 12,
     script: ['shove', 'scatter', 'tangle', 'scatter', 'tangle', 'shove'],
     thresholds: [8, 4],
-    repairs: [{ set: 'repairF1', size: 3 }, { set: 'repairF2', size: 3 }],
+    repairs: [{ set: 'repairFE1', size: 3 }, { set: 'repairFE2', size: 3 }],
+    repairsByTrack: {
+      fiction: [{ set: 'repairFE1', size: 3 }, { set: 'repairFE2', size: 3 }],
+      nonfiction: [{ set: 'repairNE1', size: 3 }, { set: 'repairNE2', size: 3 }],
+    },
   },
   2: {
     id: 2,
@@ -29,8 +33,19 @@ export const FIGHTS = {
     script: ['tangle', 'scatter', 'shove', 'shove', 'tangle', 'scatter'],
     thresholds: [11, 5],
     repairs: [{ set: 'repairD1', size: 3 }, { set: 'repairD2', size: 5 }],
+    repairsByTrack: {
+      fiction: [{ set: 'repairF1', size: 3 }, { set: 'repairF3', size: 5 }],
+      nonfiction: [{ set: 'repairD1', size: 3 }, { set: 'repairD2', size: 5 }],
+    },
   },
 };
+
+export function fightRepairsFor(fight, track = 'fiction') {
+  const cfg = FIGHTS[fight];
+  if (!cfg) return [];
+  const t = track === 'nonfiction' ? 'nonfiction' : 'fiction';
+  return cfg.repairsByTrack?.[t] || cfg.repairs;
+}
 
 /** Parts that never fall off: the bot can wobble, never break. */
 export const CORE_PARTS = ['core', 'torso', 'base', 'back'];
@@ -60,13 +75,14 @@ function nextRand(s) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-export function createFight({ build, fight = 1, parts = ALL_BASE_PARTS, seed = null }) {
+export function createFight({ build, fight = 1, parts = ALL_BASE_PARTS, seed = null, track = 'fiction' }) {
   const cfg = FIGHTS[fight];
   const initSeed = Number.isInteger(seed) && seed > 0
     ? (seed >>> 0)
     : hashSeed(`${fight}:${build.frame}:${build.core}:${(build.attacks || []).join(',')}:${(build.defenses || []).join(',')}`);
   const s = {
     fight,
+    track: track === 'nonfiction' ? 'nonfiction' : 'fiction',
     rng: initSeed,
     build: {
       frame: build.frame,
@@ -278,13 +294,14 @@ function chaosActs(s, defending, events) {
 
 function checkRepair(s, events) {
   const cfg = FIGHTS[s.fight];
+  const repairs = fightRepairsFor(s.fight, s.track);
   if (s.hp <= 0) return;
-  if (s.repairsDone >= cfg.repairs.length) return;
+  if (s.repairsDone >= repairs.length) return;
   const surge = s.f.forceSurge || s.hp <= cfg.thresholds[s.repairsDone];
   const wobbly = s.missing.length >= WOBBLY;
   if (!surge && !wobbly) return;
   s.f.forceSurge = false;
-  const plan = cfg.repairs[s.repairsDone];
+  const plan = repairs[s.repairsDone];
   if (surge && s.missing.length < plan.size) {
     events.push({ t: 'surge', text: 'CHAOS SURGES! Parts fly everywhere!' });
     knockOff(s, plan.size - s.missing.length, events);

@@ -8,21 +8,15 @@ export const DEFAULT_CONFIG = Object.freeze({
   // Prefix (line 1) -> section id. Numeric prefixes map through `numericSection`.
   sections: Object.freeze({
     FIC: 'fiction',
-    GN: 'graphic',
-    BIO: 'biography',
   }),
   numericSection: 'nonfiction',
   sectionNames: Object.freeze({
     fiction: 'Fiction',
-    graphic: 'Graphic Novels',
-    biography: 'Biography',
     nonfiction: 'Nonfiction (Dewey)',
   }),
   // What the second spine line means in each section (used in explanations).
   labelMeaning: Object.freeze({
     fiction: "author's surname",
-    graphic: "author's surname",
-    biography: "subject's surname (the person the book is about)",
     nonfiction: "author's surname",
   }),
   // How identical shelving codes are handled. 'none' = either order is fine.
@@ -206,6 +200,9 @@ export function explainPair(a, b) {
   const d = decidingPart(a, b);
   if (d.kind === 'same') return 'They have the same shelving code, so either order is fine.';
   if (d.kind === 'dewey') {
+    const intA = Number(String(d.a).split('.')[0]);
+    const intB = Number(String(d.b).split('.')[0]);
+    if (intA !== intB) return `${d.a} comes before ${d.b}: read Dewey numbers from lowest to highest.`;
     return `${d.a} comes before ${d.b}: compare decimals digit by digit after the point, not as whole numbers.`;
   }
   if (!d.charA) return `${d.a} is shorter, so it files first: nothing comes before something.`;

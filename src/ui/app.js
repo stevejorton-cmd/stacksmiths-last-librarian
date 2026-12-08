@@ -4,16 +4,16 @@
 
 import { BOOKS, SETS, REQUESTS, STORY_SETS, DEWEY_AUDIT_IDS, catalogRecords } from '../data/books.js';
 import { FRAMES, CORES, ATTACKS, DEFENSES, TRIM_BY_ID, ATTACK_BY_ID, DEFENSE_BY_ID } from '../data/automaton.js';
-import { FIGHT_TEXT } from '../data/story.js';
+import { FIGHT_TEXT, fightText } from '../data/story.js';
 import { makeConfig, sectionOf, formatCallNumber, parseCallNumber, compareInSection } from '../logic/callnumber.js';
 import {
   createShelfState, placeBook, returnToCart, checkShelf, hintFor, isPlacementCorrect, explainQuiz, liveAnchors, correctlyPlaced,
   orderWithout, targetNeighbors, makeAudit,
 } from '../logic/shelf.js';
 import {
-  ROUNDS, ROUND_ORDER, ALL_PARTS, PART_NAMES, createBuild, assignPart, partsBuilt, choiceDue, makeOffers, learnOffers, upgradeOffers, nameOffers, sanitizeBuild,
+  ROUNDS, ROUND_ORDER, ALL_PARTS, PART_NAMES, roundSetId, createBuild, assignPart, partsBuilt, isBookCredited, choiceDue, makeOffers, learnOffers, upgradeOffers, nameOffers, sanitizeBuild,
 } from '../logic/build.js';
-import { FIGHTS, ALL_BASE_PARTS, createFight, takeTurn, repairBook, finishRepair, suggestAction } from '../logic/fight.js';
+import { FIGHTS, fightRepairsFor, ALL_BASE_PARTS, createFight, takeTurn, repairBook, finishRepair, suggestAction } from '../logic/fight.js';
 import { loadSave, writeSave, clearSave, exportSave, importSave, memoryStorage } from '../logic/save.js';
 import { validateCatalogCSV, csvTemplate } from '../logic/catalog.js';
 import { setSound, play } from './audio.js';
@@ -41,16 +41,17 @@ export const STEP_NEXT = {
 
 /** Which finished round shows (locked) behind a story beat. */
 export const BEAT_BACKDROP = {
-  'beat:reveal': 'r1', 'beat:blueprint': 'r1', 'beat:wake': 'r3', 'beat:warning': 'r3', 'beat:note': 'r3', 'beat:retreat': 'r3', 'beat:dawn': 'r6',
+  'beat:reveal': 'r1', 'beat:blueprint': 'r1', 'beat:wake': 'r5', 'beat:warning': 'r5', 'beat:note': 'r5', 'beat:retreat': 'r5', 'beat:dawn': 'r7',
 };
 
 const KNOWN_STEPS = new Set([
-  'title', 'intro:0', 'intro:1', 'round:r1', 'round:r2', 'round:r3', 'round:r5', 'round:r6', 'lookup', 'ready:1', 'ready:2', 'end', 'card', 'audit',
+  'title', 'intro:0', 'intro:1', 'round:r1', 'round:r2', 'round:r3', 'round:r4', 'round:r5', 'round:r6', 'round:r7', 'lookup', 'ready:1', 'ready:2', 'end', 'card', 'audit',
   ...Object.keys(BEAT_BACKDROP),
 ]);
 
 function freshData() {
   return {
+    track: 'fiction',
     step: 'title',
     shelves: {},
     sort: { placed: {} },
@@ -81,7 +82,7 @@ export class App {
     this.data = this.normalize(data);
     this.ui = {
       notice, held: null, drag: null, hintLevel: {}, feedback: null, modal: null, query: '', field: 'any', flights: [], fight: null, quiz: null,
-      csv: null, teacherTab: 'settings', highlight: [], mood: null, snapped: null, arriving: [], nameSel: null, animating: false, animToken: 0,
+      csv: null, teacherTab: 'settings', teacherTrack: null, highlight: [], mood: null, snapped: null, arriving: [], nameSel: null, animating: false, animToken: 0,
       introToken: 0, introCleanup: null, pendingIntro: null, pendingBeat: null, speaking: false, autoRead: false, audit: null,
     };
     setSound(this.data.settings.sound);
@@ -95,6 +96,7 @@ export class App {
   normalize(data) {
     const fresh = freshData();
     const d = data ? { ...fresh, ...data } : fresh;
+    d.track = d.track === 'nonfiction' ? 'nonfiction' : 'fiction';
     d.settings = { ...fresh.settings, ...(d.settings || {}) };
     d.teacher = { ...fresh.teacher, ...(d.teacher || {}) };
     d.stats = { ...fresh.stats, ...(d.stats || {}) };
@@ -133,7 +135,7 @@ export class App {
     const overrides = {};
     for (const setId of STORY_SETS) {
       const sh = this.data.shelves[setId];
-      if (!sh || !SETS[setId].cart) continue;
+      if (!sh || !SETS[setId]?.cart) continue;
       for (const id of SETS[setId].cart) if (isPlacementCorrect(sh, id, BOOKS, this.config)) overrides[id] = 'on_shelf';
     }
     const custom = (this.data.teacher.customRecords || []).map((r) => ({ ...r }));
@@ -145,11 +147,15 @@ export class App {
     return m ? m[1] : null;
   }
 
+  setIdForRound(r = this.roundId()) {
+    return r ? roundSetId(r, this.data.track) : null;
+  }
+
   /** The shelf set the student is working on right now (round, repair, or bonus audit). */
   activeSetId() {
     if (this.data.step === 'audit' && this.ui.audit) return '__audit__';
     const r = this.roundId();
-    if (r && ROUNDS[r].kind === 'shelf') return ROUNDS[r].set;
+    if (r && ROUNDS[r].kind === 'shelf') return this.setIdForRound(r);
     const f = this.ui.fight;
     if (f && /^fight:|^lab$/.test(this.data.step) && f.state.phase === 'repair') return f.state.repair.set;
     return null;
@@ -170,8 +176,17 @@ export class App {
 
   ensureShelf(setId, fresh = false) {
     const d = this.data;
+    const set = SETS[setId];
+    if (!set) return null;
     if (fresh) delete d.shelves[setId];
-    if (!d.shelves[setId]) d.shelves[setId] = createShelfState({ shelf: SETS[setId].anchors, cart: SETS[setId].cart });
+    const existing = d.shelves[setId];
+    const validExisting = existing
+      && Array.isArray(existing.eligible)
+      && existing.eligible.length === set.cart.length
+      && existing.eligible.every((id) => BOOKS[id]);
+    if (!validExisting) {
+      d.shelves[setId] = createShelfState({ shelf: set.anchors, cart: set.cart });
+    }
     return d.shelves[setId];
   }
 
@@ -183,13 +198,13 @@ export class App {
   /** Slots built so far, in build order. */
   builtSlots() { return ALL_PARTS.filter((s) => this.data.build.parts[s]); }
 
-  isAwake() { return Boolean(this.data.made['r3:name']); }
+  isAwake() { return Boolean(this.data.made['r5:name']); }
 
   prepareStep() {
     const r = this.roundId();
-    if (r && ROUNDS[r].kind === 'shelf') this.ensureShelf(ROUNDS[r].set);
+    if (r && ROUNDS[r].kind === 'shelf') this.ensureShelf(this.setIdForRound(r));
     const back = BEAT_BACKDROP[this.data.step];
-    if (back && ROUNDS[back].kind === 'shelf') this.ensureShelf(ROUNDS[back].set);
+    if (back && ROUNDS[back].kind === 'shelf') this.ensureShelf(this.setIdForRound(back));
   }
 
   // ---------- events ----------
@@ -198,17 +213,11 @@ export class App {
       if (e.target.hasAttribute?.('data-modal-root')) { this.closeModal(); return; }
       const t = e.target.closest('[data-act]');
       if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') {
-        const binBox = this.data.step === 'round:r1' ? e.target.closest?.('[data-drop-bin]') : null;
-        if (binBox) {
-          if (this.ui.held) {
-            e.preventDefault();
-            this.ui.fromPointer = e.detail > 0;
-            this.act('bin', { bin: binBox.dataset.dropBin }, binBox);
-          } else {
-            this.ui.feedback = { kind: 'info', text: 'Click a book on the cart first, then click a section bin \u2014 or drag a book straight into a bin.' };
-            this.announce(this.ui.feedback.text);
-            this.render();
-          }
+        const emptySpot = e.target.closest?.('.shelf-empty-prompt');
+        if (emptySpot && !this.ui.held) {
+          this.ui.feedback = { kind: 'info', text: 'Pick a book from the pile above first, then click the empty cart \u2014 or drag a book straight down.' };
+          this.announce(this.ui.feedback.text);
+          this.render();
         }
         return;
       }
@@ -292,7 +301,8 @@ export class App {
         if (this.ui.held !== id) {
           this.ui.held = id;
           this.ui.feedback = null;
-          if (kind === 'shelf' && this.activeSetId() === 'fic5' && id === SETS.fic5.tutorialBook) this.data.flags.coachPicked = true;
+          const sid = this.activeSetId();
+          if (kind === 'shelf' && sid && SETS[sid]?.tutorialBook === id) this.data.flags.coachPicked = true;
           this.ui.fromPointer = true;
           this.render();
         }
@@ -383,7 +393,8 @@ export class App {
         if (this.ui.held !== tdrag.id) {
           this.ui.held = tdrag.id;
           this.ui.feedback = null;
-          if (tdrag.kind === 'shelf' && this.activeSetId() === 'fic5' && tdrag.id === SETS.fic5.tutorialBook) this.data.flags.coachPicked = true;
+          const sid = this.activeSetId();
+          if (tdrag.kind === 'shelf' && sid && SETS[sid]?.tutorialBook === tdrag.id) this.data.flags.coachPicked = true;
           this.ui.fromPointer = true;
           this.render();
         }
@@ -526,18 +537,18 @@ export class App {
   }
 
   // ---------- navigation ----------
-  on_start() {
-    this.data.flags.started = true;
-    this.go('intro:0');
-  }
-  on_start_over() {
-    this.cancelFightIntro();
-    stopSpeech();
+  on_start(ds) {
+    const track = ds?.track === 'nonfiction' ? 'nonfiction' : 'fiction';
     const settings = { ...this.data.settings };
     const teacher = { ...this.data.teacher };
+    const prevAudits = this.data.stats.audits || 0;
+    const prevSeed = this.data.flags.started ? newSeed() : (this.data.seed || newSeed());
     this.data = freshData();
+    this.data.track = track;
+    this.data.seed = prevSeed;
     this.data.settings = settings;
     this.data.teacher = teacher;
+    this.data.stats.audits = prevAudits;
     this.data.flags.started = true;
     this.ui = {
       ...this.ui, modal: null, held: null, fight: null, audit: null, feedback: null, quiz: null,
@@ -545,6 +556,25 @@ export class App {
       pendingIntro: null, pendingBeat: null, speaking: false, notice: null,
     };
     this.go('intro:0');
+  }
+  on_start_over() {
+    this.cancelFightIntro();
+    stopSpeech();
+    const settings = { ...this.data.settings };
+    const teacher = { ...this.data.teacher };
+    const prevAudits = this.data.stats.audits || 0;
+    this.data = freshData();
+    this.data.seed = newSeed();
+    this.data.settings = settings;
+    this.data.teacher = teacher;
+    this.data.stats.audits = prevAudits;
+    this.data.flags.started = false;
+    this.ui = {
+      ...this.ui, modal: null, held: null, fight: null, audit: null, feedback: null, quiz: null,
+      hintLevel: {}, arriving: [], snapped: null, animating: false, animToken: this.ui.animToken + 1,
+      pendingIntro: null, pendingBeat: null, speaking: false, notice: null,
+    };
+    this.go('title');
   }
   on_resume_saved() {
     const s = resumable(this.data.resumeStep || 'intro:0');
@@ -590,50 +620,7 @@ export class App {
   on_title() { this.ui.fight = null; this.ui.audit = null; this.go('title'); }
   on_dismiss_notice() { this.ui.notice = null; }
 
-  // ---------- Round 1: the left-behind cart (section sort) ----------
-  on_pick_sort(ds) {
-    if (this.data.step !== 'round:r1') return;
-    this.ui.held = this.ui.held === ds.id ? null : ds.id;
-    if (this.ui.held) {
-      const b = BOOKS[ds.id];
-      this.announce(`Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a section bin.`);
-      this.ui.focusFirstBin = true;
-    }
-  }
-
-  on_bin(ds) {
-    const id = this.ui.held;
-    if (!id || this.data.step !== 'round:r1') return;
-    const b = BOOKS[id];
-    const correct = sectionOf(b.callNumber, this.config);
-    const ok = ds.bin === correct;
-    const prev = this.data.sort.placed[id];
-    this.data.sort.placed = { ...this.data.sort.placed, [id]: ds.bin };
-    if (prev !== ds.bin) this.data.stats.section[ok ? 'right' : 'wrong'] += 1;
-    this.ui.held = null;
-    play('click');
-    const name = this.config.sectionNames[ds.bin];
-    const first = parseCallNumber(b.callNumber)[0];
-    if (ok) {
-      this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} goes in ${name}.` };
-    } else {
-      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is not ${name}. Its first line, ${first}, means ${this.config.sectionNames[correct]}. Click or drag it into ${this.config.sectionNames[correct]}.` };
-      this.ui.mood = 'hmm';
-      this.ui.highlight = [id];
-    }
-    this.announce(this.ui.feedback.text);
-    this.ui.restoreKey = `pick-sort:${id}`;
-    const cart = SETS.sort3.cart;
-    if (cart.every((x) => this.data.sort.placed[x] === sectionOf(BOOKS[x].callNumber, this.config))) {
-      // The reveal: all three glow and fly to the bench together.
-      for (const x of cart) this.givePart('r1', x);
-      play('chime');
-      this.go('beat:reveal');
-      this.announce('All three books are sorted. They glow with golden light, drift into the reading alcove, and bind together over the round rug as feet and a base.');
-    }
-  }
-
-  // ---------- shelving (rounds, repair shelves, and bonus shelf audits) ----------
+  // ---------- shelving (empty carts, stocked shelves, repairs, and bonus audits) ----------
   on_pick(ds) {
     const setId = this.activeSetId();
     if (!setId || this.data.pendingChoice) return;
@@ -647,8 +634,11 @@ export class App {
     this.ui.feedback = null;
     play('page');
     const b = this.books[ds.id];
-    this.announce(`Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a gap on the shelf.`);
-    if (setId === 'fic5' && ds.id === SETS.fic5.tutorialBook) this.data.flags.coachPicked = true;
+    const isEmpty = !isAudit && shelf.order.length === 0;
+    this.announce(isEmpty
+      ? `Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Place it on the empty sorting cart.`
+      : `Holding ${formatCallNumber(b.callNumber)}, ${b.title}. Choose a gap.`);
+    if (SETS[setId]?.tutorialBook === ds.id) this.data.flags.coachPicked = true;
     this.ui.focusFirstGap = true;
   }
 
@@ -671,8 +661,13 @@ export class App {
     const i = shelf.order.indexOf(id);
     const left = shelf.order[i - 1];
     const right = shelf.order[i + 1];
-    const where = `between ${left ? formatCallNumber(this.books[left].callNumber) : 'the start'} and ${right ? formatCallNumber(this.books[right].callNumber) : 'the end'}`;
+    const isEmptyStart = !isAudit && Boolean(SETS[setId]?.emptyStart);
+    const surface = isEmptyStart ? 'cart' : 'shelf';
+    const where = !left && !right
+      ? `first on the empty ${surface}`
+      : `between ${left ? formatCallNumber(this.books[left].callNumber) : 'the start'} and ${right ? formatCallNumber(this.books[right].callNumber) : 'the end'}`;
     const repair = this.ui.fight?.state.phase === 'repair';
+    const r = this.roundId();
     if (isAudit) {
       if (ok) {
         this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} fits ${where}. Keep scanning for any other misplaced books.` };
@@ -686,13 +681,21 @@ export class App {
       return;
     }
     if (ok) {
-      this.ui.feedback = { kind: 'success', text: repair ? `${formatCallNumber(b.callNumber)} fits ${where}. A part snaps back on.` : `${formatCallNumber(b.callNumber)} fits ${where}. It drifts to the reading alcove.` };
+      if (repair) {
+        this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} fits ${where}. A part snaps back on.` };
+      } else if (r === 'r1') {
+        this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} fits ${where}.` };
+      } else if (ROUNDS[r]?.chargeLabel && partsBuilt(this.data.build, r) < ROUNDS[r].count - 1) {
+        this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} fits ${where}. Golden light charges the ${ROUNDS[r].chargeLabel}.` };
+      } else {
+        this.ui.feedback = { kind: 'success', text: `${formatCallNumber(b.callNumber)} fits ${where}. It drifts to the reading alcove.` };
+      }
     } else {
-      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}. Click it on the shelf (or drag it) to move it, or ask for a hint.` };
+      this.ui.feedback = { kind: 'error', text: `${formatCallNumber(b.callNumber)} is ${where}. Click it on the ${surface} (or drag it) to move it, or ask for a hint.` };
       this.ui.mood = 'hmm';
     }
     this.announce(this.ui.feedback.text);
-    if (setId === 'fic5' && id === SETS.fic5.tutorialBook && ok && !this.data.flags.tutorialQuiz) {
+    if (SETS[setId]?.tutorialBook === id && ok && !this.data.flags.tutorialQuiz) {
       this.data.flags.coachPlaced = true;
       this.ui.quiz = { kind: 'tutorial', ...explainQuiz(shelf, id, this.books, this.config) };
       this.ui.focusQuiz = true;
@@ -722,25 +725,42 @@ export class App {
     if (!this.reducedMotion()) setTimeout(() => celebrateBench(this.root), 40);
   }
 
-  /** Give the next part of a round to a correct book and queue its flight. */
+  /** Give the next part (or crest/halo charge) of a round to a correct book and queue its flight. */
   givePart(roundId, bookId) {
     const r = assignPart(this.data.build, roundId, bookId);
-    if (!r.slot) return null;
+    if (!r.slot && !r.charged) return null;
     this.data.build = r.build;
-    this.ui.flights.push({ bookId, slot: r.slot, color: this.books[bookId].color, label: formatCallNumber(this.books[bookId].callNumber) });
-    return r.slot;
+    const targetSlot = r.slot || r.chargeSlot || 'core';
+    this.ui.flights.push({ bookId, slot: targetSlot, charged: Boolean(r.charged), color: this.books[bookId].color, label: formatCallNumber(this.books[bookId].callNumber) });
+    return r;
   }
 
   progressRound(setId) {
     const r = this.roundId();
     if (!r) return;
     const shelf = this.data.shelves[setId];
-    const fresh = correctlyPlaced(shelf, this.books, this.config).filter((id) => !this.data.build.bookSlot[id]);
+    // Round 1 keeps the reading alcove quiet until all 3 books are ordered on the empty cart,
+    // then all 3 lift off together for the big magical reveal!
+    if (r === 'r1') {
+      if (!this.setComplete(setId)) return;
+      for (const id of shelf.order) this.givePart('r1', id);
+      play('chime');
+      this.go('beat:reveal');
+      this.announce('All three books are in order! They glow with golden light, drift into the reading alcove, and bind together over the round rug as feet and a base.');
+      return;
+    }
+    const fresh = correctlyPlaced(shelf, this.books, this.config).filter((id) => !isBookCredited(this.data.build, id));
+    let chargedAny = false;
     for (const id of fresh) {
-      const slot = this.givePart(r, id);
-      if (slot) this.announce(`${PART_NAMES[slot]} built from ${formatCallNumber(this.books[id].callNumber)}.`);
+      const res = this.givePart(r, id);
+      if (res?.slot) this.announce(`${PART_NAMES[res.slot]} built from ${formatCallNumber(this.books[id].callNumber)}.`);
+      else if (res?.charged) {
+        chargedAny = true;
+        this.announce(`${ROUNDS[r].chargeLabel || 'Final form'} charged (${partsBuilt(this.data.build, r)} of ${ROUNDS[r].count}).`);
+      }
     }
     if (fresh.length) play('harp');
+    if (chargedAny && !this.reducedMotion()) setTimeout(() => celebrateBench(this.root), 120);
     this.refreshChoice();
     this.afterProgress();
   }
@@ -760,7 +780,7 @@ export class App {
   afterProgress() {
     const r = this.roundId();
     if (!r || this.data.pendingChoice) return;
-    const set = ROUNDS[r].set;
+    const set = this.setIdForRound(r);
     if (!this.setComplete(set)) return;
     play('chime');
     const next = ROUNDS[r].next;
@@ -776,7 +796,7 @@ export class App {
 
   on_continue() {
     const r = this.roundId();
-    if (!r || !this.setComplete(ROUNDS[r].set) || this.data.pendingChoice) return;
+    if (!r || !this.setComplete(this.setIdForRound(r)) || this.data.pendingChoice) return;
     this.go(ROUNDS[r].next);
   }
 
@@ -936,12 +956,17 @@ export class App {
     const ok = ds.id === req.correct;
     this.data.stats.lookups[ok ? 'right' : 'wrong'] += 1;
     if (!ok) {
-      this.ui.feedback = { kind: 'error', text: ds.id === 'fic' ? 'Check the record again. Nonfiction files by Dewey number, not by author.' : 'Check the record again. Read every digit of the call number, including after the point.' };
+      let msg = 'Check the record again. Read every line of the call number carefully.';
+      if (ds.id === 'fic') msg = 'Check the record again. Nonfiction files by Dewey number, not by author.';
+      else if (ds.id === 'whole') msg = 'Check the record again. Read every digit of the call number, including after the point.';
+      else if (ds.id === 'title') msg = 'Check the record again. Fiction files by the author\u2019s last name, not the title.';
+      else if (ds.id === 'first') msg = 'Check the record again. Fiction uses the author\u2019s last name, not their first name.';
+      this.ui.feedback = { kind: 'error', text: msg };
       this.ui.mood = 'hmm';
       return;
     }
     play('chime');
-    this.go('round:r5');
+    this.go('round:r6');
     this.ui.feedback = { kind: 'success', text: req.why };
   }
 
@@ -980,11 +1005,12 @@ export class App {
     const n = Number(ds.n);
     const cfg = FIGHTS[n];
     if (!cfg) return;
-    for (const r of cfg.repairs) delete this.data.shelves[r.set];
+    const track = this.data.track;
+    for (const r of fightRepairsFor(n, track)) delete this.data.shelves[r.set];
     const parts = this.builtSlots();
     this.ui.fight = {
       n,
-      state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS, seed: newSeed() }),
+      state: createFight({ build: this.data.build, fight: n, parts: parts.length ? parts : ALL_BASE_PARTS, seed: newSeed(), track }),
       log: [],
       events: [],
       botStance: pickBattleStartingPose(`bot:${this.data.build.frame || 'default'}`),
@@ -992,7 +1018,7 @@ export class App {
     };
     this.go(`fight:${n}`);
     this.ui.pendingIntro = n;
-    this.announce(`Defend the library! Chaos is about to ${this.ui.fight.state.next}.`);
+    this.announce(`Defend the library! ${fightText(n, track).name} is about to ${this.ui.fight.state.next}.`);
   }
 
   on_replay_intro() {
@@ -1158,7 +1184,7 @@ export class App {
       lab: true,
       n,
       build,
-      state: createFight({ build, fight: n, parts: ALL_BASE_PARTS, seed: newSeed() }),
+      state: createFight({ build, fight: n, parts: ALL_BASE_PARTS, seed: newSeed(), track: this.data.track }),
       log: [],
       events: [],
       botStance: pickBattleStartingPose(`bot:${build.frame || 'default'}`),
@@ -1244,22 +1270,30 @@ export class App {
     play('page');
   }
 
-  on_start_audit(ds) { this.startAudit(ds?.kind === 'dewey' ? 'dewey' : 'fiction'); }
+  on_start_audit(ds) {
+    const def = this.data.track === 'nonfiction' ? 'dewey' : 'fiction';
+    this.startAudit(ds?.kind ? (ds.kind === 'dewey' ? 'dewey' : 'fiction') : def);
+  }
   on_audit_kind(ds) { this.startAudit(ds?.kind === 'dewey' ? 'dewey' : 'fiction'); }
-  on_next_audit() { this.startAudit(this.ui.audit?.kind || 'fiction'); }
+  on_next_audit() { this.startAudit(this.ui.audit?.kind || (this.data.track === 'nonfiction' ? 'dewey' : 'fiction')); }
 
   // ---------- teacher ----------
   on_teacher_tab(ds) { this.ui.teacherTab = ds.tab; }
+  on_teacher_track(ds) { this.ui.teacherTrack = ds.track === 'nonfiction' ? 'nonfiction' : 'fiction'; }
 
   on_teacher_jump(ds) {
-    const targets = ['round:r1', 'round:r2', 'round:r3', 'ready:1', 'lookup', 'round:r5', 'round:r6', 'ready:2', 'audit'];
+    const targets = ['round:r1', 'round:r2', 'round:r3', 'round:r4', 'round:r5', 'ready:1', 'lookup', 'round:r6', 'round:r7', 'ready:2', 'audit'];
     const idx = targets.indexOf(ds.target);
     if (idx < 0) return;
+    const track = ds.track === 'nonfiction' || ds.track === 'fiction'
+      ? ds.track
+      : (this.ui.teacherTrack || this.data.track || 'fiction');
     const settings = { ...this.data.settings };
     const teacher = { ...this.data.teacher };
     const seed = this.data.seed || newSeed();
     const prevAudits = this.data.stats.audits || 0;
     const d = freshData();
+    d.track = track;
     d.settings = settings;
     d.teacher = teacher;
     d.seed = seed;
@@ -1267,47 +1301,41 @@ export class App {
     d.flags.started = true;
     const o = makeOffers(seed);
     const completeRound = (r) => {
-      if (r === 'r1') {
-        for (const id of SETS.sort3.cart) {
-          d.sort.placed[id] = sectionOf(BOOKS[id].callNumber, this.config);
-          const res = assignPart(d.build, 'r1', id);
-          if (res.slot) d.build = res.build;
-        }
-        return;
-      }
-      const set = SETS[ROUNDS[r].set];
+      const set = SETS[roundSetId(r, track)];
       const allIds = [...set.anchors, ...set.cart].sort((a, b) => compareInSection(BOOKS[a], BOOKS[b], this.config));
       d.shelves[set.id] = createShelfState({ shelf: allIds, cart: [], anchors: set.anchors, eligible: set.cart });
       for (const id of set.cart) {
         const res = assignPart(d.build, r, id);
-        if (res.slot) d.build = res.build;
+        if (res.slot || res.charged) d.build = res.build;
       }
-      if (r === 'r2') {
+      if (r === 'r6') {
         d.flags.coachPicked = true;
         d.flags.coachPlaced = true;
         d.flags.tutorialQuiz = true;
       }
     };
-    if (idx >= 1) { completeRound('r1'); d.build.frame = o.frame[0]; d.made['r1:frame'] = true; }
-    if (idx >= 2) { completeRound('r2'); d.build.core = o.core[0]; d.build.attacks = [o.attack[0]]; d.made['r2:core'] = true; d.made['r2:attack'] = true; }
-    if (idx >= 3) { completeRound('r3'); d.build.defenses = [o.defense[0]]; d.build.name = nameOffers(seed, 0)[0]; d.made['r3:defense'] = true; d.made['r3:name'] = true; }
-    if (idx >= 4) { d.fights[1] = { won: true, moves: 6 }; }
-    if (idx >= 6) {
-      completeRound('r5');
+    if (idx >= 1) { completeRound('r1'); }
+    if (idx >= 2) { completeRound('r2'); d.build.frame = o.frame[0]; d.build.core = o.core[0]; d.made['r2:frame'] = true; d.made['r2:core'] = true; }
+    if (idx >= 3) { completeRound('r3'); d.build.attacks = [o.attack[0]]; d.build.defenses = [o.defense[0]]; d.made['r3:attack'] = true; d.made['r3:defense'] = true; }
+    if (idx >= 4) { completeRound('r4'); }
+    if (idx >= 5) { completeRound('r5'); d.build.name = nameOffers(seed, 0)[0]; d.made['r5:name'] = true; }
+    if (idx >= 6) { d.fights[1] = { won: true, moves: 6 }; }
+    if (idx >= 8) {
+      completeRound('r6');
       const extra = learnOffers(seed, d.build)[0];
       if (extra?.type === 'attack') d.build.attacks.push(extra.id);
       else if (extra?.type === 'defense') d.build.defenses.push(extra.id);
-      d.made['r5:learn'] = true;
+      d.made['r6:learn'] = true;
     }
-    if (idx >= 7) { completeRound('r6'); d.build.upgrade = d.build.attacks[0]; d.made['r6:upgrade'] = true; }
-    if (idx >= 8) { d.fights[2] = { won: true, moves: 8 }; }
+    if (idx >= 9) { completeRound('r7'); d.build.upgrade = d.build.attacks[0]; d.made['r7:upgrade'] = true; }
+    if (idx >= 10) { d.fights[2] = { won: true, moves: 8 }; }
     this.data = this.normalize(d);
     this.ui.modal = null;
     this.ui.fight = null;
     this.ui.audit = null;
     this.ui.hintLevel = {};
     if (ds.target === 'audit') {
-      this.startAudit('fiction');
+      this.startAudit(track === 'nonfiction' ? 'dewey' : 'fiction');
     } else {
       this.go(ds.target);
       play('page');
@@ -1396,8 +1424,8 @@ export class App {
     this.ui.autoRead = false;
     this.cancelFightIntro();
     stopDuelSpotIdleLoop('all');
-    this.ui.arriving = reduce ? [] : flights.map((f) => f.slot);
-    this.ui.snapped = reduce && flights.length ? flights[flights.length - 1].slot : null;
+    this.ui.arriving = reduce ? [] : flights.filter((f) => !f.charged).map((f) => f.slot);
+    this.ui.snapped = reduce && flights.length && !flights[flights.length - 1].charged ? flights[flights.length - 1].slot : null;
     this.root.innerHTML = renderApp(this);
     this.ui.justPlaced = null;
     this.ui.mood = null;
@@ -1490,11 +1518,13 @@ export class App {
   /** Fly each correctly shelved book in a glowing parabolic arc to its slot on the bot. */
   flyParts(flights) {
     flights.forEach((f, i) => {
-      const dest = this.root.querySelector(`.bot [data-slot="${CSS.escape(f.slot)}"]`);
+      const dest = this.root.querySelector(`.bot [data-slot="${CSS.escape(f.slot)}"]`)
+        || this.root.querySelector('.bot [data-slot="core"]')
+        || this.root.querySelector('.bench .bot');
       const src = this.root.querySelector(`[data-book="${CSS.escape(f.bookId)}"]`);
       const land = () => {
         const el = this.root.querySelector(`.bot [data-slot="${CSS.escape(f.slot)}"]`);
-        if (el) { el.classList.remove('arriving'); el.classList.add('snap-in'); }
+        if (el && !f.charged) { el.classList.remove('arriving'); el.classList.add('snap-in'); }
         if (i === flights.length - 1) play('clink');
       };
       if (!dest || !src || !src.getClientRects().length || !dest.getClientRects().length) { land(); return; }

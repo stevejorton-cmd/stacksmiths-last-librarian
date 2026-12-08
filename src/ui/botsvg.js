@@ -6,7 +6,7 @@
 
 import { FRAME_BY_ID, CORE_BY_ID, TRIM_BY_ID } from '../data/automaton.js';
 import { ALL_PARTS, PART_NAMES } from '../logic/build.js';
-import { parseCallNumber } from '../logic/callnumber.js';
+import { parseCallNumber, isDewey } from '../logic/callnumber.js';
 import { esc } from './html.js';
 import { sprite, spineSpriteFor } from './sprites.js';
 
@@ -18,6 +18,7 @@ const INK = '#241a11';
 export function shortLabel(book) {
   if (!book) return '';
   const lines = parseCallNumber(book.callNumber);
+  if (isDewey(lines[0])) return lines[0];
   return lines[lines.length - 1] || lines[0] || '';
 }
 

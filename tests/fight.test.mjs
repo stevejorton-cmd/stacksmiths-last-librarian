@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FRAMES, CORES, ATTACKS, DEFENSES, allFightBuilds, allTypes, allStyles } from '../src/data/automaton.js';
-import { FIGHTS, CORE_PARTS, ALL_BASE_PARTS, createFight, takeTurn, suggestAction, repairBook, finishRepair, legalActions, simulate } from '../src/logic/fight.js';
+import { FIGHTS, fightRepairsFor, CORE_PARTS, ALL_BASE_PARTS, createFight, takeTurn, suggestAction, repairBook, finishRepair, legalActions, simulate } from '../src/logic/fight.js';
 import { SETS } from '../src/data/books.js';
 
 const builds = allFightBuilds();
@@ -31,11 +31,18 @@ test('every build wins Fight 2 in 5 to 11 actions', () => {
   }
 });
 
-test('every fight has exactly 2 repair shelves with the planned books (6 in Fight 1, 8 in Fight 2)', () => {
+test('every fight has exactly 2 repair shelves with the planned books on both tracks (6 in Fight 1, 8 in Fight 2)', () => {
   for (const fight of [1, 2]) {
+    for (const track of ['fiction', 'nonfiction']) {
+      const reps = fightRepairsFor(fight, track);
+      const want = reps.reduce((n, x) => n + x.size, 0);
+      assert.equal(want, fight === 1 ? 6 : 8, `${track} fight ${fight}`);
+      for (const x of reps) {
+        assert.equal(SETS[x.set].cart.length, x.size, `${track} ${x.set} cart size`);
+        assert.equal(SETS[x.set].emptyStart, fight === 1, `${track} ${x.set} emptyStart`);
+      }
+    }
     const want = FIGHTS[fight].repairs.reduce((n, x) => n + x.size, 0);
-    assert.equal(want, fight === 1 ? 6 : 8);
-    for (const x of FIGHTS[fight].repairs) assert.equal(SETS[x.set].cart.length, x.size, `${x.set} cart size`);
     for (const { b, r } of results[fight]) {
       assert.equal(r.repairs, 2, `repairs ${JSON.stringify(b)}`);
       assert.equal(r.books, want, `books ${JSON.stringify(b)}`);

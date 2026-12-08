@@ -133,14 +133,19 @@ export function correctlyPlaced(state, books, config = DEFAULT_CONFIG) {
   return state.eligible.filter((id) => isPlacementCorrect(state, id, books, config));
 }
 
-/** The pair of live anchors a book truly belongs between. */
+/** The pair of neighbors a book truly belongs between (anchors if stocked, or placed peers on an empty cart). */
 export function targetNeighbors(state, bookId, books, config = DEFAULT_CONFIG) {
   const get = byId(books);
   const b = get(bookId);
   const anchors = liveAnchors(state).filter((id) => id !== bookId);
+  const refList = anchors.length
+    ? anchors
+    : state.order
+      .filter((id) => id !== bookId)
+      .sort((x, y) => compareInSection(get(x), get(y), config));
   let left = null;
   let right = null;
-  for (const id of anchors) {
+  for (const id of refList) {
     if (compareInSection(get(id), b, config) <= 0) left = id;
     else { right = id; break; }
   }
@@ -156,17 +161,18 @@ export function checkShelf(state, books, config = DEFAULT_CONFIG) {
   const total = state.eligible.length;
   const placed = state.eligible.filter((id) => state.order.includes(id)).length;
   if (state.cart.length > 0) {
+    const noun = state.anchors.length === 0 ? 'waiting to be placed' : 'still on the cart';
     return {
       ok: false,
       placed,
       total,
-      problem: { type: 'unplaced', bookId: state.cart[0], message: `${state.cart.length} book${state.cart.length === 1 ? ' is' : 's are'} still on the cart.` },
+      problem: { type: 'unplaced', bookId: state.cart[0], message: `${state.cart.length} book${state.cart.length === 1 ? ' is' : 's are'} ${noun}.` },
     };
   }
-  // 1. A book sitting between the wrong pair of shelved neighbors.
+  // 1. A book sitting between the wrong pair of anchored shelf neighbors.
   const movable = state.order.filter((id) => !liveAnchors(state).includes(id));
   for (const id of movable) {
-    if (!isPlacementCorrect(state, id, books, config)) {
+    if (!withinAnchors(state, id, books, config)) {
       const { left, right } = anchorNeighbors(state, id);
       const b = get(id);
       let other;
@@ -187,7 +193,7 @@ export function checkShelf(state, books, config = DEFAULT_CONFIG) {
       };
     }
   }
-  // 2. Two placed books in the same gap, in the wrong order with each other.
+  // 2. Two placed books (either on an empty cart or sharing an anchor gap) in the wrong order with each other.
   for (let i = 1; i < state.order.length; i++) {
     const a = get(state.order[i - 1]);
     const b = get(state.order[i]);
@@ -221,27 +227,55 @@ export function hintFor(state, bookId, level, books, config = DEFAULT_CONFIG) {
   const sectionName = config.sectionNames[section] || 'this section';
   if (level <= 1) {
     const meaning = config.labelMeaning[section] || 'the label';
+    if (section === 'nonfiction') {
+      return {
+        level: 1,
+        text: `Read the spine top to bottom. ${lines[0]} is the Dewey number for ${sectionName}. Ignore the title.`,
+        highlight: [],
+      };
+    }
     return {
       level: 1,
       text: `Read the spine top to bottom. ${lines[0]} means ${sectionName}. The next line, ${lines[1] ?? ''}, is the ${meaning}, not the title.`,
       highlight: [],
     };
   }
+  const hasOthers = state.order.some((id) => id !== bookId);
+  if (!hasOthers) {
+    if (level === 2) {
+      return {
+        level: 2,
+        text: 'The sorting cart is empty! Place this first book on the cart, then compare the rest against it.',
+        highlight: [],
+      };
+    }
+    return {
+      level: 3,
+      text: 'Click the empty sorting cart (or drag the book onto it) to place your first book. You can slide books left or right as you add more.',
+      highlight: [],
+    };
+  }
   const { left, right } = targetNeighbors(state, bookId, books, config);
+  const surface = state.anchors.length === 0 ? 'cart' : 'shelf';
   if (level === 2) {
     const parts = [];
     if (left) parts.push(stepCompare(get(left), b, 'after'));
     if (right) parts.push(stepCompare(b, get(right), 'before'));
-    if (!left) parts.push('Nothing on this shelf comes before it, so it goes at the very start.');
-    if (!right) parts.push('Nothing on this shelf comes after it, so it goes at the very end.');
-    return { level: 2, text: `Compare labels left to right, one letter at a time. ${parts.join(' ')}`, highlight: [] };
+    if (!left) parts.push(`Nothing on this ${surface} comes before it, so it goes at the very start.`);
+    if (!right) parts.push(`Nothing on this ${surface} comes after it, so it goes at the very end.`);
+    const lead = section === 'nonfiction'
+      ? 'Compare Dewey numbers from lowest to highest.'
+      : 'Compare labels left to right, one letter at a time.';
+    return { level: 2, text: `${lead} ${parts.join(' ')}`, highlight: [] };
   }
-  const L = left ? formatCallNumber(get(left).callNumber) : 'the start of the shelf';
-  const R = right ? formatCallNumber(get(right).callNumber) : 'the end of the shelf';
+  const L = left ? formatCallNumber(get(left).callNumber) : `the start of the ${surface}`;
+  const R = right ? formatCallNumber(get(right).callNumber) : `the end of the ${surface}`;
+  const highlight = [left, right].filter(Boolean);
+  const neighborWord = highlight.length === 1 ? 'That neighbor is highlighted.' : 'Those two neighbors are highlighted.';
   return {
     level: 3,
-    text: `Look between ${L} and ${R}. Those two neighbors are highlighted. You still place it yourself.`,
-    highlight: [left, right].filter(Boolean),
+    text: `Look between ${L} and ${R}. ${neighborWord} You still place it yourself.`,
+    highlight,
   };
 }
 
@@ -251,7 +285,12 @@ function stepCompare(first, second, word) {
   const other = word === 'after' ? first : second;
   const T = parseCallNumber(target.callNumber);
   const O = parseCallNumber(other.callNumber);
-  if (d.kind === 'dewey') return `${T[0]} goes ${word} ${O[0]}: compare the digits after the point one at a time.`;
+  if (d.kind === 'dewey') {
+    const intT = Number(String(T[0]).split('.')[0]);
+    const intO = Number(String(O[0]).split('.')[0]);
+    if (intT !== intO) return `${T[0]} goes ${word} ${O[0]}: read Dewey numbers lowest to highest.`;
+    return `${T[0]} goes ${word} ${O[0]}: compare the digits after the point one at a time.`;
+  }
   if (d.kind === 'same') return `It matches ${formatCallNumber(other.callNumber)}, so either side is fine.`;
   const ord = ORDINALS[d.index] || `#${d.index + 1}`;
   const tc = word === 'after' ? d.charB : d.charA;
@@ -272,7 +311,8 @@ export function explainQuiz(state, bookId, books, config = DEFAULT_CONFIG) {
   const right = idx < state.order.length - 1 ? get(state.order[idx + 1]) : null;
   const ref = left || right;
   const d = left ? decidingPart(left, b) : decidingPart(b, right);
-  const label = parseCallNumber(b.callNumber)[1] ?? parseCallNumber(b.callNumber)[0];
+  const lines = parseCallNumber(b.callNumber);
+  const label = lines[1] ?? lines[0];
   const opts = [];
   if (d.kind === 'letters') {
     const ord = ORDINALS[d.index] || `#${d.index + 1}`;
@@ -283,8 +323,18 @@ export function explainQuiz(state, bookId, books, config = DEFAULT_CONFIG) {
     const wrongOrd = d.index === 0 ? 'second' : 'first';
     opts.push({ id: 'wrong-letter', correct: false, text: `Only the ${wrongOrd} letter of the label.` });
   } else if (d.kind === 'dewey') {
-    opts.push({ id: 'letter', correct: true, text: 'The decimal digits, compared one at a time after the point.' });
-    opts.push({ id: 'wrong-letter', correct: false, text: 'The number read as a whole number (34 is bigger than 9).' });
+    const intA = Number(String(d.a).split('.')[0]);
+    const intB = Number(String(d.b).split('.')[0]);
+    if (intA !== intB) {
+      const pair = left && right
+        ? `${parseCallNumber(left.callNumber)[0]} and ${parseCallNumber(right.callNumber)[0]}`
+        : parseCallNumber(ref.callNumber)[0];
+      opts.push({ id: 'letter', correct: true, text: `The Dewey number ${lines[0]}, compared lowest to highest with ${pair}.` });
+      opts.push({ id: 'wrong-letter', correct: false, text: `Only the author's letters (${label}) on line 2.` });
+    } else {
+      opts.push({ id: 'letter', correct: true, text: 'The decimal digits, compared one at a time after the point.' });
+      opts.push({ id: 'wrong-letter', correct: false, text: 'The number read as a whole number (34 is bigger than 9).' });
+    }
   } else {
     opts.push({ id: 'letter', correct: true, text: 'Nothing: the codes match, so either order is fine.' });
     opts.push({ id: 'wrong-letter', correct: false, text: 'The first letter of the label.' });

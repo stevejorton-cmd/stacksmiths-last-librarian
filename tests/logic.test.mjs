@@ -45,14 +45,17 @@ test('identical codes: either order unless the library chooses a title tie-break
   assert.ok(!isOrdered([a, b], cfg));
 });
 
-test('sections map from the first spine line and are configurable', () => {
+test('sections default to Fiction and Nonfiction only (no GN or BIO), and remain configurable', () => {
   assert.equal(sectionOf(['FIC', 'RIV']), 'fiction');
-  assert.equal(sectionOf(['GN', 'OKA']), 'graphic');
-  assert.equal(sectionOf(['BIO', 'HAL']), 'biography');
+  assert.equal(sectionOf(['GN', 'OKA']), null, 'GN removed from defaults');
+  assert.equal(sectionOf(['BIO', 'HAL']), null, 'BIO removed from defaults');
   assert.equal(sectionOf(['599.34', 'ALD']), 'nonfiction');
   assert.equal(sectionOf(['E', 'ABC']), null);
   assert.equal(sectionOf(['E', 'ABC'], makeConfig({ sections: { E: 'fiction' } })), 'fiction');
   assert.equal(formatCallNumber('FIC|RIV'), 'FIC / RIV');
+  // No GN or BIO books in the default student catalog
+  const recs = catalogRecords();
+  assert.ok(recs.every((r) => !['GN', 'BIO'].includes(parseCallNumber(r.callNumber)[0])), 'catalog has no GN or BIO');
 });
 
 // ---------------------------------------------------------------- shelving
@@ -94,17 +97,36 @@ test('placement is judged against fixed anchors, and a full correct shelf passes
   assert.equal(checkShelf(s, BOOKS).ok, true);
 });
 
-test('every story shelf set has <= 7 cart books, one exact gap per book, and passes checkShelf', () => {
-  // Round 1 sort set
-  assert.equal(SETS.sort3.cart.length, 3);
-  for (const id of SETS.sort3.cart) {
-    assert.ok(SETS.sort3.bins.includes(sectionOf(BOOKS[id].callNumber)), `${id} matches a bin`);
-  }
-  // All shelf sets (rounds + fight repairs)
-  const shelfSets = STORY_SETS.filter((id) => id !== 'sort3');
-  assert.deepEqual(shelfSets, ['fic5', 'near7', 'repairF1', 'repairF2', 'dewey5', 'decimal7', 'repairD1', 'repairD2']);
-  for (const setId of shelfSets) {
+test('empty-cart rounds (zero anchors) validate ordering, detect swaps, and give neighbor hints', () => {
+  let s = createShelfState({ shelf: SETS.ficE1.anchors, cart: SETS.ficE1.cart });
+  assert.equal(s.order.length, 0);
+  // Hint on completely empty cart guides the student to place the first book
+  const hEmpty = hintFor(s, 'fe1-tor', 2, BOOKS);
+  assert.match(hEmpty.text, /empty/i);
+  // Place TOR first, then BAR *after* TOR (wrong order!), then LEE at end
+  s = placeBook(s, 'fe1-tor', 0);
+  assert.equal(isPlacementCorrect(s, 'fe1-tor', BOOKS), true);
+  s = placeBook(s, 'fe1-bar', 1); // [TOR, BAR] -> wrong!
+  assert.equal(isPlacementCorrect(s, 'fe1-bar', BOOKS), false);
+  s = placeBook(s, 'fe1-lee', 2); // [TOR, BAR, LEE]
+  const chk = checkShelf(s, BOOKS);
+  assert.equal(chk.ok, false);
+  assert.equal(chk.problem.type, 'order');
+  assert.match(chk.problem.message, /swapped/i);
+  // Hint level 3 on empty cart highlights placed peers
+  const hPeer = hintFor(s, 'fe1-lee', 3, BOOKS);
+  assert.deepEqual(hPeer.highlight.sort(), ['fe1-bar', 'fe1-tor']);
+  // Fix order -> BAR, LEE, TOR -> passes!
+  s = placeBook(s, 'fe1-bar', 0); // [BAR, TOR, LEE]
+  s = placeBook(s, 'fe1-lee', 1); // [BAR, LEE, TOR]
+  assert.equal(checkShelf(s, BOOKS).ok, true);
+});
+
+test('every story & repair set across Fiction and Nonfiction tracks has <= 7 cart books, 1 exact gap per book, and passes checkShelf', () => {
+  assert.equal(STORY_SETS.length, 22);
+  for (const setId of STORY_SETS) {
     const set = SETS[setId];
+    assert.ok(set, `set ${setId} exists`);
     assert.ok(set.cart.length <= 7, `${setId} has ${set.cart.length} cart books`);
     assert.ok(isOrdered(set.anchors.map((id) => BOOKS[id])), `${setId} anchors start ordered`);
     let s = createShelfState({ shelf: set.anchors, cart: set.cart });
@@ -196,7 +218,7 @@ test('generated audits are deterministic for a seed and use real misplacements',
 });
 
 // ---------------------------------------------------------------- catalog
-test('catalog search finds the Bats at Dusk lookup record', () => {
+test('catalog search finds both Bats at Dusk (Nonfiction) and The Clockmaker\'s Cat (Fiction) lookup records', () => {
   const recs = catalogRecords({ 'dw2-5994': 'on_shelf' });
   const hit = searchCatalog(recs, 'bats at dusk', 'title');
   assert.equal(hit.length, 1);
@@ -205,6 +227,13 @@ test('catalog search finds the Bats at Dusk lookup record', () => {
   assert.equal(hit[0].availability, 'on_shelf');
   const byAuthor = searchCatalog(recs, 'finn', 'author');
   assert.ok(byAuthor.some((r) => r.id === 'dw2-5994'));
+
+  const ficHit = searchCatalog(recs, 'clockmaker', 'title');
+  assert.equal(ficHit.length, 1);
+  assert.equal(ficHit[0].id, REQUESTS.chaosHidFiction.answerRecord);
+  assert.equal(formatCallNumber(ficHit[0].callNumber), 'FIC / KOW');
+  const byKow = searchCatalog(recs, 'kowalski', 'author');
+  assert.ok(byKow.some((r) => r.id === 'a-kow'));
 });
 
 test('CSV template round-trips and validates', () => {

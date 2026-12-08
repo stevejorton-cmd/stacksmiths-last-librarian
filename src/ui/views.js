@@ -1,14 +1,14 @@
 // All views. Every instructional word is live HTML text.
 
-import { BOOKS, SETS, REQUESTS } from '../data/books.js';
+import { BOOKS, SETS, REQUESTS, requestForTrack } from '../data/books.js';
 import {
   FRAMES, CORES, ATTACKS, DEFENSES, TRIMS, FRAME_BY_ID, CORE_BY_ID, ATTACK_BY_ID, DEFENSE_BY_ID, TRIM_BY_ID, CHAOS_KINDS, typeName, styleName,
 } from '../data/automaton.js';
-import { INTRO, BEATS, NOTEBOOK, FIGHT_TEXT, ENDING, NIGHT } from '../data/story.js';
+import { INTRO, BEATS, beatText, NOTEBOOK, FIGHT_TEXT, fightText, ENDING, NIGHT } from '../data/story.js';
 import { formatCallNumber, parseCallNumber, sectionOf } from '../logic/callnumber.js';
 import { orderWithout, liveAnchors, isPlacementCorrect } from '../logic/shelf.js';
 import { searchCatalog } from '../logic/catalog.js';
-import { ROUNDS, ROUND_ORDER, PART_NAMES, ALL_PARTS, nextSlot, partsBuilt, botSerial } from '../logic/build.js';
+import { ROUNDS, ROUND_ORDER, PART_NAMES, ALL_PARTS, roundSetId, nextSlot, partsBuilt, isBookCredited, totalBooksBuilt, botSerial } from '../logic/build.js';
 import { FIGHTS, attackDamage, attackTip, defenseEffect, legalActions, chargeNeed } from '../logic/fight.js';
 import { esc, spineHTML, labelHTML, availHTML, feedbackHTML, bookAria } from './html.js';
 import { icon } from './icons.js';
@@ -23,9 +23,10 @@ export const art = (name) => ART[name] || `assets/art/${name}.webp`;
 
 const aOrAn = (word) => (/^(hour|honest|[aeiou])/i.test(word) ? 'an' : 'a');
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const trackLabel = (track) => (track === 'nonfiction' ? 'Nonfiction' : 'Fiction');
 
-const ROUND_LABEL = { r1: 'Round 1', r2: 'Round 2', r3: 'Round 3', r5: 'Round 4', r6: 'Round 5' };
-const PRE_CHAOS = new Set(['title', 'intro:0', 'intro:1', 'round:r1', 'beat:reveal', 'beat:blueprint', 'round:r2', 'round:r3', 'beat:wake', 'beat:warning']);
+const ROUND_LABEL = { r1: 'Round 1', r2: 'Round 2', r3: 'Round 3', r4: 'Round 4', r5: 'Round 5', r6: 'Round 6', r7: 'Round 7' };
+const PRE_CHAOS = new Set(['title', 'intro:0', 'intro:1', 'round:r1', 'beat:reveal', 'beat:blueprint', 'round:r2', 'round:r3', 'round:r4', 'round:r5', 'beat:wake', 'beat:warning']);
 const beforeChaos = (app) => PRE_CHAOS.has(app.data.step);
 const beforeReveal = (app) => app.data.step === 'round:r1';
 const beforeBlueprint = (app) => app.data.step === 'round:r1' || app.data.step === 'beat:reveal';
@@ -63,19 +64,21 @@ function objectiveFor(app) {
   const r = app.roundId();
   if (r) {
     const round = ROUNDS[r];
-    const set = SETS[round.set];
+    const setId = app.setIdForRound(r);
+    const set = SETS[setId];
     if (r === 'r1') {
-      const sorted = set.cart.filter((id) => app.data.sort.placed[id] === sectionOf(BOOKS[id].callNumber, app.config)).length;
-      return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${sorted} of ${set.cart.length} sorted` };
+      const sh = app.data.shelves[setId];
+      const placed = sh ? sh.order.filter((id) => isPlacementCorrect(sh, id, app.books, app.config)).length : 0;
+      return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${placed} of ${round.count} in order` };
     }
     const done = partsBuilt(app.data.build, r);
-    return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${done} of ${round.slots.length} built` };
+    return { text: `<strong>${ROUND_LABEL[r]}: ${esc(set.title)}.</strong> ${esc(set.skill)}.`, count: `${done} of ${round.count} built` };
   }
   if (s === 'lookup') return { text: '<strong>Catalog lookup.</strong> Find where Chaos hid a book.', count: null };
   if (s.startsWith('ready:')) return { text: '<strong>Get ready.</strong> Check your Stacksmith before defending the library.', count: null };
   if (s.startsWith('fight:') || s === 'lab') {
     const f = app.ui.fight;
-    if (f?.state.phase === 'repair') return { text: '<strong>Repairs!</strong> Shelve the scattered books to snap parts back on.', count: null };
+    if (f?.state.phase === 'repair') return { text: '<strong>Repairs!</strong> Put the scattered books in order to snap parts back on.', count: null };
     return { text: '<strong>Defend the library.</strong> Read the forecast, then pick a move.', count: null };
   }
   if (s === 'audit') {
@@ -93,9 +96,11 @@ function topbar(app) {
   const spk = Boolean(app.ui.speaking);
   const s = app.data.step;
   const showCat = s.startsWith('round:') || s === 'lookup' || (app.ui.fight?.state.phase === 'repair');
+  const showWing = s !== 'title' && s !== 'lab' && s !== 'audit';
   const time = NIGHT[s]?.time;
   return `<header class="topbar no-print">
     <h1>Stacksmiths</h1>
+    ${showWing ? `<span class="wing-pill is-${app.data.track}">${esc(trackLabel(app.data.track))}</span>` : ''}
     <div class="objective">${o.text}</div>
     ${o.count ? `<span class="count-pill">${esc(o.count)}</span>` : ''}
     ${time ? `<span class="clock" aria-label="Time: ${esc(time)}">${clockIcon()}${esc(time)}</span>` : ''}
@@ -114,16 +119,37 @@ function clockIcon() {
 function titleView(app) {
   const started = app.data.flags.started;
   const cleared = Boolean(app.data.fights?.[2]?.won);
+  const wing = trackLabel(app.data.track);
+  const picker = `<p class="wing-prompt">Choose which section to practice tonight:</p>
+    <div class="wing-picker" role="group" aria-label="Choose Fiction or Nonfiction">
+      <button class="wing-card is-fiction" data-act="start" data-track="fiction" data-key="start-fiction">
+        <span class="wing-spine">FIC / A\u2013Z</span>
+        <span class="wing-title">Fiction</span>
+        <span class="wing-desc">Order story books A to Z by the author\u2019s last name.</span>
+      </button>
+      <button class="wing-card is-nonfiction" data-act="start" data-track="nonfiction" data-key="start-nonfiction">
+        <span class="wing-spine">000\u2013999</span>
+        <span class="wing-title">Nonfiction</span>
+        <span class="wing-desc">Order fact books from lowest to highest Dewey number.</span>
+      </button>
+    </div>`;
+  const resumeBar = `<div class="resume-box">
+    <p class="wing-prompt">Saved session in progress: <b>${esc(wing)}</b></p>
+    <div class="btn-row">
+      <button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue ${esc(wing)}</button>
+      <button class="btn" data-act="start-over" data-key="start-over">${icon('rotate')}Switch section / Start over</button>
+    </div>
+  </div>`;
   return `<section class="scene scene-title" style="background-image:url('${art('library-room')}')">
     <div class="title-screen">
       <div>
         <h2 class="logo" data-autofocus tabindex="-1">Stacksmiths</h2>
         <p class="sub">One Night in the Library</p>
         <div class="panel">
-          <p>Shelve books by their call numbers. Every book you shelve in order awakens hidden library magic and conjures a guardian made of books.</p>
-          <p class="small">About 30 minutes. No login. Progress saves on this device only.</p>
+          <p>Put books in call-number order. Start on an empty sorting cart and work up to full library shelves to conjure a guardian made of books.</p>
+          ${started ? resumeBar : picker}
+          <p class="small">No login. Progress saves on this device only.</p>
           <div class="btn-row">
-            ${started ? `<button class="btn btn-primary" data-act="resume-saved" data-key="resume">${icon('play')}Continue</button><button class="btn" data-act="start-over" data-key="start-over">${icon('rotate')}Start over</button>` : `<button class="btn btn-primary" data-act="start" data-key="start">${icon('play')}Begin</button>`}
             ${cleared ? `<button class="btn btn-brass" data-act="start-audit" data-key="title-audit">${icon('sparkle')}Bonus: Shelf Audit</button><button class="btn" data-act="modal" data-modal="guide" data-key="title-guide">${icon('book')}Field Guide</button>` : ''}
             <button class="btn" data-act="modal" data-modal="teacher" data-key="open-teacher">${icon('key')}Teacher tools</button>
             <button class="btn" data-act="modal" data-modal="settings" data-key="open-settings-title">${icon('gear')}Settings</button>
@@ -174,8 +200,7 @@ function libraryContent(app) {
   if (s === 'lookup') return requestPane(app);
   const r = app.roundId() || BEAT_BACKDROP[s];
   const locked = !app.roundId();
-  if (r === 'r1') return sortPane(app, locked);
-  return shelfPane(app, ROUNDS[r].set, { locked, round: r });
+  return shelfPane(app, app.setIdForRound(r), { locked, round: r });
 }
 
 function botMood(app) {
@@ -201,6 +226,7 @@ function benchPane(app) {
   const preReveal = beforeReveal(app);
   const ghost = !preReveal && r && !app.data.pendingChoice ? nextSlot(b, r) : null;
   const built = ALL_PARTS.filter((x) => b.parts[x]).length;
+  const totalBooks = totalBooksBuilt(b);
   const tname = b.frame
     ? typeName(b.frame, b.core)
     : beforeBlueprint(app)
@@ -209,13 +235,18 @@ function benchPane(app) {
   // Several parts can arrive at once (Round 1): hide every arriving slot.
   let svg = botFor(app, { ghost });
   for (const slot of app.ui.arriving.slice(0, -1)) svg = svg.replace(`class="part" data-slot="${slot}"`, `class="part arriving" data-slot="${slot}"`);
-  const footNote = preReveal
-    ? 'Only a round rug, a warm lamp, and a quiet alcove.'
-    : ghost
-      ? `${icon('arrowR')}Next correct book conjures: <b>${esc(PART_NAMES[ghost])}</b>`
-      : built
-        ? `${built} book${built === 1 ? '' : 's'} bound in`
-        : 'Only a round rug, a warm lamp, and a quiet alcove.';
+  let footNote;
+  if (preReveal) {
+    footNote = 'Only a round rug, a warm lamp, and a quiet alcove.';
+  } else if (r && ROUNDS[r]?.chargeLabel && partsBuilt(b, r) < ROUNDS[r].count - 1) {
+    footNote = `${icon('arrowR')}Next correct book charges: <b>${esc(ROUNDS[r].chargeLabel)}</b> (${partsBuilt(b, r)} of ${ROUNDS[r].count})`;
+  } else if (ghost) {
+    footNote = `${icon('arrowR')}Next correct book conjures: <b>${esc(PART_NAMES[ghost])}</b>`;
+  } else if (totalBooks) {
+    footNote = `${totalBooks} book${totalBooks === 1 ? '' : 's'} bound in`;
+  } else {
+    footNote = 'Only a round rug, a warm lamp, and a quiet alcove.';
+  }
   return `<div class="bench-wrap">
     <div class="bench-head">
       <h2 class="bench-title">${b.name ? esc(b.name) : 'The reading alcove'}</h2>
@@ -239,29 +270,51 @@ function buildChips(app) {
   return `<div class="build-box">${style}<ul class="build-chips">${chips.join('')}</ul></div>`;
 }
 
-function lensHTML(app, id, { isSort = false, isAudit = false } = {}) {
+function lensHTML(app, id, { isEmptyCart = false, isAudit = false } = {}) {
   if (!id) return '';
   const b = app.books[id];
-  const help = isSort
-    ? 'Holding this book. Click a section bin below (or drag it there). Esc puts it down.'
-    : isAudit
-      ? 'Holding this book. Hover or tab across shelf gaps to compare the deciding mark. Esc puts it down.'
+  const help = isAudit
+    ? 'Holding this book. Hover or tab across shelf gaps to compare the deciding mark. Esc puts it down.'
+    : isEmptyCart
+      ? 'Holding this book. Click a spot on the sorting cart below (or drag it there). Esc puts it down.'
       : 'Holding this book. Choose a gap on the shelf, or send it back to the cart. Esc puts it down.';
   return `<div class="lens ${app.data.settings.magnifier ? 'big' : ''}" aria-hidden="true">
     <div class="lens-label">${labelHTML(b.callNumber)}</div>
-    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div>${isSort ? '' : '<div class="lens-compare-slot"></div>'}<div class="small">${help}</div></div>
+    <div class="lens-meta"><div class="title">${esc(b.title)}</div><div>by ${esc(b.author)}</div><div class="lens-compare-slot"></div><div class="small">${help}</div></div>
   </div>`;
 }
 
-const SET_TIP = { fic5: null, near7: 'nearMatch', dewey5: 'deweyWhole', decimal7: 'deweyDecimal' };
+const SET_TIP = {
+  ficE2: 'ficEmpty',
+  ficE3: 'ficSecond',
+  ficE4: 'ficSecond',
+  ficE5: 'ficNear',
+  near7: 'ficNear',
+  dewE2: 'dewEmpty',
+  dewE3: 'dewTens',
+  dewE4: 'dewDecimal',
+  dewE5: 'dewDecimal',
+  decimal7: 'dewDecimal',
+};
 
 function coachHTML(app, setId, locked) {
   if (locked) return '';
   const f = app.data.flags;
+  if (setId === 'ficE1') {
+    return `<div class="coach">${icon('info')}<div><b>Start here (Empty Cart).</b> Click or drag any book below onto the empty sorting cart, then line all 3 up A to Z by the author\u2019s last name. Ignore the title.</div></div>`;
+  }
+  if (setId === 'dewE1') {
+    return `<div class="coach">${icon('info')}<div><b>Start here (Empty Cart).</b> Click or drag any book below onto the empty sorting cart, then line all 3 up from lowest to highest Dewey number. Ignore the title.</div></div>`;
+  }
   if (setId === 'fic5') {
-    if (!f.coachPicked) return `<div class="coach">${icon('info')}<div><b>Start here.</b> Click (or drag) <b>FIC / RIV</b> from the cart. ${esc(NOTEBOOK.firstBook)}</div></div>`;
+    if (!f.coachPicked) return `<div class="coach">${icon('info')}<div><b>Level up: Stocked Shelf!</b> Books are already on this shelf. Click (or drag) <b>FIC / RIV</b> from the cart and compare it with the books already shelved.</div></div>`;
     if (!f.coachPlaced) return `<div class="coach">${icon('info')}<div>RIV starts with R, like REY and ROB. Compare the <b>second</b> letter: I comes after E and before O. Choose the outlined gap between <b>FIC / REY</b> and <b>FIC / ROB</b>.</div></div>`;
-    return '';
+    return `<div class="vale-card"><b>Ms. Vale\u2019s notebook:</b> ${esc(NOTEBOOK.ficStocked)}</div>`;
+  }
+  if (setId === 'dewey5') {
+    if (!f.coachPicked) return `<div class="coach">${icon('info')}<div><b>Level up: Stocked Shelf!</b> Books are already on this shelf. Click (or drag) <b>551 / JIN</b> from the cart and compare it with the Dewey numbers already shelved.</div></div>`;
+    if (!f.coachPlaced) return `<div class="coach">${icon('info')}<div>551 is higher than 520 and lower than 629. Choose the outlined gap between <b>520 / DIA</b> and <b>629 / EME</b>.</div></div>`;
+    return `<div class="vale-card"><b>Ms. Vale\u2019s notebook:</b> ${esc(NOTEBOOK.dewStocked)}</div>`;
   }
   const tip = SET_TIP[setId];
   return tip ? `<div class="vale-card"><b>Ms. Vale\u2019s notebook:</b> ${esc(NOTEBOOK[tip])}</div>` : '';
@@ -273,61 +326,84 @@ function shelfPane(app, setId, { locked = false, round = null, inFight = false }
   const held = locked ? null : app.ui.held;
   const anchors = new Set(liveAnchors(shelf));
   const books = app.books;
-  const isDewey = /^dew|^dec|^repairD/.test(setId);
+  const isDewey = set.track === 'nonfiction' || /^dew|^dec|^repairD|^repairN/.test(setId);
+  const isEmptyStart = Boolean(set.emptyStart);
   const repaired = app.ui.fight?.repaired || {};
   const done = app.ui.roundDone;
+  const pileLabel = inFight ? 'Scattered by Chaos' : isEmptyStart ? 'Books to put in order' : 'Return cart';
   const cart = `<div>
-    <div class="cart-label">${icon('book')}${inFight ? 'Scattered by Chaos' : 'Return cart'} <span class="cart-left">(${shelf.cart.length} left)</span></div>
-    <div class="cart" data-drop-cart="1" role="group" aria-label="${inFight ? 'Scattered books' : 'Return cart'}">${shelf.cart.length ? shelf.cart.map((id) => spineHTML(books[id], { act: 'pick', pressed: held === id, key: `pick:${id}`, interactive: !locked, extraClass: tutorialPulse(app, setId, id) })).join('') : `<span class="cart-empty">${locked ? 'All shelved.' : 'Cart empty.'}</span>`}</div>
+    <div class="cart-label">${icon('book')}${pileLabel} <span class="cart-left">(${shelf.cart.length} left)</span></div>
+    <div class="cart" data-drop-cart="1" role="group" aria-label="${pileLabel}">${shelf.cart.length ? shelf.cart.map((id) => spineHTML(books[id], { act: 'pick', pressed: held === id, key: `pick:${id}`, interactive: !locked, extraClass: tutorialPulse(app, setId, id) })).join('') : `<span class="cart-empty">${locked ? 'All placed.' : 'All books placed below.'}</span>`}</div>
   </div>`;
   const base = held ? orderWithout(shelf, held) : shelf.order;
   const parts = [];
   const sign = esc(set.shelfName || 'Shelf');
-  base.forEach((id, i) => {
-    if (held) parts.push(gapHTML(app, setId, base, i));
-    const b = books[id];
-    const isAnchor = anchors.has(id);
-    const interactive = !locked && !done && !isAnchor;
-    const good = shelf.eligible.includes(id) && (inFight ? repaired[`${setId}:${id}`] : app.data.build.bookSlot[id]) && isPlacementCorrect(shelf, id, books, app.config);
-    const cls = [
-      app.ui.highlight.includes(id) ? 'neighbor-hint' : '',
-      app.ui.problem === id ? 'problem' : '',
-      app.ui.justPlaced === id ? 'just-placed' : '',
-    ].filter(Boolean).join(' ');
-    parts.push(spineHTML(b, { act: 'pick', pressed: held === id, interactive, extraClass: cls, mark: good ? 'ok' : null, key: `pick:${id}`, label: `${bookAria(b)}${isAnchor ? '. Already shelved.' : ''}${good ? (inFight ? '. Part repaired.' : '. Built into your Stacksmith.') : ''}` }));
-  });
-  if (held) parts.push(gapHTML(app, setId, base, base.length));
+  if (base.length === 0) {
+    if (held) {
+      parts.push(`<button type="button" class="gap gap-empty" data-act="place" data-gap="0" data-key="gap:0" aria-label="Place first on the empty cart">${icon('arrowR')}<span>Place first on the empty cart</span></button>`);
+    } else {
+      parts.push(`<div class="shelf-empty-prompt" role="status">${icon('book')}<span>Empty sorting cart \u2014 pick a book above to place it first.</span></div>`);
+    }
+  } else {
+    base.forEach((id, i) => {
+      if (held) parts.push(gapHTML(app, setId, base, i));
+      const b = books[id];
+      const isAnchor = anchors.has(id);
+      const interactive = !locked && !done && !isAnchor;
+      const credited = inFight
+        ? Boolean(repaired[`${setId}:${id}`])
+        : round === 'r1'
+          ? true
+          : isBookCredited(app.data.build, id);
+      const good = shelf.eligible.includes(id) && credited && isPlacementCorrect(shelf, id, books, app.config);
+      const cls = [
+        app.ui.highlight.includes(id) ? 'neighbor-hint' : '',
+        app.ui.problem === id ? 'problem' : '',
+        app.ui.justPlaced === id ? 'just-placed' : '',
+      ].filter(Boolean).join(' ');
+      parts.push(spineHTML(b, { act: 'pick', pressed: held === id, interactive, extraClass: cls, mark: good ? 'ok' : null, key: `pick:${id}`, label: `${bookAria(b)}${isAnchor ? '. Already shelved.' : ''}${good ? (inFight ? '. Part repaired.' : '. In order.') : ''}` }));
+    });
+    if (held) parts.push(gapHTML(app, setId, base, base.length));
+  }
   const quiz = app.ui.quiz && !locked ? quizHTML(app.ui.quiz) : '';
   const orderHint = isDewey ? 'Left to right, lowest to highest' : 'Left to right, A to Z';
-  const title = inFight ? `Repair shelf: ${set.shelfName}` : `${ROUND_LABEL[round] || ''}: ${set.title}`;
+  const modePill = isEmptyStart
+    ? '<span class="shelf-mode-pill is-empty">Starts empty</span>'
+    : '<span class="shelf-mode-pill is-stocked">Books already on shelf</span>';
+  const title = inFight
+    ? `${isEmptyStart ? 'Repair cart' : 'Repair shelf'}: ${set.shelfName}`
+    : `${ROUND_LABEL[round] || ''}: ${set.title}`;
   return `<div class="pane-inner">
     <h2 class="section-title" tabindex="-1">${esc(title)}</h2>
     ${coachHTML(app, setId, locked)}
     ${quiz}
-    <div class="cart-row ${held ? 'holding' : ''}">${cart}${lensHTML(app, held)}</div>
-    <div class="bookcase ${locked ? 'locked' : ''}">
-      <div class="bookcase-head"><span class="shelf-sign">${sign}</span><span class="small">${orderHint}</span></div>
-      <div class="shelf-row" role="group" aria-label="${sign} shelf, ${base.length} books">${parts.join('')}</div>
+    <div class="cart-row ${held ? 'holding' : ''}">${cart}${lensHTML(app, held, { isEmptyCart: isEmptyStart })}</div>
+    <div class="bookcase ${isEmptyStart ? 'is-empty-cart' : 'is-stocked'} ${locked ? 'locked' : ''}">
+      <div class="bookcase-head"><span class="shelf-sign">${sign}</span>${modePill}<span class="small">${orderHint}</span></div>
+      <div class="shelf-row ${base.length === 0 ? 'is-empty' : ''}" role="group" aria-label="${sign}, ${base.length} books">${parts.join('')}</div>
     </div>
     ${locked ? '' : feedbackHTML(app.ui.feedback)}
     ${locked ? '' : `<div class="actions">
-      ${held ? `<button class="btn btn-small" data-act="unshelve" data-key="unshelve">${icon('undo')}Back to cart</button>` : ''}
+      ${held ? `<button class="btn btn-small" data-act="unshelve" data-key="unshelve">${icon('undo')}Back to pile</button>` : ''}
       <button class="btn btn-small" data-act="hint" data-key="hint" ${done ? 'aria-disabled="true"' : ''}>${icon('hint')}Hint</button>
       <span class="spacer"></span>
-      ${done ? `<button class="btn btn-brass" data-act="continue" data-key="continue">Continue${icon('arrowR')}</button>` : `<button class="btn btn-primary" data-act="check-shelf" data-key="check-shelf" ${shelf.cart.length || app.ui.quiz ? 'aria-disabled="true"' : ''}>${icon('check')}Check Shelf</button>`}
+      ${done ? `<button class="btn btn-brass" data-act="continue" data-key="continue">Continue${icon('arrowR')}</button>` : `<button class="btn btn-primary" data-act="check-shelf" data-key="check-shelf" ${shelf.cart.length || app.ui.quiz ? 'aria-disabled="true"' : ''}>${icon('check')}${isEmptyStart ? 'Check Cart' : 'Check Shelf'}</button>`}
     </div>`}
   </div>`;
 }
 
 function tutorialPulse(app, setId, id) {
-  return setId === 'fic5' && id === SETS.fic5.tutorialBook && !app.data.flags.coachPicked ? 'neighbor-hint' : '';
+  return SETS[setId]?.tutorialBook === id && !app.data.flags.coachPicked ? 'neighbor-hint' : '';
 }
 
 function gapHTML(app, setId, base, i) {
-  const L = base[i - 1] ? formatCallNumber(app.books[base[i - 1]].callNumber) : 'the start of the shelf';
-  const R = base[i] ? formatCallNumber(app.books[base[i]].callNumber) : 'the end of the shelf';
+  const isEmptyStart = Boolean(SETS[setId]?.emptyStart);
+  const surface = isEmptyStart ? 'cart' : 'shelf';
+  const L = base[i - 1] ? formatCallNumber(app.books[base[i - 1]].callNumber) : `the start of the ${surface}`;
+  const R = base[i] ? formatCallNumber(app.books[base[i]].callNumber) : `the end of the ${surface}`;
   let cls = '';
   if (setId === 'fic5' && app.ui.held === SETS.fic5.tutorialBook && !app.data.flags.coachPlaced && base[i - 1] === 'f-rey' && base[i] === 'f-rob') cls = ' coach-gap';
+  if (setId === 'dewey5' && app.ui.held === SETS.dewey5.tutorialBook && !app.data.flags.coachPlaced && base[i - 1] === 'dw1-520' && base[i] === 'dw1-629') cls = ' coach-gap';
   return `<button type="button" class="gap${cls}" data-act="place" data-gap="${i}" data-key="gap:${i}" aria-label="Place between ${esc(L)} and ${esc(R)}">${icon('arrowR')}</button>`;
 }
 
@@ -338,39 +414,8 @@ function quizHTML(q) {
   </div>`;
 }
 
-function sortPane(app, locked) {
-  const held = locked ? null : app.ui.held;
-  const placed = app.data.sort.placed;
-  const set = SETS.sort3;
-  const cart = set.cart.filter((id) => !placed[id]);
-  const cfg = app.config;
-  const binDesc = { fiction: 'FIC', graphic: 'GN', biography: 'BIO', nonfiction: '000\u2013999' };
-  const coach = locked
-    ? ''
-    : held
-      ? `<div class="coach">${icon('info')}<div>Now click the matching section bin below to put <b>${esc(formatCallNumber(BOOKS[held].callNumber))}</b> away.</div></div>`
-      : `<div class="coach">${icon('info')}<div><b>Start here.</b> Click a book on the cart, then click its section bin below — or drag a book straight into a bin.</div></div>`;
-  const bins = set.bins.map((bin) => {
-    const inBin = set.cart.filter((id) => placed[id] === bin);
-    return `<div class="bin ${held ? 'target' : ''}" role="group" aria-label="${esc(cfg.sectionNames[bin])}" data-drop-bin="${bin}">
-      <button class="bin-head ${held ? 'target' : ''}" data-act="bin" data-bin="${bin}" data-key="bin:${bin}" ${held ? '' : 'disabled'}>${esc(cfg.sectionNames[bin])}<small>${binDesc[bin]}</small></button>
-      <div class="bin-books">${inBin.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, extraClass: app.ui.highlight.includes(id) ? 'problem' : '', interactive: !locked })).join('')}</div>
-    </div>`;
-  }).join('');
-  return `<div class="pane-inner">
-    <h2 class="section-title" tabindex="-1">${ROUND_LABEL.r1}: ${esc(set.title)}</h2>
-    ${coach}
-    ${locked ? '' : `<div class="vale-card"><b>Ms. Vale\u2019s notebook</b> (open on the desk): ${esc(NOTEBOOK.sort)}</div>`}
-    <div class="cart-row ${held ? 'holding' : ''}"><div><div class="cart-label">${icon('book')}Return cart <span class="cart-left">(${cart.length} left)</span></div>
-    <div class="cart" role="group" aria-label="Return cart">${cart.length ? cart.map((id) => spineHTML(BOOKS[id], { act: 'pick-sort', pressed: held === id, key: `pick-sort:${id}`, interactive: !locked })).join('') : '<span class="cart-empty">Cart empty.</span>'}</div></div>
-    ${lensHTML(app, held, { isSort: true })}</div>
-    <div class="bins bins-${set.bins.length}">${bins}</div>
-    ${locked ? '' : feedbackHTML(app.ui.feedback)}
-  </div>`;
-}
-
 function requestPane(app) {
-  const r = REQUESTS.chaosHid;
+  const r = requestForTrack(app.data.track);
   return `<div class="pane-inner">
     <h2 class="section-title" tabindex="-1">Where did Chaos hide it?</h2>
     <div class="torn-page" role="group" aria-labelledby="req-ask">
@@ -379,8 +424,8 @@ function requestPane(app) {
     </div>
     <div class="vale-card"><b>Ms. Vale\u2019s notebook:</b> ${esc(NOTEBOOK.lookup)} ${esc(r.hint)}</div>
     <div><button class="btn btn-primary" data-act="modal" data-modal="catalog" data-key="req-catalog">${icon('search')}Open the catalog</button></div>
-    <fieldset class="answer-set"><legend>Where does \u201cBats at Dusk\u201d belong?</legend>
-      ${r.options.map((o) => `<button class="btn answer" data-act="request-answer" data-req="chaosHid" data-id="${o.id}" data-key="req:${o.id}">${esc(o.text)}</button>`).join('')}
+    <fieldset class="answer-set"><legend>Where does \u201c${esc(r.bookTitle)}\u201d belong?</legend>
+      ${r.options.map((o) => `<button class="btn answer" data-act="request-answer" data-req="${esc(r.id)}" data-id="${o.id}" data-key="req:${o.id}">${esc(o.text)}</button>`).join('')}
     </fieldset>
     ${feedbackHTML(app.ui.feedback)}
   </div>`;
@@ -463,7 +508,7 @@ function nameOverlay(app) {
 }
 
 function beatOverlay(app, key) {
-  const b = BEATS[key];
+  const b = beatText(key, app.data.track);
   if (!b) return '';
   const warn = key === 'warning';
   return `<div class="overlay beat beat-${key}" role="dialog" aria-modal="false" aria-labelledby="ov-title">
@@ -495,7 +540,7 @@ function blueprintSketch() {
 
 // ============================================================ ready card
 function readyView(app, n) {
-  const ft = FIGHT_TEXT[n];
+  const ft = fightText(n, app.data.track);
   const b = app.data.build;
   const o = app.offers;
   const row = (kind, label, ids, current, nameOf) => `<div class="swap-row" role="group" aria-label="${esc(label)}">
@@ -533,7 +578,7 @@ function fightView(app) {
   const f = app.ui.fight;
   if (!f) return titleView(app);
   const s = f.state;
-  const ft = FIGHT_TEXT[f.n];
+  const ft = fightText(f.n, app.data.track);
   const build = f.lab ? f.build : app.data.build;
   const pct = Math.round((s.hp / s.maxHp) * 100);
   const mood = app.ui.mood || (s.phase === 'won' ? 'happy' : 'awake');
@@ -553,7 +598,9 @@ function fightView(app) {
       <div class="btn-row"><button class="btn btn-primary" data-act="fight-done" data-key="fight-done">${f.lab ? 'Back to title' : 'Continue'}${icon('arrowR')}</button>${f.lab ? '<button class="btn" data-act="lab-reset" data-key="lab-reset">Defend again</button>' : ''}</div>
     </div>`;
   } else if (s.phase === 'repair') {
-    panel = `<div class="repair-alert" role="alert">${icon('warn')}<div><b>Repairs needed!</b> Chaos scattered ${s.repair.size} books. Shelve each one correctly to snap a part back on. ${s.build.core === 'quill' ? 'Quill Core: your Power Move charges after 2 books.' : `Your Power Move charges when the shelf is fixed.`}</div></div>
+    const repSet = SETS[s.repair.set];
+    const repVerb = repSet?.emptyStart ? 'Put each one in order on the empty cart' : 'Shelve each one correctly';
+    panel = `<div class="repair-alert" role="alert">${icon('warn')}<div><b>Repairs needed!</b> Chaos scattered ${s.repair.size} books. ${repVerb} to snap a part back on. ${s.build.core === 'quill' ? 'Quill Core: your Power Move charges after 2 books.' : 'Your Power Move charges when the books are in order.'}</div></div>
       ${f.lab ? `<div class="btn-row"><button class="btn btn-small" data-act="lab-repair" data-key="lab-repair">Auto-complete repair (Defense Lab)</button></div>` : ''}
       ${shelfPane(app, s.repair.set, { inFight: true })}`;
   } else {
@@ -694,7 +741,8 @@ function labControls(app) {
 function endView(app) {
   const b = app.data.build;
   const st = app.data.stats;
-  const books = Object.keys(b.bookSlot).length;
+  const books = totalBooksBuilt(b);
+  const wing = trackLabel(app.data.track);
   const auditNote = st.audits ? ` Bonus shelf audits cleared: ${st.audits}.` : '';
   return `<section class="scene scene-end" style="background-image:url('${art('sunrise-vale')}')">
     <div class="panel end-panel">
@@ -703,7 +751,7 @@ function endView(app) {
       <p class="quote">${esc(ENDING.quote)}</p>
       <p>${esc(ENDING.after)}</p>
       <p class="quote">${esc(ENDING.quote2)}</p>
-      <p class="small">${esc(b.name || 'Your Stacksmith')}, ${aOrAn(typeName(b.frame, b.core))} ${esc(typeName(b.frame, b.core))}, was built from ${books} books you shelved tonight. Section choices: ${st.section.right} right. Shelf placements: ${st.order.right} right, ${st.order.wrong} fixed along the way. Repair books: ${st.repairs}.${auditNote}</p>
+      <p class="small">${esc(b.name || 'Your Stacksmith')}, ${aOrAn(typeName(b.frame, b.core))} ${esc(typeName(b.frame, b.core))}, was built from ${books} ${esc(wing)} books you put in order tonight. Placements: ${st.order.right} right, ${st.order.wrong} fixed along the way. Repair books: ${st.repairs}.${auditNote}</p>
       <div class="btn-row">
         <button class="btn btn-brass" data-act="card" data-key="make-card">${icon('card')}Make my Bot Card</button>
         <button class="btn btn-primary" data-act="start-audit" data-key="end-audit">${icon('sparkle')}Bonus: Shelf Audit</button>
@@ -719,6 +767,8 @@ function cardView(app) {
   const f = FRAME_BY_ID[b.frame];
   const c = CORE_BY_ID[b.core];
   const ids = ALL_PARTS.map((s) => b.parts[s]).filter(Boolean);
+  const totalBooks = totalBooksBuilt(b);
+  const wing = trackLabel(app.data.track);
   const moves = [
     ...b.attacks.map((id) => `<li>${moveGlyph('attack', 22)}<b>${esc(b.upgrade === id ? ATTACK_BY_ID[id].up : ATTACK_BY_ID[id].name)}</b>${b.upgrade === id ? ' <span class="card-up">FINAL FORM</span>' : ''}</li>`),
     ...b.defenses.map((id) => `<li>${moveGlyph('defense', 22)}<b>${esc(b.upgrade === id ? DEFENSE_BY_ID[id].up : DEFENSE_BY_ID[id].name)}</b>${b.upgrade === id ? ' <span class="card-up">FINAL FORM</span>' : ''}</li>`),
@@ -741,7 +791,7 @@ function cardView(app) {
     ${app.ui.feedback ? `<div class="no-print card-feedback">${feedbackHTML(app.ui.feedback)}</div>` : ''}
     <article class="bot-card" aria-labelledby="card-name" style="--trim:${TRIM_BY_ID[b.trim]?.color || '#E4B64F'}">
       <header>
-        <p class="card-kicker">Stacksmith Collectible Bot Card</p>
+        <p class="card-kicker">Stacksmith Collectible Bot Card \u00b7 ${esc(wing)} Wing</p>
         <h2 id="card-name" tabindex="-1">${esc(b.name || 'Unnamed Stacksmith')}</h2>
         <p class="card-type">${esc(typeName(b.frame, b.core))}</p>
       </header>
@@ -755,7 +805,7 @@ function cardView(app) {
           <div class="card-meta"><span><b>Trim:</b> ${esc(TRIM_BY_ID[b.trim]?.name || 'Brass')}</span><span class="card-serial">${esc(botSerial(b))}</span></div>
         </div>
       </div>
-      <footer><p><b>Built from ${ids.length} books shelved in one night:</b></p><p class="card-books">${ids.map((id) => `<span style="--c:${app.books[id]?.color}">${esc(shortLabel(app.books[id]))}</span>`).join('')}</p></footer>
+      <footer><p><b>Built from ${totalBooks} ${esc(wing)} books organized in one night (${ids.length} bound parts):</b></p><p class="card-books">${ids.map((id) => `<span style="--c:${app.books[id]?.color}">${esc(shortLabel(app.books[id]))}</span>`).join('')}</p></footer>
     </article>
   </div>`;
 }
@@ -840,12 +890,17 @@ function auditView(app) {
 
 // ============================================================ print fallback
 function printView(app) {
-  const ids = [...SETS.fic5.anchors, ...SETS.fic5.cart];
+  const isNF = app.data.track === 'nonfiction';
+  const set = isNF ? SETS.dewey5 : SETS.fic5;
+  const ids = [...set.anchors, ...set.cart];
   const labels = ids.map((id) => BOOKS[id]).map((b) => `<div class="print-label">${parseCallNumber(b.callNumber).map((l) => `<span>${esc(l)}</span>`).join('')}</div>`).join('');
+  const rule = isNF
+    ? 'Check: read each Dewey number lowest to highest (compare decimals one digit at a time).'
+    : 'Check: read each label top to bottom. FIC, then the author label letter by letter.';
   return `<div class="print-page">
     <div class="no-print btn-row"><button class="btn btn-primary" onclick="window.print()">${icon('print')}Print</button><button class="btn" data-act="title" data-key="print-back" data-autofocus>Back</button></div>
-    <h2>Physical shelf activity (90 seconds)</h2>
-    <ol><li>Cut out the spine labels. Shuffle them.</li><li>In pairs, line them up left to right as they would sit on a fiction shelf.</li><li>Check: read each label top to bottom. FIC, then the author label letter by letter.</li><li>Explain one placement out loud using its two neighbors.</li></ol>
+    <h2>Physical shelf activity \u2014 ${isNF ? 'Nonfiction' : 'Fiction'} (90 seconds)</h2>
+    <ol><li>Cut out the spine labels. Shuffle them.</li><li>In pairs, line them up left to right as they would sit on a ${isNF ? 'nonfiction' : 'fiction'} shelf.</li><li>${rule}</li><li>Explain one placement out loud using its two neighbors.</li></ol>
     <div class="print-labels">${labels}</div>
   </div>`;
 }
@@ -870,7 +925,8 @@ function modalView(app) {
 function catalogModal(app) {
   const recs = searchCatalog(app.catalog(), app.ui.query, app.ui.field);
   const card = app.data.settings.cardView;
-  return `<div class="field"><label for="cat-q">Search by title or author</label><input id="cat-q" type="search" data-input="query" data-key="cat-q" data-autofocus value="${esc(app.ui.query)}" autocomplete="off" placeholder="Try: bats, or Finn"></div>
+  const req = requestForTrack(app.data.track);
+  return `<div class="field"><label for="cat-q">Search by title or author</label><input id="cat-q" type="search" data-input="query" data-key="cat-q" data-autofocus value="${esc(app.ui.query)}" autocomplete="off" placeholder="${esc(req.placeholder || 'Try: bats, or Finn')}"></div>
     <div class="radio-row" role="radiogroup" aria-label="Search in">${[['any', 'Title or author'], ['title', 'Title'], ['author', 'Author']].map(([v, t]) => `<label><input type="radio" name="field" value="${v}" data-input="field" data-key="field-${v}" ${app.ui.field === v ? 'checked' : ''}>${t}</label>`).join('')}</div>
     <p class="small" aria-live="polite">${app.ui.query ? `${recs.length} record${recs.length === 1 ? '' : 's'} found.` : 'Type to search. Records show the exact printed call number.'}</p>
     ${recs.slice(0, 12).map((r) => `<dl class="record ${card ? 'cardview' : ''}">
@@ -892,7 +948,7 @@ function settingsModal(app) {
     ${chk('magnifier', 'Large label lens', 'Shows the held book\u2019s spine label extra large.')}
     ${chk('cardView', 'Card catalog view', 'Shows catalog records as old-style index cards.')}
     <p class="small">Keyboard: Tab to move, Enter or Space to pick up and place, Esc to put down.</p>
-    <div class="btn-row"><button class="btn" data-act="start-over" data-key="settings-start-over">${icon('rotate')}Start over</button><button class="btn" data-act="modal" data-modal="teacher" data-key="settings-teacher">${icon('key')}Teacher tools</button></div>`;
+    <div class="btn-row"><button class="btn" data-act="start-over" data-key="settings-start-over">${icon('rotate')}Switch section / Start over</button><button class="btn" data-act="modal" data-modal="teacher" data-key="settings-teacher">${icon('key')}Teacher tools</button></div>`;
 }
 
 function teacherModal(app) {
@@ -902,7 +958,7 @@ function teacherModal(app) {
   const cfg = app.config;
   if (t === 'settings') {
     const extra = app.data.teacher.extraPrefixes || {};
-    body = `<p>Rules vary by library. Ask your media specialist to confirm these before adding real labels.</p>
+    body = `<p>Default sections are <b>Fiction (FIC)</b> and <b>Nonfiction (Dewey 000\u2013999)</b>. Add any extra local prefixes your library uses below.</p>
       <table class="data-table"><tr><th>Prefix</th><th>Section</th><th></th></tr>
       ${Object.entries(cfg.sections).map(([p, sec]) => `<tr><td><b>${esc(p)}</b></td><td>${esc(cfg.sectionNames[sec])}</td><td>${extra[p] ? `<button class="btn btn-small" data-act="remove-prefix" data-p="${esc(p)}" data-key="rm-${esc(p)}">Remove</button>` : 'built in'}</td></tr>`).join('')}
       <tr><td><b>000\u2013999</b></td><td>${esc(cfg.sectionNames[cfg.numericSection])}</td><td>built in (decimals compared digit by digit)</td></tr></table>
@@ -913,19 +969,27 @@ function teacherModal(app) {
         <label><input type="radio" name="tb" value="none" data-input="tiebreak" ${app.data.teacher.tieBreak === 'none' ? 'checked' : ''}>Either order is fine (default)</label>
         <label><input type="radio" name="tb" value="title" data-input="tiebreak" ${app.data.teacher.tieBreak === 'title' ? 'checked' : ''}>Break ties by title (ignoring A, An, The)</label></div></fieldset>`;
   } else if (t === 'jump') {
+    const jTrack = app.ui.teacherTrack || app.data.track || 'fiction';
+    const isNF = jTrack === 'nonfiction';
     const stops = [
-      ['round:r1', 'Round 1: Section Sort', 'Sort FIC, GN, and 599.34 into bins'],
-      ['round:r2', 'Round 2: Fiction First Letters', 'Shelve Fiction P\u2013T + guided quick check'],
-      ['round:r3', 'Round 3: Fiction Near-Matches', 'Tricky MAC / MAE / MCA / SMI labels'],
-      ['ready:1', 'Defend 1: Dog-Ear', 'Ready card & Dog-Ear entrance cutscene'],
-      ['lookup', 'Catalog Lookup', 'Search the catalog for \u201cBats at Dusk\u201d'],
-      ['round:r5', 'Round 4: Dewey Hundreds & Tens', 'Nonfiction 000\u2013999 whole numbers'],
-      ['round:r6', 'Round 5: Dewey Decimal Traps', 'Nonfiction 599s digit by digit'],
-      ['ready:2', 'Defend 2: Chaos Whirlwind', 'Final Form guardian vs Chaos'],
+      ['round:r1', 'Round 1: Empty Cart (3 books)', isNF ? '3 spread-out Dewey hundreds on an empty cart' : '3 spread-out Fiction authors on an empty cart'],
+      ['round:r2', 'Round 2: Empty Cart (4 books)', isNF ? '4 Dewey hundreds (004\u2013932) on an empty cart' : '4 Fiction authors on an empty cart'],
+      ['round:r3', 'Round 3: Empty Cart (5 books)', isNF ? '5 hundreds & tens on an empty cart' : '5 authors with first shared letter on an empty cart'],
+      ['round:r4', 'Round 4: Empty Cart (6 books)', isNF ? '6 first-decimal books (594\u2013599.4) on an empty cart' : '6 second-letter pairs on an empty cart'],
+      ['round:r5', 'Round 5: Empty Cart (7 books)', isNF ? '7 decimal traps (599\u2013599.9) on an empty cart' : '7 near-match authors (MAB\u2013SMY) on an empty cart'],
+      ['ready:1', 'Defend 1: Dog-Ear', 'Ready card & Dog-Ear entrance (empty-cart repairs)'],
+      ['lookup', 'Catalog Lookup', isNF ? 'Look up \u201cBats at Dusk\u201d (599.4 / FIN)' : 'Look up \u201cThe Clockmaker\u2019s Cat\u201d (FIC / KOW)'],
+      ['round:r6', 'Round 6: Stocked Shelf (5 books)', isNF ? 'Insert 5 books onto stocked 000\u2013999 shelf + quick check' : 'Insert 5 books onto stocked Fiction P\u2013T shelf + quick check'],
+      ['round:r7', 'Round 7: Stocked Shelf (7 books)', isNF ? 'Insert 7 decimal books onto stocked 599s shelf' : 'Insert 7 near-matches onto stocked Fiction M\u2013S shelf'],
+      ['ready:2', 'Defend 2: Chaos Whirlwind', 'Final Form guardian vs Chaos (stocked-shelf repairs)'],
       ['audit', 'Bonus: Shelf Audit', 'Spot 3 misplaced books (Fiction & Dewey)'],
     ];
-    body = `<p>Jump straight to any skill beat for whole-class projector modeling. A sample Stacksmith is prepared up to that point so you can demonstrate immediately.</p>
-      <div class="jump-grid">${stops.map(([target, label, desc]) => `<button class="jump-btn" data-act="teacher-jump" data-target="${target}" data-key="jump:${target}"><b>${esc(label)}</b><span>${esc(desc)}</span></button>`).join('')}</div>`;
+    body = `<p>Jump straight to any skill beat for whole-class projector modeling. Choose Fiction or Nonfiction first:</p>
+      <div class="audit-bar" role="group" aria-label="Lesson jump section" style="margin-bottom:8px">
+        <button class="btn btn-small" data-act="teacher-track" data-track="fiction" data-key="ttrack-fiction" aria-pressed="${!isNF}">Fiction (FIC / A\u2013Z)</button>
+        <button class="btn btn-small" data-act="teacher-track" data-track="nonfiction" data-key="ttrack-nonfiction" aria-pressed="${isNF}">Nonfiction (Dewey)</button>
+      </div>
+      <div class="jump-grid">${stops.map(([target, label, desc]) => `<button class="jump-btn" data-act="teacher-jump" data-target="${target}" data-track="${jTrack}" data-key="jump:${target}"><b>${esc(label)}</b><span>${esc(desc)}</span></button>`).join('')}</div>`;
   } else if (t === 'csv') {
     const c = app.ui.csv;
     body = `<p>Add your own catalog records. They appear in the catalog search tool so students can look up your real books. Nothing leaves this device. Do not include student or patron information.</p>
@@ -940,16 +1004,18 @@ function teacherModal(app) {
   } else if (t === 'progress') {
     const st = app.data.stats;
     const b = app.data.build;
-    const rounds = ROUND_ORDER.map((r) => `<tr><td>${ROUND_LABEL[r]}: ${esc(SETS[ROUNDS[r].set].title)}</td><td colspan="2">${partsBuilt(b, r)} of ${ROUNDS[r].slots.length} books</td></tr>`).join('');
+    const rounds = ROUND_ORDER.map((r) => {
+      const set = SETS[roundSetId(r, app.data.track)];
+      return `<tr><td>${ROUND_LABEL[r]}: ${esc(set.title)}</td><td colspan="2">${partsBuilt(b, r)} of ${ROUNDS[r].count} books</td></tr>`;
+    }).join('');
     const fights = [1, 2].map((n) => `<tr><td>Defend ${n}: ${esc(FIGHT_TEXT[n].name)}</td><td colspan="2">${app.data.fights[n]?.won ? `Defended in ${app.data.fights[n].moves} turns` : 'Not yet'}</td></tr>`).join('');
-    body = `<p>This session, on this device only. Nothing is sent anywhere.</p>
+    body = `<p>This session (${esc(trackLabel(app.data.track))} Wing), on this device only. Nothing is sent anywhere.</p>
       <table class="data-table"><tr><th>Skill</th><th>Right</th><th>To fix</th></tr>
-      <tr><td>Section choices (which section)</td><td>${st.section.right}</td><td>${st.section.wrong}</td></tr>
-      <tr><td>Order choices (where on the shelf)</td><td>${st.order.right}</td><td>${st.order.wrong}</td></tr>
+      <tr><td>Order choices (cart &amp; shelf)</td><td>${st.order.right}</td><td>${st.order.wrong}</td></tr>
       <tr><td>Catalog lookups</td><td>${st.lookups.right}</td><td>${st.lookups.wrong}</td></tr>
       <tr><td>Explanations</td><td>${st.explain.right}</td><td>${st.explain.wrong}</td></tr>
       <tr><td>Hints used</td><td colspan="2">${st.hints}</td></tr>
-      <tr><td>Repair books shelved</td><td colspan="2">${st.repairs}</td></tr>
+      <tr><td>Repair books placed</td><td colspan="2">${st.repairs}</td></tr>
       <tr><td>Bonus shelf audits cleared</td><td colspan="2">${st.audits || 0}</td></tr>
       ${rounds}${fights}
       <tr><td>Stacksmith</td><td colspan="2">${b.frame ? esc(`${b.name || 'Unnamed'}, ${typeName(b.frame, b.core)}`) : 'Not built yet'}</td></tr></table>

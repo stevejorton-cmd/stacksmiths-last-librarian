@@ -67,19 +67,20 @@ async function audit(page, label, { actionsVisible = false } = {}) {
 }
 
 /** Jump straight to a step with a believable build (parts from all earlier rounds). */
-async function jump(page, step, { pending = null, through = null } = {}) {
-  await page.evaluate(async ({ step, pending, through }) => {
+async function jump(page, step, { pending = null, through = null, track = 'fiction' } = {}) {
+  await page.evaluate(async ({ step, pending, through, track }) => {
     const a = globalThis.__stacksmiths;
     const B = await import(new URL('src/logic/build.js', location.href).href);
     const { SETS } = await import(new URL('src/data/books.js', location.href).href);
+    a.data.track = track;
     const o = a.offers;
     let b = { ...B.createBuild(), frame: o.frame[0], core: o.core[0], attacks: [o.attack[0]], defenses: [o.defense[0]], name: a.nameChoices()[0], trim: 'copper' };
     const upto = through ? B.ROUND_ORDER.indexOf(through) : B.ROUND_ORDER.length - 1;
-    for (const r of B.ROUND_ORDER.slice(0, upto + 1)) for (const id of SETS[B.ROUNDS[r].set].cart) b = B.assignPart(b, r, id).build;
-    if (!through || B.ROUND_ORDER.indexOf(through) >= 3) b.attacks = [o.attack[0], o.attack[1]];
+    for (const r of B.ROUND_ORDER.slice(0, upto + 1)) for (const id of SETS[B.roundSetId(r, track)].cart) b = B.assignPart(b, r, id).build;
+    if (!through || B.ROUND_ORDER.indexOf(through) >= 5) b.attacks = [o.attack[0], o.attack[1]];
     if (!through) b.upgrade = o.attack[0];
     a.data.build = b;
-    for (const k of ['r2:frame', 'r2:core', 'r3:attack', 'r3:defense', 'r3:name', 'r5:learn', 'r6:upgrade']) a.data.made[k] = true;
+    for (const k of ['r2:frame', 'r2:core', 'r3:attack', 'r3:defense', 'r5:name', 'r6:learn', 'r7:upgrade']) a.data.made[k] = true;
     a.data.flags.started = true;
     a.data.flags.coachPicked = true;
     a.data.flags.coachPlaced = true;
@@ -87,11 +88,11 @@ async function jump(page, step, { pending = null, through = null } = {}) {
     a.go(step);
     a.data.pendingChoice = pending;
     a.render();
-  }, { step, pending, through });
+  }, { step, pending, through, track });
   await page.waitForTimeout(80);
 }
 
-const roundBefore = { r2: 'r1', r3: 'r2', r5: 'r3', r6: 'r5' };
+const roundBefore = { r2: 'r1', r3: 'r2', r4: 'r3', r5: 'r4', r6: 'r5', r7: 'r6' };
 
 // ------------------------------------------------------------ 1. Screens at every Chromebook size
 for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { width: 683, height: 384 }]) {
@@ -103,21 +104,28 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   await page.reload();
   if (vp.width === 1366) {
     check(await page.evaluate(() => globalThis.__stacksmiths.data.settings.sound === false), 'Sound is off by default');
+    const wingCount = await page.$$eval('.wing-card', (els) => els.length);
+    check(wingCount === 2, `Title screen shows dead-simple 2-choice Fiction/Nonfiction picker (${wingCount})`);
+    const titleTxt = (await page.textContent('.title-screen')) || '';
+    check(!/\bGN\b|Graphic Novel|Biography/i.test(titleTxt), 'Title screen omits GN and Biography');
   }
   await audit(page, `${tag} title`);
-  await page.click('[data-key="start"]');
+  if (!narrow) await page.screenshot({ path: `${SHOTS}/${tag}-title-picker.png` });
+  await page.click('[data-key="start-fiction"]');
   await audit(page, `${tag} intro 0`);
   await page.click('[data-key="intro-next-0"]');
   await audit(page, `${tag} intro 1`);
 
-  // Round 1 holding a book
+  // Round 1 (Empty Cart · 3 books) holding a book
   await jump(page, 'round:r1');
-  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.build = { ...a.data.build, parts: {}, bookSlot: {}, frame: null, core: null, attacks: [], defenses: [], name: null }; a.data.made = {}; a.render(); });
-  await page.click('.cart [data-act="pick-sort"] >> nth=0');
-  await audit(page, `${tag} round 1 holding`);
-  if (!narrow) await page.screenshot({ path: `${SHOTS}/${tag}-r1.png` });
+  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.build = { ...a.data.build, parts: {}, bookSlot: {}, gilded: {}, frame: null, core: null, attacks: [], defenses: [], name: null }; a.data.made = {}; a.render(); });
+  check(Boolean(await page.$('.bookcase.is-empty-cart .shelf-empty-prompt')), `${tag} round 1 starts with an empty sorting cart`);
+  await page.click('.cart [data-act="pick"] >> nth=0');
+  check(Boolean(await page.$('.gap.gap-empty')), `${tag} round 1 shows wide empty-cart drop zone while holding first book`);
+  await audit(page, `${tag} round 1 holding`, { actionsVisible: !narrow });
+  if (!narrow) await page.screenshot({ path: `${SHOTS}/${tag}-r1-empty-cart.png` });
 
-  for (const r of ['r2', 'r3', 'r5', 'r6']) {
+  for (const r of ['r2', 'r3', 'r4', 'r5', 'r6', 'r7']) {
     await jump(page, `round:${r}`, { through: roundBefore[r] });
     await audit(page, `${tag} round ${r}`, { actionsVisible: !narrow });
     await page.click('.cart [data-act="pick"] >> nth=0');
@@ -128,23 +136,23 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
         return [...document.querySelectorAll('.gap, .shelf-row .spine')].every((el) => el.getBoundingClientRect().bottom <= barTop + 1);
       });
       check(shelfVisible, `${tag} round ${r}: every gap and spine visible above actions while holding a book`);
-      await page.screenshot({ path: `${SHOTS}/${tag}-${r}-holding.png` });
+      if (r === 'r5' || r === 'r6') await page.screenshot({ path: `${SHOTS}/${tag}-${r}-holding.png` });
     }
   }
-  // Tutorial quiz (Round 2) must not hide behind the action bar
+  // Tutorial quiz (Round 6 stocked shelf) must not hide behind the action bar
   await page.evaluate(async () => {
     const a = globalThis.__stacksmiths;
     const { explainQuiz } = await import(new URL('src/logic/shelf.js', location.href).href);
-    a.go('round:r2');
+    a.go('round:r6');
     const sh = a.data.shelves.fic5;
     a.ui.quiz = { kind: 'tutorial', ...explainQuiz({ ...sh, order: [...sh.order, sh.cart[0]], cart: sh.cart.slice(1) }, sh.cart[0], a.books, a.config) };
     a.render();
   });
-  await audit(page, `${tag} round 2 quiz`, { actionsVisible: !narrow });
+  await audit(page, `${tag} round 6 quiz`, { actionsVisible: !narrow });
 
   // Choice overlays
-  for (const [round, kind] of [['r2', 'frame'], ['r2', 'core'], ['r3', 'attack'], ['r3', 'defense'], ['r5', 'learn'], ['r6', 'upgrade'], ['r3', 'name']]) {
-    await jump(page, `round:${round}`, { pending: { round, kind }, through: kind === 'name' ? 'r3' : roundBefore[round] });
+  for (const [round, kind] of [['r2', 'frame'], ['r2', 'core'], ['r3', 'attack'], ['r3', 'defense'], ['r5', 'name'], ['r6', 'learn'], ['r7', 'upgrade']]) {
+    await jump(page, `round:${round}`, { pending: { round, kind }, through: kind === 'name' ? 'r5' : roundBefore[round] });
     check(await page.$('.overlay'), `${tag} ${kind} overlay shows`);
     if (kind === 'name') check(!(await page.$('.overlay input[type="text"], .overlay textarea')), 'Names are picked, never typed');
     await audit(page, `${tag} choice ${kind}`);
@@ -155,14 +163,14 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
 
   // Beats
   for (const key of ['reveal', 'blueprint', 'wake', 'warning', 'note', 'retreat', 'dawn']) {
-    await jump(page, `beat:${key}`, { through: { reveal: 'r1', blueprint: 'r1', wake: 'r3', warning: 'r3', note: 'r3', retreat: 'r3', dawn: null }[key] });
+    await jump(page, `beat:${key}`, { through: { reveal: 'r1', blueprint: 'r1', wake: 'r5', warning: 'r5', note: 'r5', retreat: 'r5', dawn: null }[key] });
     await audit(page, `${tag} beat ${key}`);
   }
 
   // Lookup, Ready, fights
-  await jump(page, 'lookup', { through: 'r3' });
+  await jump(page, 'lookup', { through: 'r5' });
   await audit(page, `${tag} lookup`);
-  await jump(page, 'ready:1', { through: 'r3' });
+  await jump(page, 'ready:1', { through: 'r5' });
   check(Boolean(await page.$('.ready .foe-thumb svg.foe-dogear')), `${tag} ready 1 renders animated Dog-Ear SVG`);
   await audit(page, `${tag} ready 1`, { actionsVisible: !narrow });
   await page.click('[data-key="begin-fight"]');
@@ -185,7 +193,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     await page.waitForFunction(() => !globalThis.__stacksmiths.ui.animating, { timeout: 6000 });
   }
   check(sawAnimatedVfx, `${tag} fight 1 plays choreographed combat animations`);
-  check(await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.phase === 'repair'), `${tag} fight 1 reaches a repair shelf`);
+  check(await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.phase === 'repair'), `${tag} fight 1 reaches a repair cart`);
   await audit(page, `${tag} fight 1 repair`, { actionsVisible: !narrow });
   await page.click('.cart [data-act="pick"] >> nth=0');
   await audit(page, `${tag} fight 1 repair holding`, { actionsVisible: !narrow });
@@ -216,7 +224,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
 {
   const { ctx, page } = await openPage({ width: 1366, height: 768 });
   await page.goto(BASE);
-  await jump(page, 'beat:warning', { through: 'r3' });
+  await jump(page, 'beat:warning', { through: 'r5' });
   const a = await page.$eval('.alarm-wash', (el) => { const cs = getComputedStyle(el); return { name: cs.animationName, dur: parseFloat(cs.animationDuration), dir: cs.animationDirection }; });
   const flashesPerSecond = a.dir === 'alternate' ? 1 / (2 * a.dur) : 1 / a.dur;
   check(a.name === 'alarm-pulse', `Warning wash animates (${a.name})`);
@@ -228,7 +236,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   const inApp = await page.$eval('.alarm-wash', (el) => ({ name: getComputedStyle(el).animationName, op: Number(getComputedStyle(el).opacity) }));
   check(inApp.name === 'none' && inApp.op > 0.5, `Reduce motion setting: steady red glow (${inApp.name}, ${inApp.op})`);
   // Under Reduce Motion, fight moves resolve synchronously without animation lock
-  await jump(page, 'ready:1', { through: 'r3' });
+  await jump(page, 'ready:1', { through: 'r5' });
   await page.click('[data-key="begin-fight"]');
   const beforeTurn = await page.evaluate(() => globalThis.__stacksmiths.ui.fight.state.turn);
   await page.click('[data-act="move"] >> nth=0');
@@ -237,7 +245,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   await ctx.close();
   const r = await openPage({ width: 1366, height: 768 }, { reducedMotion: 'reduce' });
   await r.page.goto(BASE);
-  await jump(r.page, 'beat:warning', { through: 'r3' });
+  await jump(r.page, 'beat:warning', { through: 'r5' });
   const os = await r.page.$eval('.alarm-wash', (el) => getComputedStyle(el).animationName);
   check(os === 'none', `OS reduced motion: steady red glow (${os})`);
   check(Boolean(await r.page.$('.warning-banner')), 'OS reduced motion: banner still shows');
@@ -280,12 +288,14 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
         if (/NaN|undefined|null/.test(svg)) bad.push(`foe-${n}-${mood}`);
       }
     }
-    return { bad, titlesLie: /titles lie/i.test(NOTEBOOK.firstBook) };
+    return { bad, titlesLie: Object.values(NOTEBOOK).some((t) => /titles lie|\bGN\b|Graphic Novel|Biography/i.test(t)) };
   });
   check(svgAudit.bad.length === 0, `All 10 2.5D frames, gear & foe SVGs render cleanly (${svgAudit.bad.join(', ')})`);
-  check(!svgAudit.titlesLie, 'Notebook copy omits "Titles lie"');
+  check(!svgAudit.titlesLie, 'Notebook copy omits "Titles lie", GN, and Biography');
 
   await page.click('[data-key="open-teacher"]');
+  const rulesText = (await page.textContent('.modal')) || '';
+  check(!/\bGN\b|Graphic Novel|Biography/i.test(rulesText), 'Teacher Shelving Rules omits GN and Biography by default');
   await page.click('[data-key="ttab-csv"]');
   await page.fill('[data-input="csv"]', 'title,author,call_number,section,shelf_range,availability,student_name\nBook,Auth,FIC / AUT,fiction,Fiction A,on_shelf,Sam');
   await page.click('[data-key="csv-preview"]');
@@ -319,9 +329,9 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     await page.reload();
     const heroOk = await page.$eval('.hero', (img) => img.complete && img.naturalWidth > 0);
     check(heroOk, 'Standalone: art loads from inside the file');
-    await page.click('[data-key="start"]');
+    await page.click('[data-key="start-nonfiction"]');
     await page.click('[data-key="skip-intro"]');
-    check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r1'), 'Standalone: story starts');
+    check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r1' && globalThis.__stacksmiths.data.track === 'nonfiction'), 'Standalone: Nonfiction track starts cleanly on Round 1 empty cart');
     const benchBg = await page.$eval('.pane-bench', (el) => getComputedStyle(el).backgroundImage);
     check(/url\("data:/.test(benchBg), `Standalone: bench art is embedded (${benchBg.slice(0, 40)})`);
     check(remote.length === 0, `Standalone: zero network requests ${remote.slice(0, 3).join(', ')}`);
@@ -329,30 +339,23 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   }
 }
 
-// ------------------------------------------------------------ 5. No spoilers, Round 1 UX, whole-bin click & drag-and-drop
+// ------------------------------------------------------------ 5. No spoilers, Empty Cart Round 1 drag-and-drop & Stocked Shelf Round 6 drag-and-drop
 {
   const { ctx, page } = await openPage({ width: 1366, height: 768 });
   await page.goto(BASE);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.click('[data-key="start"]');
+  await page.click('[data-key="start-fiction"]');
   await page.click('[data-key="skip-intro"]');
 
-  // Round 1 must not spoil the Reveal beat
+  // Round 1 must not spoil the Reveal beat, and must start with an EMPTY sorting cart
   const r1Pill = (await page.textContent('.count-pill')) || '';
   const r1Bench = (await page.textContent('.pane-bench')) || '';
   const r1Coach = (await page.textContent('.coach')) || '';
-  check(/0 of 3 sorted/i.test(r1Pill), `Round 1 pill says sorted, not built (${r1Pill})`);
-  check(!/Next correct book becomes/i.test(r1Bench), 'Round 1 bench hides next-part spoiler');
+  check(/0 of 3 in order/i.test(r1Pill), `Round 1 pill says in order, not built (${r1Pill})`);
+  check(!/Next correct book/i.test(r1Bench), 'Round 1 bench hides next-part spoiler');
   check(!(await page.$('.pane-bench .ghost-line')), 'Round 1 bench has no ghost outline before reveal');
-  check(/Click a book.*drag/i.test(r1Coach), 'Round 1 shows click-or-drag start prompt');
-
-  // Holding a book in Round 1 says section bin (never "gap"), and whole bin body is clickable
-  await page.click('.cart [data-id="m-mon"]');
-  const r1Lens = (await page.textContent('.lens')) || '';
-  check(/section bin/i.test(r1Lens) && !/\bgap\b/i.test(r1Lens), `Round 1 lens mentions section bin, not gap (${r1Lens})`);
-  await page.click('[data-drop-bin="fiction"] .bin-books');
-  check(await page.evaluate(() => globalThis.__stacksmiths.data.sort.placed['m-mon'] === 'fiction'), 'Round 1: clicking empty bin body drops held book');
+  check(/Empty Cart.*Click or drag/i.test(r1Coach), `Round 1 shows empty-cart click-or-drag prompt (${r1Coach})`);
 
   // Real mouse drag helper (moves pointer smoothly like a real Chromebook trackpad drag)
   const mouseDrag = async (srcSel, dstFn) => {
@@ -368,17 +371,20 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     await page.waitForTimeout(80);
   };
 
-  // Real drag-and-drop on Round 1 (remaining two books)
-  await mouseDrag('.cart [data-id="m-oka"]', async () => {
-    const r = await page.locator('[data-drop-bin="graphic"] .bin-books').boundingBox();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  // Place first book on the EMPTY sorting cart via click, then drag remaining two into order (BAR, LEE, TOR)
+  await page.click('.cart [data-id="fe1-tor"]');
+  await page.click('.gap.gap-empty');
+  check(await page.evaluate(() => globalThis.__stacksmiths.data.shelves.ficE1.order[0] === 'fe1-tor'), 'Round 1: clicking empty cart places first book');
+  await mouseDrag('.cart [data-id="fe1-bar"]', async () => {
+    const r = await page.locator('.shelf-row .spine[data-book="fe1-tor"]').boundingBox();
+    return { x: r.x + 8, y: r.y + r.height / 2 };
   });
-  check(await page.evaluate(() => globalThis.__stacksmiths.data.sort.placed['m-oka'] === 'graphic'), 'Round 1: drag-and-drop into bin works');
-  await mouseDrag('.cart [data-id="m-ald"]', async () => {
-    const r = await page.locator('[data-drop-bin="nonfiction"]').boundingBox();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  await mouseDrag('.cart [data-id="fe1-lee"]', async () => {
+    const r1 = await page.locator('.shelf-row .spine[data-book="fe1-bar"]').boundingBox();
+    const r2 = await page.locator('.shelf-row .spine[data-book="fe1-tor"]').boundingBox();
+    return { x: (r1.x + r1.width + r2.x) / 2, y: r1.y + r1.height / 2 };
   });
-  check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'beat:reveal'), 'Round 1 completes into beat:reveal');
+  check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'beat:reveal'), 'Round 1 empty cart completes into beat:reveal');
   const revBench = (await page.textContent('.pane-bench')) || '';
   check(!/Stacksmith/i.test(revBench), 'beat:reveal workbench does not spoil "Stacksmith" before blueprints');
 
@@ -388,14 +394,15 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   await page.click('[data-act="next"]');
   check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r2'), 'beat:blueprint advances to round:r2');
 
-  // Real drag-and-drop on Round 2 shelf (drag FIC / RIV into wrong spot first to test misplaced-book nudge, then right spot)
+  // Real drag-and-drop on Round 6 stocked shelf (drag FIC / RIV into wrong spot first, then right spot between REY and ROB)
+  await jump(page, 'round:r6', { through: 'r5', track: 'fiction' });
+  await page.evaluate(() => { const a = globalThis.__stacksmiths; a.data.flags.coachPicked = false; a.data.flags.coachPlaced = false; a.data.flags.tutorialQuiz = false; a.render(); });
   await mouseDrag('.cart [data-id="f-riv"]', async () => {
     const r = await page.locator('.shelf-row .spine[data-book="f-pel"]').boundingBox();
     return { x: r.x + 10, y: r.y + r.height / 2 };
   });
   const wrongFb = (await page.textContent('.feedback.error')) || '';
   check(/Click it on the shelf.*drag it/i.test(wrongFb), `Misplaced book nudges click-or-drag (${wrongFb})`);
-  // Now drag the misplaced book right off the shelf between REY and ROB
   await mouseDrag('.shelf-row .spine[data-book="f-riv"]', async () => {
     const r1 = await page.locator('.shelf-row .spine[data-book="f-rey"]').boundingBox();
     const r2 = await page.locator('.shelf-row .spine[data-book="f-rob"]').boundingBox();
@@ -406,7 +413,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     const ord = a.data.shelves.fic5.order;
     return ord.indexOf('f-rey') < ord.indexOf('f-riv') && ord.indexOf('f-riv') < ord.indexOf('f-rob');
   });
-  check(rivOk, 'Round 2: drag-and-drop snaps shelf book between REY and ROB');
+  check(rivOk, 'Round 6 stocked shelf: drag-and-drop snaps shelf book between REY and ROB');
 
   // Pre-Chaos choice overlays (Round 2 frame/core, Round 3 attack/defense) must not mention Chaos, Ready for the fight, or repair shelves
   for (const [round, kind] of [['r2', 'frame'], ['r2', 'core'], ['r3', 'attack'], ['r3', 'defense']]) {
@@ -430,12 +437,13 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
       check(await page.evaluate(() => globalThis.__stacksmiths.data.settings.readAloud === false), 'Read aloud is off by default');
     }
 
-    // Teacher Lesson Jumper: jump directly to Round 5 (Dewey Decimal Traps)
+    // Teacher Lesson Jumper: toggle to Nonfiction and jump directly to Round 7 (Stocked Shelf: Dewey Decimal Traps)
     await page.click('[data-key="open-teacher"]');
     await page.click('[data-key="ttab-jump"]');
+    await page.click('[data-key="ttrack-nonfiction"]');
     await audit(page, `${tag} teacher lesson jump`);
-    await page.click('[data-key="jump:round:r6"]');
-    check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r6'), `${tag} Lesson jump reaches Round 5`);
+    await page.click('[data-key="jump:round:r7"]');
+    check(await page.evaluate(() => globalThis.__stacksmiths.data.step === 'round:r7' && globalThis.__stacksmiths.data.track === 'nonfiction'), `${tag} Lesson jump reaches Nonfiction Round 7`);
 
     // Deciding-mark highlighter inside Magnifier Lens on gap hover/focus
     await page.click('.cart [data-act="pick"] >> nth=0');
@@ -458,9 +466,10 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
     await page.click('[data-key="settings-teacher"]');
     await page.click('[data-key="ttab-jump"]');
     await page.click('[data-key="jump:audit"]');
+    await audit(page, `${tag} bonus audit dewey`);
+    await page.click('[data-key="audit-fic"]');
     await audit(page, `${tag} bonus audit fiction`);
     await page.click('[data-key="audit-dew"]');
-    await audit(page, `${tag} bonus audit dewey`);
     // Solve the active Dewey audit cleanly using true anchor placement logic
     await page.evaluate(async () => {
       const a = globalThis.__stacksmiths;
@@ -500,7 +509,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   await page.reload();
 
   // Open Defend 1 (Dog-Ear) via Teacher Lesson Jump -> Ready 1 -> Begin Defend 1
-  await jump(page, 'ready:1', { through: 'r3' });
+  await jump(page, 'ready:1', { through: 'r5' });
   await page.click('[data-key="begin-fight"]');
   await page.evaluate(() => globalThis.__stacksmiths.cancelFightIntro());
   await page.waitForTimeout(120);
@@ -633,7 +642,7 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1280, height: 800 }, { 
   // Rule #10: OS prefers-reduced-motion: reduce disables standing idle sway loops cleanly
   const rm = await openPage({ width: 1366, height: 768 }, { reducedMotion: 'reduce' });
   await rm.page.goto(BASE);
-  await jump(rm.page, 'ready:1', { through: 'r3' });
+  await jump(rm.page, 'ready:1', { through: 'r5' });
   await rm.page.click('[data-key="begin-fight"]');
   await rm.page.waitForTimeout(180);
   const rmAnim = await rm.page.evaluate(() => {
